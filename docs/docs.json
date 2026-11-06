@@ -85,12 +85,6 @@
         "pages": [
           "pages/api-reference/service/introduction"
         ]
-      },
-      {
-        "group": "Contributing",
-        "pages": [
-          "pages/guides/contributing/design-decisions"
-        ]
       }
     ]
   }

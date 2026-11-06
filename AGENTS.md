@@ -38,6 +38,7 @@ Configuration is explicit environment variables, one per value, prefixed `LATCHK
 ## Repository
 
 - `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres, and `just docs` serves the docs site.
-- Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it. A change to a design decision gets a numbered record on `docs/pages/guides/contributing/design-decisions.mdx`.
+- Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it.
+- Design decisions live in `design/decisions.md`, outside the docs site because they are for contributors, not users. A change to a decision gets a numbered record there.
 - The repository is private until it is ready. Do not push Latchkey code or protos anywhere public, such as the Buf Schema Registry. Filament is public, so until Latchkey is too, do not add Latchkey annotations, dependencies or references to Filament. Once public, products integrate only through annotations and the SDK, and Latchkey's UI never goes into a product's UI.
 - Do not commit, push or open pull requests unless asked. Leave edits in the working tree and report what changed.

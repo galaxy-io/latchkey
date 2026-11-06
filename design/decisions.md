@@ -1,11 +1,11 @@
----
-title: "Latchkey design decisions"
-sidebarTitle: "Design decisions"
-description: "The calls the rest of the design follows from, and why each was made."
----
+# Latchkey design decisions
+
+Contributor material, not user docs: it lives here rather than on the docs site.
+Before Latchkey goes public, reword or remove references to Galaxy-internal
+proposals and Galaxy's own deployments.
 
 These are the decisions the rest of the design follows from. When one is
-challenged or changed, it gets a numbered record on this page, so the
+challenged or changed, it gets a numbered record in this file, so the
 reasoning survives the conversation that produced it. Until then, its row in
 the table is the record.
 
