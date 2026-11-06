@@ -32,6 +32,8 @@ enum DenyReason {
   DENY_REASON_SUBJECT_UNKNOWN = 2;
   DENY_REASON_SUBJECT_INACTIVE = 3;
   DENY_REASON_REVISION_TIMEOUT = 4;
+  // A check with an actor (impersonation) allows only read.
+  DENY_REASON_IMPERSONATION_READ_ONLY = 5;
 }
 
 message CheckResponse {
