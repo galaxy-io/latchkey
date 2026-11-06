@@ -43,6 +43,7 @@ type Subject struct {
 	ID   string
 }
 
+// String formats the subject as type:id, e.g. user:derek.
 func (s Subject) String() string { return string(s.Type) + ":" + s.ID }
 
 // Kind is a domain's resource type, named domain.type.

@@ -3,18 +3,19 @@ set dotenv-load
 default:
     @just --list
 
-# start local Postgres and install Latchkey's schema and roles; `just infra down [volumes]` stops it
+# start local Postgres and install Latchkey's schema and roles; `just infra down [volumes]` stops it (CONTAINER_ENGINE=podman for Podman)
 infra mode="up" scope="":
     #!/usr/bin/env bash
     set -euo pipefail
+    compose() { bash scripts/container.sh compose "$@"; }
     if [ "{{ mode }}" = down ]; then
-      docker compose down {{ if scope == "volumes" { "-v" } else { "" } }}
+      compose down {{ if scope == "volumes" { "-v" } else { "" } }}
       exit
     fi
-    docker compose up -d --wait
+    compose up -d --wait
     # install.sql creates roles, so run it once per volume
-    if [ -z "$(docker compose exec -T postgres psql -U latchkey -d latchkey -tAc "select 1 from pg_roles where rolname = 'latchkey_owner'")" ]; then
-      docker compose exec -T postgres psql -q -U latchkey -d latchkey -v owner_pw=latchkey -v app_pw=latchkey -f - < datastore/postgres/install.sql
+    if [ -z "$(compose exec -T postgres psql -U latchkey -d latchkey -tAc "select 1 from pg_roles where rolname = 'latchkey_owner'")" ]; then
+      compose exec -T postgres psql -q -U latchkey -d latchkey -v owner_pw=latchkey -v app_pw=latchkey -f - < datastore/postgres/install.sql
     fi
 
 # apply Postgres migrations to the local database as latchkey_owner
@@ -47,10 +48,26 @@ proto-check:
     if [ -n "$untracked" ]; then echo "untracked generated files:"; echo "$untracked"; exit 1; fi
 
 # run all formatters; `just format check` reports without fixing
-format mode="fix": (proto-format mode)
+format mode="fix": (go-format mode) (proto-format mode)
 
-# run all linters
-lint: proto-lint
+# run all linters; `just lint check` reports without fixing
+lint mode="fix": (go-lint mode) proto-lint
+
+# gofumpt + goimports (settings in .golangci.yaml)
+go-format mode="fix":
+    golangci-lint fmt {{ if mode == "check" { "--diff " } else { "" } }}./...
+
+# Go linters
+go-lint mode="fix":
+    golangci-lint run {{ if mode == "check" { "" } else { "--fix " } }}./...
+
+# Go unit tests
+test:
+    go test ./...
+
+# tidy go.mod and go.sum
+tidy:
+    go mod tidy
 
 # serve the docs site locally
 docs:

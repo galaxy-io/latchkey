@@ -1,0 +1,116 @@
+name: "CI: Lint"
+ 
+on:
+  pull_request:
+ 
+permissions:
+  contents: read
+ 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+ 
+jobs:
+  changes:
+    # Release Please PRs only bump versions; skipped checks still satisfy the ruleset.
+    if: github.event.pull_request.user.login != 'gx-null[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      migrations: ${{ steps.filter.outputs.migrations }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+ 
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            go:
+              - "**.go"
+              - "**/go.mod"
+              - "**/go.sum"
+              - ".golangci.yaml"
+              - "justfile"
+              - ".github/workflows/lint.yaml"
+            migrations:
+              - "datastore/*/migrations/**"
+              - ".github/workflows/lint.yaml"
+ 
+  go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+ 
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
+ 
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          install-only: true
+ 
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+ 
+      - name: Lint
+        run: just go-lint check
+ 
+      - name: Format
+        run: just go-format check
+ 
+  migrations:
+    needs: changes
+    if: needs.changes.outputs.migrations == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+ 
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
+ 
+      # Same goose version as `just migrate`; move to `go list -m` once goose is a dependency.
+      - name: Validate
+        run: |
+          for dir in datastore/*/migrations; do
+            go run github.com/pressly/goose/v3/cmd/goose@v3.27.3 -dir "$dir" validate -v
+          done
+ 
+      - name: Versions
+        run: |
+          for dir in datastore/*/migrations; do
+            versions=$(ls "$dir" | sed -E 's/^([0-9]+)_.*\.sql$/\1/' | sort -n)
+            if ! diff <(echo "$versions") <(seq -f '%05g' 1 "$(echo "$versions" | wc -l)"); then
+              echo "$dir: versions must be unique and contiguous from 00001"
+              exit 1
+            fi
+          done
+ 
+      - name: Append-only
+        run: |
+          changed=$(git diff --name-only --diff-filter=MDR "origin/${GITHUB_BASE_REF}...HEAD" -- 'datastore/*/migrations/')
+          if [[ -n "$changed" ]]; then
+            echo "shipped migrations are append-only; changed:"
+            echo "$changed"
+            exit 1
+          fi
+ 
+  lint-ok:
+    needs: [changes, go, migrations]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        run: |
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            exit 1
+          fi
