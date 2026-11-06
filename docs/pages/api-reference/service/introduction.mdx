@@ -1,0 +1,29 @@
+---
+title: "Latchkey API"
+sidebarTitle: "Introduction"
+description: "The latchkey.v1 ConnectRPC services, who calls each one, and how writes report the access revision."
+---
+
+The API is one `latchkey.v1` protobuf package served over ConnectRPC. The
+protos under `protos/latchkey/v1` are the reference, and their comments
+describe every message and RPC.
+
+| Service | Called by | Purpose |
+| --- | --- | --- |
+| AuthorizationService | Interceptors and UIs | Check, batch check and explain |
+| DomainService | The product SDK at boot | Register kinds and list them |
+| TenantService | Operators, product owners and bootstrap | Provision a tenant with its default binding and first Admin |
+| RoleService | Admin UI and CLI | Create, edit and delete custom roles, and list the built-ins |
+| BindingService | Admin UI, CLI and SDK | Bind and unbind, and purge a deleted resource |
+| GroupService | Admin UI and CLI | Manage manual groups and their membership |
+| SubjectService | Admin UI and CLI | Add, list and deactivate subjects not synced from the directory |
+| DirectoryService | The directory owner, Management in Galaxy Cloud | Upsert and deactivate subjects, and upsert and delete IdP groups with their membership |
+
+Management writes return the tenant's new access revision, or the instance
+revision for products and kinds. Pass it as `min_revision` on a later `Check`
+to read your own writes. List calls page with the same `PaginationRequest`
+and `PaginationResponse` that Filament uses.
+
+The annotations products put on their own protos live in
+`latchkey/v1/options.proto`. See
+[Integrating a product](/pages/guides/usage/integrating).

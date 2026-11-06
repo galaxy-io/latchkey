@@ -1,0 +1,284 @@
+---
+title: "Integrating a product with Latchkey"
+sidebarTitle: "Integrating a product"
+description: "Annotate a product's protos, register its kinds, install the Connect interceptor and turn enforcement on."
+---
+
+A product integrates by annotating its protos and installing one Connect
+interceptor. The annotations are the single source for both what the product
+registers and what each RPC requires, so the two cannot drift. Products
+describe their domain and never evaluate policy.
+
+The build compiles the annotations into the product binary. When the product
+starts, the SDK reads them back out and registers the product's kinds. On
+each request, the interceptor reads the same descriptors to decide which
+check to run.
+
+## Depend on the options
+
+Add the Latchkey module to the product's `buf.yaml` and commit `buf.lock`.
+
+```yaml
+# buf.yaml
+version: v2
+modules:
+  - path: protos
+deps:
+  - buf.build/galaxy-io/latchkey   # latchkey/v1/options.proto
+```
+
+<Note>
+While Latchkey is private, the module is not on the Buf Schema Registry.
+Until it is, vendor `protos/latchkey/v1` or point buf at a local checkout.
+</Note>
+
+Products do not generate Go code for the Latchkey protos. They import the
+Latchkey Go module for the extension descriptors `latchkeyv1.E_Kind`,
+`latchkeyv1.E_Requires`, `latchkeyv1.E_Public` and
+`latchkeyv1.E_Authenticated`, so every product uses the same generated types.
+Go needs no new generator, because `protoc-gen-go` already embeds the full
+descriptors in the generated files, custom options included.
+
+## Annotate services and RPCs
+
+Every service declares its kinds. Every RPC carries one of three annotations.
+`requires` names the checks it needs. `public: true` means no caller is
+needed, as for sign-in. `authenticated: true` admits any authenticated caller
+of the tenant with no permission, as for GetSession.
+
+```proto
+service IngestionService {
+  option (latchkey.v1.kind) = {
+    name: "filament.pipeline"
+    resource_scoped: true
+    actions: [ACTION_READ, ACTION_CREATE, ACTION_UPDATE, ACTION_DELETE, ACTION_INVOKE]
+  };
+  option (latchkey.v1.kind) = {
+    name: "filament.run"
+    parent_kind: "filament.pipeline"
+    actions: [ACTION_READ]
+  };
+
+  rpc GetPipeline(GetPipelineRequest) returns (GetPipelineResponse) {
+    option (latchkey.v1.requires) = {action: ACTION_READ};
+  }
+
+  rpc CreatePipelineVersion(CreatePipelineVersionRequest) returns (CreatePipelineVersionResponse) {
+    option (latchkey.v1.requires) = {
+      action: ACTION_UPDATE
+      id_field: "pipeline_id"
+    };
+    option (latchkey.v1.requires) = {
+      kind: "filament.connection"
+      action: ACTION_USE
+      id_field: "graph.nodes[].connection_id"
+    };
+  }
+
+  rpc SignalRun(SignalRunRequest) returns (SignalRunResponse) {
+    option (latchkey.v1.requires) = {
+      kind: "filament.pipeline"
+      action: ACTION_INVOKE
+      id_field: "run_id"
+      resolve_parent: "filament.run"
+    };
+  }
+}
+```
+
+- A requirement's `kind` defaults to the service's first declared kind.
+- A method may carry several `requires`. All must pass, and they are
+  evaluated in one `CheckBatch` against one snapshot.
+- `id_field` is a field path. A repeated path such as `graph.nodes[]` expands
+  to one requirement per element.
+- `resolve_parent` names a child kind whose id is in `id_field`. The check
+  runs on its parent, which the product's parent resolver finds.
+
+`if_set` and `unless_set` cover requests that take either an existing
+resource or raw input. Filament's DiscoverResources needs `use` on a
+connection when the caller names one, and `create` on connections when the
+caller sends raw config instead.
+
+```proto
+rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesResponse) {
+  option (latchkey.v1.requires) = {
+    kind: "filament.connection"
+    action: ACTION_USE
+    id_field: "connection_id"
+    if_set: "connection_id"
+  };
+  option (latchkey.v1.requires) = {
+    kind: "filament.connection"
+    action: ACTION_CREATE
+    unless_set: "connection_id"
+  };
+}
+```
+
+## Lint in CI
+
+The optional `protoc-gen-latchkey` buf plugin fails CI when an RPC has no
+`requires` and no `public: true`, a field path is missing or not a string, a
+requirement names an undeclared kind, or a kind does not start with the
+product name. It can also write `latchkey.manifest.json` for
+`latchkey register -f`.
+
+```yaml
+# buf.gen.yaml, added to the product's existing plugins
+  - local: protoc-gen-latchkey
+    out: api
+    opt: manifest=latchkey.manifest.json
+```
+
+## Register at startup
+
+The product passes its service list explicitly, so the SDK never scans protos
+pulled in from dependencies. Products push their kinds when they start, and
+Latchkey never pulls.
+
+```go
+reg, err := latchkeysdk.NewRegistration("filament",
+    ingestionv1.File_ingestion_v1_service_proto.Services().ByName("IngestionService"),
+    metricsv1.File_metrics_v1_metrics_proto.Services().ByName("MetricsService"),
+    authv1.File_auth_v1_service_proto.Services().ByName("AuthService"),
+)
+if err != nil { log.Fatal(err) } // unannotated RPC or bad field path, refuse to start
+go reg.PushUntilDone(ctx, az)    // RegisterProduct with retries; readiness waits for it, a failure never crashes the process
+```
+
+`RegisterProduct` accepts a push only when the caller owns the product name,
+every kind is `<product>.<type>`, every action is in the shared vocabulary
+and every parent kind exists. Pushes only add, and they are ordered by
+version.
+
+- Each push carries the product's `version`. Latchkey keeps the newest
+  version it has seen, and a push from an older version changes nothing, so
+  old pods restarting during a rollout cannot flip a kind back.
+- A push from the newest version can add kinds and actions and change a
+  kind's attributes. Actions are removed only through `retired_actions`, and
+  never while a custom role or binding depends on them.
+- An unchanged push writes nothing, so the push on every boot is free.
+- Latchkey needs only `kinds` and `retired_kinds`. The `rpcs` map is for
+  information. It lets the admin UI show which calls a role unlocks and lets
+  `ExplainAccess` name the RPC.
+
+## Install the interceptor
+
+```go
+ic, err := latchkeysdk.NewInterceptor(az,                                // latchkey.Authorizer, remote or embedded
+    latchkeysdk.WithTenantFunc(tenantFromContext),                     // platform or IdP tenant id
+    latchkeysdk.WithSubjectFunc(resolveSubject),                       // user:<id>, or service:<id> for machine users
+    latchkeysdk.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkeysdk.WithDecisionCacheTTL(2*time.Second),
+)
+if err != nil { log.Fatal(err) } // unannotated methods fail here, at startup
+mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithInterceptors(ic)))
+```
+
+<Steps>
+  <Step title="Startup">
+    The SDK reads the service descriptors the product passed in. Any method
+    without `requires`, `public: true` or `authenticated: true` stops startup.
+    Registration hands back the handler option, so a handler cannot be
+    mounted without the interceptor. `latchkeytest.AssertMuxCovered` fails a
+    test when a mounted Connect path belongs to an unregistered service.
+  </Step>
+  <Step title="Each request">
+    `req.Spec().Schema` yields the method's `protoreflect.MethodDescriptor`,
+    which Filament's connect-go v1.20 supports. The SDK reads the method's
+    requirements, extracts ids by field path, asks the subject function for
+    the caller and calls `Check` or `CheckBatch`. A method with no
+    annotation, an unknown method or a missing schema is denied, so anything
+    the startup check missed fails closed. Empty ids are rejected with
+    `INVALID_ARGUMENT`, repeated ids are counted once, and a request that
+    needs more than 1,000 checks is rejected.
+  </Step>
+  <Step title="Parent resolver">
+    For a `resolve_parent` requirement the SDK calls the product's resolver,
+    `func(ctx, tenant, childID) (parentID, error)`, and checks the parent.
+    Any error or empty result denies. The resolver describes the domain and
+    never evaluates policy. Callers cannot lie about a child's parent,
+    because the product looks it up within the tenant.
+  </Step>
+  <Step title="Streaming">
+    For streaming RPCs the SDK wraps `StreamingHandlerConn.Receive` and
+    checks on the first message, before the handler sees it. Server streams
+    such as TailRun check again every 60 seconds while open, configurable up
+    to 5 minutes, and close with `PERMISSION_DENIED` on a definite deny. A
+    recheck that cannot reach Latchkey is retried at the next interval
+    before the stream is closed.
+  </Step>
+  <Step title="Deletes">
+    After a handler succeeds on a `delete` requirement whose id field names
+    the deleted resource, the SDK queues `PurgeResource` for that kind and id
+    and retries it in the background. A failed purge never fails the user's
+    request. A leftover binding grants nothing, because resource ids are
+    never reused. In embedded mode on Postgres the product also calls
+    `latchkeypg.PurgeResource` inside its delete transaction, which makes the
+    later call a no-op.
+  </Step>
+  <Step title="Caching">
+    Decisions are cached by tenant, subject, kind, action and resource id for
+    the time to live, 2 seconds by default and at most 30. The SDK tracks the
+    newest revision it has seen per tenant and drops that tenant's older
+    entries when a response carries a newer one. Methods with several
+    requirements skip the cache, so all of them are checked against one
+    snapshot. Embedded mode skips the cache, since the snapshot is already in
+    process.
+  </Step>
+  <Step title="Failure">
+    Errors, timeouts and an unreachable service all deny. A check times out
+    after 500 milliseconds by default.
+  </Step>
+</Steps>
+
+## Tenant and subject
+
+- **Tenant per request.** The SDK asks the product for each request's
+  tenant, so one product process can serve many tenants. The tenant must be
+  the platform or IdP tenant id that provisioning uses. Filament passes
+  `caller.TenantExternalID`, not its own tenant UUID.
+- **Reuse the product's identity.** A product that already authenticates its
+  callers maps that caller to a Latchkey subject instead of adding a second
+  authenticator. Filament's `identity.Authenticator` already yields a
+  provider user id or service name and a tenant, from Zitadel, Keycloak or
+  the trusted `X-Forwarded-User`, `X-Forwarded-Tenant` and
+  `X-Forwarded-Service` headers.
+- **Machine users.** The subject function returns a `service:` subject for
+  machine users. Filament's Zitadel and Keycloak service accounts arrive as
+  user ids, so its subject function checks the provider's machine-user marker
+  first. Otherwise they would land in All members.
+- **Routes outside Connect.** Annotations cover Connect handlers only. Wrap a
+  plain HTTP route, such as Alchemy's `POST /functions/<id>/invoke`, with
+  `latchkeysdk.HTTP(az, requirement, idFrom)`.
+
+## Turning it on
+
+Every product reads one explicit mode, `LATCHKEY_MODE`.
+
+| Value | Behavior |
+| --- | --- |
+| `off` | No interceptor, and the product behaves as it does today. The default only when no identity provider is configured. |
+| `shadow` | Evaluates every request against the service at `LATCHKEY_ADDR`, logs and counts each decision, and allows everything. Used to measure a rollout before enforcing it. |
+| `remote` | Calls the service at `LATCHKEY_ADDR` and enforces its decisions. |
+| `embedded` | Evaluates in process. |
+
+The product refuses to start on an unknown value, on `remote` or `shadow`
+with no `LATCHKEY_ADDR`, on `remote`, `shadow` or `embedded` with no identity
+provider, and on an unset value while an identity provider is configured. A
+typo or a missing variable can never silently turn enforcement off.
+
+With no identity provider, as for Filament with `AUTH_PROVIDER` unset, every
+request uses a default tenant with no caller. There is nothing to authorize,
+so the SDK passes every request through, exactly as today.
+
+## Adoption checklist
+
+- [ ] Every service declares its kinds, and every RPC has `requires`, `public` or `authenticated`.
+- [ ] A parent resolver for every child kind used with `resolve_parent`.
+- [ ] The subject function maps machine users to `service:` subjects.
+- [ ] The tenant function returns the platform or IdP tenant id.
+- [ ] Every route outside Connect is wrapped with `latchkeysdk.HTTP`.
+- [ ] `latchkeytest.AssertMuxCovered` runs in the server's tests.
+- [ ] Embedded on Postgres, `latchkeypg.PurgeResource` runs inside each delete transaction and the product role holds `latchkey_purger`.
+- [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote` or `embedded`.

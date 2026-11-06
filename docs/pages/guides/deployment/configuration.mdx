@@ -1,0 +1,31 @@
+---
+title: "Latchkey configuration"
+sidebarTitle: "Configuration"
+description: "Environment variables for the Latchkey server and for products that integrate with it."
+---
+
+Latchkey reads configuration from environment variables, one per value,
+matching Filament and Alchemy.
+
+## Server
+
+| Variable | Purpose |
+| --- | --- |
+| `LATCHKEY_OIDC_ISSUER` | Issuer whose JWKS verifies bearer tokens |
+| `LATCHKEY_OIDC_AUDIENCE` | Expected audience, such as `latchkey` |
+| `LATCHKEY_OIDC_SUBJECT_CLAIM` | Claim that names the subject, `sub` by default |
+| `LATCHKEY_OIDC_TENANT_CLAIM` | Claim that names the caller's tenant, such as `org_id` |
+| `LATCHKEY_OIDC_SERVICE_RULE` | What marks an app token from this issuer, such as `idtyp=app` for Entra or `sub=cid` for Okta |
+| `LATCHKEY_SERVICE_ISSUER` | Issuer of product and Management tokens, the cluster's OIDC issuer in Kubernetes |
+| `LATCHKEY_PRODUCTS` | Product name to owner identity, such as `filament=service:system:serviceaccount:t-123:filament`. The only source of product owners. Change it and redeploy to move a product. |
+| `LATCHKEY_OPERATORS` | Instance operators |
+| `LATCHKEY_DIRECTORY_OWNER` | The only caller `DirectoryService` accepts, such as `service:management` |
+| `LATCHKEY_MTLS_CA_FILE` | CA for client certificates, after V1 |
+| `LATCHKEY_MTLS_SUBJECT_FROM` | Where a client certificate's subject comes from, such as `spiffe_id`, after V1 |
+
+## Products
+
+| Variable | Purpose |
+| --- | --- |
+| `LATCHKEY_MODE` | `off`, `shadow`, `remote` or `embedded`. See [Turning it on](/pages/guides/usage/integrating#turning-it-on). |
+| `LATCHKEY_ADDR` | Address of the Latchkey service in `shadow` and `remote` mode |

@@ -1,0 +1,7 @@
+# Generated output; regenerate rather than edit.
+api/**/*.pb.go                linguist-generated=true
+api/**/*.connect.go           linguist-generated=true
+datastore/postgres/sqlcgen/** linguist-generated=true
+datastore/sqlite/sqlcgen/**   linguist-generated=true
+ui/src/gen/**                 linguist-generated=true
+ui/src/host/routeTree.gen.ts  linguist-generated=true

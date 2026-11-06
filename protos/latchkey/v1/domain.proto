@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package latchkey.v1;
+
+import "latchkey/v1/common.proto";
+
+message RegisterProductRequest {
+  string product = 1;
+  repeated Kind kinds = 2;
+  // Semver of the pushing build. A push older than the newest seen changes
+  // nothing.
+  string version = 3;
+  repeated string retired_kinds = 4;
+  // Kind name to the actions it no longer supports. Refused while a custom
+  // role or binding depends on them.
+  map<string, ActionList> retired_actions = 5;
+  // Informational: RPC name to its requirements, for the admin UI and
+  // ExplainAccess.
+  map<string, RequirementList> rpcs = 6;
+}
+
+message RegisterProductResponse {
+  // False for an unchanged push or one older than the newest version seen.
+  bool changed = 1;
+  // The newest version Latchkey has accepted for this product.
+  string newest_version = 2;
+  uint64 instance_revision = 3;
+}
+
+message ListKindsRequest {
+  // Optional filter.
+  string product = 1;
+  bool include_retired = 2;
+}
+
+message ListKindsResponse {
+  repeated Kind kinds = 1;
+  uint64 instance_revision = 2;
+}
+
+message RetireKindRequest {
+  string kind = 1;
+}
+
+message RetireKindResponse {
+  uint64 instance_revision = 1;
+}
+
+message RestoreKindRequest {
+  string kind = 1;
+}
+
+message RestoreKindResponse {
+  uint64 instance_revision = 1;
+}

@@ -1,0 +1,26 @@
+---
+title: "Latchkey CLI"
+sidebarTitle: "CLI"
+description: "The latchkey command line client, its admin commands and the operator commands the UI does not offer."
+---
+
+Every admin UI action has a CLI equivalent, plus operator commands the UI
+does not offer. The CLI is a thin client of the management API and
+authenticates like any other caller.
+
+```sh
+latchkey members|groups|bindings|roles list|add|remove|...
+latchkey explain <subject> [<kind> <action> <id>]   # why a subject can or cannot act
+latchkey audit [--since <time>] [--actor <subject>] # reads the audit log
+latchkey register -f latchkey.manifest.json [--dry-run]
+latchkey import-roles                               # one-time import of IdP role grants, --force to run again
+latchkey tenants ensure <tenant> --admin <subject>  # operators
+latchkey audit prune --older-than <duration>        # operators, with migrator credentials
+```
+
+`latchkey explain` is the command line form of `ExplainAccess`. It lists the
+bindings that reach the subject, directly or through a group, and flags a
+subject id that matched nothing.
+
+Migrations are not a CLI command. The server applies them with `-migrate`,
+as described in [Deployment](/pages/guides/deployment/overview#database-boundary).

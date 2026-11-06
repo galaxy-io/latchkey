@@ -1,0 +1,224 @@
+-- +goose Up
+-- Runs as latchkey_migrator with SET ROLE latchkey_owner and
+-- search_path = latchkey (datastore/postgres/install.sql), so every object here
+-- is owned by latchkey_owner and latchkey_app picks up its default grants.
+-- Requires Postgres 15+ for UNIQUE NULLS NOT DISTINCT.
+--
+-- Every write that can change a decision updates access_revision, appends
+-- to audit_log with the new revision and issues NOTIFY latchkey,
+-- '<tenant>:<revision>'. Writes to products and kinds do the same with
+-- instance_revision and 'instance:<revision>'.
+
+-- One row per tenant.
+CREATE TABLE access_revision (
+  tenant_id uuid PRIMARY KEY,
+  revision  bigint NOT NULL DEFAULT 0
+);
+
+-- One row; bumped by writes to products and kinds.
+CREATE TABLE instance_revision (
+  id       bool PRIMARY KEY DEFAULT true CHECK (id),
+  revision bigint NOT NULL DEFAULT 0
+);
+INSERT INTO instance_revision DEFAULT VALUES;
+
+-- Shared by every tenant; one row per registered product.
+CREATE TABLE products (
+  name           text PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]*$' AND name <> 'latchkey'),
+  -- Written from LATCHKEY_PRODUCTS at startup; registration must come from
+  -- this identity. Not a tenant subject, so no foreign key.
+  owner_type     text NOT NULL DEFAULT 'service',
+  owner_id       text NOT NULL,
+  -- Newest version pushed; an older push changes nothing.
+  newest_version text,
+  -- The product's Postgres role in embedded mode; purge_resource checks it.
+  db_role        text,
+  registered_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- Shared by every tenant; written by product registration.
+CREATE TABLE kinds (
+  name            text PRIMARY KEY,           -- 'filament.pipeline'
+  product         text NOT NULL REFERENCES products (name),
+  actions         text[] NOT NULL CHECK (actions <@ ARRAY['read','create','update','delete','invoke','use']),
+  admin_only      bool NOT NULL DEFAULT false,
+  resource_scoped bool NOT NULL DEFAULT true, -- false for child kinds
+  parent_kind     text REFERENCES kinds,      -- 'filament.pipeline' for 'filament.run'
+  retired_at      timestamptz,
+  CHECK (name ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$' AND starts_with(name, product || '.'))
+);
+
+CREATE TABLE roles (
+  id          uuid PRIMARY KEY,
+  tenant_id   uuid,                           -- NULL for built-in roles
+  name        text NOT NULL,                  -- 'admin', 'creator', 'viewer', or custom
+  builtin     bool NOT NULL,
+  description text,
+  created_by  text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  CHECK (builtin = (tenant_id IS NULL)),
+  UNIQUE NULLS NOT DISTINCT (tenant_id, name)
+);
+
+-- Built-in roles are shared by every tenant. Their permissions are computed
+-- from the registered kinds, never stored.
+INSERT INTO roles (id, tenant_id, name, builtin, description) VALUES
+  ('00000000-0000-0000-0000-000000000001', NULL, 'admin',   true, 'Every action on every kind, including latchkey.* kinds'),
+  ('00000000-0000-0000-0000-000000000002', NULL, 'creator', true, 'Every action on every kind that is not admin only'),
+  ('00000000-0000-0000-0000-000000000003', NULL, 'viewer',  true, 'Read on every kind that is not admin only');
+
+-- Custom roles only; built-ins are computed.
+CREATE TABLE role_permissions (
+  role_id      uuid REFERENCES roles ON DELETE CASCADE,
+  kind_pattern text NOT NULL,                 -- 'filament.pipeline' or 'filament.*'
+  action       text NOT NULL CHECK (action IN ('read','create','update','delete','invoke','use')),
+  PRIMARY KEY (role_id, kind_pattern, action)
+);
+
+CREATE TABLE subjects (
+  tenant_id      uuid NOT NULL,
+  type           text NOT NULL CHECK (type IN ('user','service')),
+  id             text NOT NULL,               -- IdP immutable id
+  source         text NOT NULL CHECK (source IN ('jit','manual','directory','scim','import')),
+  active         bool NOT NULL DEFAULT true,  -- false => deny everything
+  source_version bigint,                      -- newest directory change applied
+  display_name   text,
+  email          text,
+  PRIMARY KEY (tenant_id, type, id)
+);
+
+CREATE TABLE groups (
+  tenant_id      uuid NOT NULL,
+  id             uuid PRIMARY KEY,
+  name           text NOT NULL,
+  -- The All members group is a 'builtin' row; its membership is computed
+  -- and never stored in group_members.
+  source         text NOT NULL CHECK (source IN ('manual','directory','scim','builtin')),
+  external_id    text,                        -- directory or SCIM id; directory groups upsert by it
+  source_version bigint,                      -- newest directory change applied
+  deleted_at     timestamptz,                 -- directory groups are soft-deleted; a recreated group keeps its bindings
+  UNIQUE (tenant_id, id),
+  UNIQUE (tenant_id, source, name),
+  UNIQUE (tenant_id, external_id)
+);
+
+-- Flat: members are subjects only. The composite keys keep a member in its
+-- group's tenant.
+CREATE TABLE group_members (
+  tenant_id    uuid NOT NULL,
+  group_id     uuid NOT NULL,
+  subject_type text NOT NULL,
+  subject_id   text NOT NULL,
+  PRIMARY KEY (group_id, subject_type, subject_id),
+  FOREIGN KEY (tenant_id, group_id) REFERENCES groups (tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, subject_type, subject_id) REFERENCES subjects (tenant_id, type, id)
+);
+
+CREATE TABLE bindings (
+  tenant_id   uuid NOT NULL,
+  id          uuid PRIMARY KEY,
+  role_id     uuid NOT NULL REFERENCES roles,
+  -- member_type folds the subject type in, so a binding names its member
+  -- without a join and user ids can never collide with service ids.
+  member_type text NOT NULL CHECK (member_type IN ('user','service','group')),
+  member_id   text NOT NULL,
+  kind        text REFERENCES kinds,          -- NULL kind + NULL resource_id = tenant scope
+  resource_id text,
+  created_by  text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  CHECK ((kind IS NULL) = (resource_id IS NULL)),
+  UNIQUE NULLS NOT DISTINCT (tenant_id, role_id, member_type, member_id, kind, resource_id)
+);
+CREATE INDEX bindings_member   ON bindings (tenant_id, member_type, member_id);
+CREATE INDEX bindings_resource ON bindings (tenant_id, kind, resource_id);
+
+-- Append only; partitioned by month. ensure_audit_partitions creates the
+-- months ahead, and `latchkey audit prune` drops old ones as the migrator.
+CREATE TABLE audit_log (
+  id           bigserial,
+  tenant_id    uuid,                          -- NULL for instance-level writes (products, kinds)
+  revision     bigint NOT NULL,               -- the tenant's, or the instance's when tenant_id is NULL
+  actor        text NOT NULL,                 -- subject, 'directory', 'import' or an operator
+  impersonator text,                          -- the staff member, when acting as the subject
+  operation    text NOT NULL,                 -- 'binding.create', 'group.members' (a diff), ...
+  before       jsonb,
+  after        jsonb,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id, created_at)
+) PARTITION BY RANGE (created_at);
+CREATE INDEX audit_tenant_time  ON audit_log (tenant_id, created_at);
+CREATE INDEX audit_tenant_actor ON audit_log (tenant_id, actor, created_at);
+REVOKE UPDATE, DELETE ON audit_log FROM latchkey_app;
+
+-- Creates this month's audit partition and the next p_months_ahead. The
+-- runtime calls it at start and daily, so it runs with the owner's rights
+-- but does nothing else. Privileges on a partition are its own, so each new
+-- one is made append only too.
+-- +goose StatementBegin
+CREATE FUNCTION ensure_audit_partitions(p_months_ahead int DEFAULT 2) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = latchkey, pg_temp
+SET TimeZone = 'UTC'
+AS $$
+DECLARE
+  first_month timestamp := date_trunc('month', now());
+  m timestamp;
+  part text;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('latchkey.audit_partitions'));
+  FOR i IN 0..p_months_ahead LOOP
+    m := first_month + make_interval(months => i);
+    part := 'audit_log_' || to_char(m, 'YYYY_MM');
+    IF to_regclass(part) IS NULL THEN
+      EXECUTE format('CREATE TABLE %I PARTITION OF audit_log FOR VALUES FROM (%L) TO (%L)',
+                     part, m, m + interval '1 month');
+      EXECUTE format('REVOKE UPDATE, DELETE ON %I FROM latchkey_app', part);
+    END IF;
+  END LOOP;
+END $$;
+-- +goose StatementEnd
+REVOKE EXECUTE ON FUNCTION ensure_audit_partitions(int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ensure_audit_partitions(int) TO latchkey_app;
+SELECT ensure_audit_partitions(2);
+
+-- The only crossing from product code into the latchkey schema: embedded
+-- products call it inside their own delete transaction. NOTIFY is delivered
+-- only on commit.
+-- +goose StatementBegin
+CREATE FUNCTION purge_resource(p_tenant uuid, p_kind text, p_id text) RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = latchkey, pg_temp AS $$
+DECLARE new_rev bigint;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM kinds k JOIN products p ON p.name = k.product
+                  WHERE k.name = p_kind AND p.db_role = session_user) THEN
+    RAISE EXCEPTION 'kind % does not belong to role %', p_kind, session_user;
+  END IF;
+  DELETE FROM bindings
+   WHERE tenant_id = p_tenant AND kind = p_kind AND resource_id = p_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  UPDATE access_revision SET revision = revision + 1
+   WHERE tenant_id = p_tenant RETURNING revision INTO new_rev;
+  INSERT INTO audit_log (tenant_id, revision, actor, operation, after)
+    VALUES (p_tenant, new_rev, session_user, 'resource.purge',
+            jsonb_build_object('kind', p_kind, 'resource_id', p_id));
+  PERFORM pg_notify('latchkey', p_tenant::text || ':' || new_rev);
+  RETURN new_rev;
+END $$;
+-- +goose StatementEnd
+REVOKE EXECUTE ON FUNCTION purge_resource(uuid, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION purge_resource(uuid, text, text) TO latchkey_purger;
+
+-- +goose Down
+DROP FUNCTION purge_resource(uuid, text, text);
+DROP FUNCTION ensure_audit_partitions(int);
+DROP TABLE audit_log;
+DROP TABLE bindings;
+DROP TABLE group_members;
+DROP TABLE groups;
+DROP TABLE subjects;
+DROP TABLE role_permissions;
+DROP TABLE roles;
+DROP TABLE kinds;
+DROP TABLE products;
+DROP TABLE instance_revision;
+DROP TABLE access_revision;

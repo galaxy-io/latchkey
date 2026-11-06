@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package latchkey.v1;
+
+import "latchkey/v1/common.proto";
+import "latchkey/v1/subjects.proto";
+
+// A group as the directory knows it. Keyed by external_id, never by name.
+message DirectoryGroup {
+  string external_id = 1;
+  string name = 2;
+}
+
+message GroupMemberChange {
+  string group_external_id = 1;
+  Subject subject = 2;
+}
+
+// One directory change. A change older than the stored source_version is
+// ignored, so late or reordered events converge.
+message DirectoryChange {
+  int64 source_version = 1;
+  oneof change {
+    SubjectRecord upsert_subject = 2;
+    Subject deactivate_subject = 3;
+    DirectoryGroup upsert_group = 4;
+    // external_id
+    string delete_group = 5;
+    GroupMemberChange add_member = 6;
+    GroupMemberChange remove_member = 7;
+  }
+}
+
+message ApplyDirectoryChangesRequest {
+  string tenant = 1;
+  repeated DirectoryChange changes = 2;
+}
+
+message ApplyDirectoryChangesResponse {
+  uint32 applied = 1;
+  // Changes that altered nothing or were older than the stored version.
+  uint32 skipped = 2;
+  uint64 revision = 3;
+}
+
+message ReplaceDirectoryGroupMembersRequest {
+  string tenant = 1;
+  string group_external_id = 2;
+  int64 source_version = 3;
+  repeated Subject subjects = 4;
+}
+
+message ReplaceDirectoryGroupMembersResponse {
+  uint32 added = 1;
+  uint32 removed = 2;
+  uint64 revision = 3;
+}

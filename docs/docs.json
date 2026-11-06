@@ -1,0 +1,97 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "maple",
+  "name": "Latchkey",
+  "description": "Self-hosted authorization for ConnectRPC products by Galaxy. Roles, groups and bindings, run as a service or embedded in a Go product.",
+  "colors": {
+    "primary": "#005EFF",
+    "light": "#005EFF",
+    "dark": "#005EFF"
+  },
+  "background": {
+    "color": {
+      "light": "#FFFFFF",
+      "dark": "#0A0A0A"
+    }
+  },
+  "appearance": {
+    "default": "dark",
+    "strict": false
+  },
+  "fonts": {
+    "family": "ABC Diatype",
+    "weight": 400,
+    "source": "https://cdn.getgalaxy.io/fonts/Diatype/ABCDiatype-Regular.woff2",
+    "format": "woff2",
+    "heading": {
+      "family": "ABC Diatype",
+      "weight": 500,
+      "source": "https://cdn.getgalaxy.io/fonts/Diatype/ABCDiatype-Medium.woff2",
+      "format": "woff2"
+    }
+  },
+  "icons": {
+    "library": "fontawesome"
+  },
+  "styling": {
+    "eyebrows": "section",
+    "codeblocks": {
+      "theme": {
+        "light": "github-light-default",
+        "dark": "github-dark-default"
+      }
+    }
+  },
+  "interaction": {
+    "drilldown": true
+  },
+  "search": {
+    "prompt": "Search"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": [
+          "pages/guides/get-started/introduction"
+        ]
+      },
+      {
+        "group": "Concepts",
+        "pages": [
+          "pages/guides/concepts/overview",
+          "pages/guides/concepts/architecture",
+          "pages/guides/concepts/security"
+        ]
+      },
+      {
+        "group": "Usage",
+        "pages": [
+          "pages/guides/usage/integrating",
+          "pages/guides/usage/web",
+          "pages/guides/usage/cli"
+        ]
+      },
+      {
+        "group": "Deployment",
+        "pages": [
+          "pages/guides/deployment/overview",
+          "pages/guides/deployment/configuration",
+          "pages/guides/deployment/observability"
+        ]
+      },
+      {
+        "group": "API reference",
+        "pages": [
+          "pages/api-reference/service/introduction"
+        ]
+      },
+      {
+        "group": "Contributing",
+        "pages": [
+          "pages/guides/contributing/design-decisions"
+        ]
+      }
+    ]
+  }
+}
