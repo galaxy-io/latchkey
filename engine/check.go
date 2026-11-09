@@ -23,9 +23,10 @@ const (
 	NoBinding
 	SubjectUnknown
 	SubjectInactive
-	// ImpersonationReadOnly: a check with an actor allows only read until
-	// impersonation capabilities are designed.
-	ImpersonationReadOnly
+	// ImpersonationNotAllowed: a check with an actor asked for more than
+	// impersonation allows. Until impersonation is designed, that is anything
+	// but read.
+	ImpersonationNotAllowed
 )
 
 func (r DenyReason) String() string {
@@ -36,8 +37,8 @@ func (r DenyReason) String() string {
 		return "unknown subject"
 	case SubjectInactive:
 		return "inactive subject"
-	case ImpersonationReadOnly:
-		return "impersonation is read only"
+	case ImpersonationNotAllowed:
+		return "not allowed while impersonating"
 	}
 	return ""
 }
@@ -92,7 +93,7 @@ func (s *Snapshot) Check(req Request) (Decision, error) {
 	}
 
 	if req.Actor != nil && req.Action != Read {
-		d.Reason = ImpersonationReadOnly
+		d.Reason = ImpersonationNotAllowed
 		return d, nil
 	}
 

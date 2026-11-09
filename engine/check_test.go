@@ -238,7 +238,7 @@ func TestSubjects(t *testing.T) {
 func TestImpersonationIsReadOnly(t *testing.T) {
 	s := fixture()
 	staff := &Subject{Type: User, ID: "support"}
-	if d := check(t, s, Request{Subject: derek, Kind: "filament.pipeline", Action: Update, ResourceID: "abc123", Actor: staff}); d.Allowed || d.Reason != ImpersonationReadOnly {
+	if d := check(t, s, Request{Subject: derek, Kind: "filament.pipeline", Action: Update, ResourceID: "abc123", Actor: staff}); d.Allowed || d.Reason != ImpersonationNotAllowed {
 		t.Errorf("impersonated update: %+v", d)
 	}
 	if d := check(t, s, Request{Subject: derek, Kind: "filament.pipeline", Action: Read, Actor: staff}); !d.Allowed {
