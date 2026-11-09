@@ -37,10 +37,10 @@ proto-lint:
 proto-format mode="fix":
     buf format {{ if mode == "check" { "-d --exit-code" } else { "-w" } }}
 
-# verify generated protobuf files are up to date
+# verify generated protobuf files are up to date, including new and deleted files
 proto-check:
     buf generate
-    git diff --exit-code -- api
+    test -z "$(git status --porcelain -- api)" || { git status --short -- api; exit 1; }
 
 # run all formatters; `just format check` reports without fixing
 format mode="fix": (proto-format mode)

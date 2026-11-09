@@ -37,6 +37,8 @@ const (
 	SubjectServiceName = "latchkey.v1.SubjectService"
 	// DirectoryServiceName is the fully-qualified name of the DirectoryService service.
 	DirectoryServiceName = "latchkey.v1.DirectoryService"
+	// AuditServiceName is the fully-qualified name of the AuditService service.
+	AuditServiceName = "latchkey.v1.AuditService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -129,6 +131,9 @@ const (
 	// DirectoryServiceReplaceDirectoryGroupMembersProcedure is the fully-qualified name of the
 	// DirectoryService's ReplaceDirectoryGroupMembers RPC.
 	DirectoryServiceReplaceDirectoryGroupMembersProcedure = "/latchkey.v1.DirectoryService/ReplaceDirectoryGroupMembers"
+	// AuditServiceListAuditEntriesProcedure is the fully-qualified name of the AuditService's
+	// ListAuditEntries RPC.
+	AuditServiceListAuditEntriesProcedure = "/latchkey.v1.AuditService/ListAuditEntries"
 )
 
 // AuthorizationServiceClient is a client for the latchkey.v1.AuthorizationService service.
@@ -1307,4 +1312,74 @@ func (UnimplementedDirectoryServiceHandler) ApplyDirectoryChanges(context.Contex
 
 func (UnimplementedDirectoryServiceHandler) ReplaceDirectoryGroupMembers(context.Context, *connect.Request[v1.ReplaceDirectoryGroupMembersRequest]) (*connect.Response[v1.ReplaceDirectoryGroupMembersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.DirectoryService.ReplaceDirectoryGroupMembers is not implemented"))
+}
+
+// AuditServiceClient is a client for the latchkey.v1.AuditService service.
+type AuditServiceClient interface {
+	ListAuditEntries(context.Context, *connect.Request[v1.ListAuditEntriesRequest]) (*connect.Response[v1.ListAuditEntriesResponse], error)
+}
+
+// NewAuditServiceClient constructs a client for the latchkey.v1.AuditService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewAuditServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) AuditServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	auditServiceMethods := v1.File_latchkey_v1_service_proto.Services().ByName("AuditService").Methods()
+	return &auditServiceClient{
+		listAuditEntries: connect.NewClient[v1.ListAuditEntriesRequest, v1.ListAuditEntriesResponse](
+			httpClient,
+			baseURL+AuditServiceListAuditEntriesProcedure,
+			connect.WithSchema(auditServiceMethods.ByName("ListAuditEntries")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// auditServiceClient implements AuditServiceClient.
+type auditServiceClient struct {
+	listAuditEntries *connect.Client[v1.ListAuditEntriesRequest, v1.ListAuditEntriesResponse]
+}
+
+// ListAuditEntries calls latchkey.v1.AuditService.ListAuditEntries.
+func (c *auditServiceClient) ListAuditEntries(ctx context.Context, req *connect.Request[v1.ListAuditEntriesRequest]) (*connect.Response[v1.ListAuditEntriesResponse], error) {
+	return c.listAuditEntries.CallUnary(ctx, req)
+}
+
+// AuditServiceHandler is an implementation of the latchkey.v1.AuditService service.
+type AuditServiceHandler interface {
+	ListAuditEntries(context.Context, *connect.Request[v1.ListAuditEntriesRequest]) (*connect.Response[v1.ListAuditEntriesResponse], error)
+}
+
+// NewAuditServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewAuditServiceHandler(svc AuditServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	auditServiceMethods := v1.File_latchkey_v1_service_proto.Services().ByName("AuditService").Methods()
+	auditServiceListAuditEntriesHandler := connect.NewUnaryHandler(
+		AuditServiceListAuditEntriesProcedure,
+		svc.ListAuditEntries,
+		connect.WithSchema(auditServiceMethods.ByName("ListAuditEntries")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/latchkey.v1.AuditService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case AuditServiceListAuditEntriesProcedure:
+			auditServiceListAuditEntriesHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedAuditServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedAuditServiceHandler struct{}
+
+func (UnimplementedAuditServiceHandler) ListAuditEntries(context.Context, *connect.Request[v1.ListAuditEntriesRequest]) (*connect.Response[v1.ListAuditEntriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.AuditService.ListAuditEntries is not implemented"))
 }

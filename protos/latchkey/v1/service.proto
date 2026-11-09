@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package latchkey.v1;
 
+import "latchkey/v1/audit.proto";
 import "latchkey/v1/authorization.proto";
 import "latchkey/v1/bindings.proto";
 import "latchkey/v1/directory.proto";
@@ -118,4 +119,11 @@ service DirectoryService {
   // reconciles. Applied and audited as a diff against the current
   // membership.
   rpc ReplaceDirectoryGroupMembers(ReplaceDirectoryGroupMembersRequest) returns (ReplaceDirectoryGroupMembersResponse);
+}
+
+// AuditService reads the audit log. Called by the admin UI and CLI. A
+// tenant's Admin reads that tenant's entries; operators also read the
+// instance-level entries for domains and kinds.
+service AuditService {
+  rpc ListAuditEntries(ListAuditEntriesRequest) returns (ListAuditEntriesResponse);
 }

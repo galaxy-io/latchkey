@@ -18,6 +18,7 @@ describe every message and RPC.
 | GroupService | Admin UI and CLI | Manage manual groups and their membership |
 | SubjectService | Admin UI and CLI | Add, list and deactivate subjects not synced from the directory |
 | DirectoryService | The directory owner, Management in Galaxy Cloud | Upsert and deactivate subjects, and upsert and delete IdP groups with their membership |
+| AuditService | Admin UI and CLI | Read the audit log |
 
 Management writes return the tenant's new access revision, or the instance
 revision for domains and kinds. Pass it as `min_revision` on a later `Check`

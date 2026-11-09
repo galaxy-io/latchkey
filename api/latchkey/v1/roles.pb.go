@@ -148,6 +148,7 @@ func (x *Role) GetPermissions() []*Permission {
 type ListRolesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	Pagination    *PaginationRequest     `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -189,11 +190,19 @@ func (x *ListRolesRequest) GetTenant() string {
 	return ""
 }
 
+func (x *ListRolesRequest) GetPagination() *PaginationRequest {
+	if x != nil {
+		return x.Pagination
+	}
+	return nil
+}
+
 type ListRolesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Built-in roles first, then custom roles by name.
-	Roles         []*Role `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
-	Revision      uint64  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Roles         []*Role             `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
+	Pagination    *PaginationResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+	Revision      uint64              `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -231,6 +240,13 @@ func (*ListRolesResponse) Descriptor() ([]byte, []int) {
 func (x *ListRolesResponse) GetRoles() []*Role {
 	if x != nil {
 		return x.Roles
+	}
+	return nil
+}
+
+func (x *ListRolesResponse) GetPagination() *PaginationResponse {
+	if x != nil {
+		return x.Pagination
 	}
 	return nil
 }
@@ -687,7 +703,7 @@ var File_latchkey_v1_roles_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_roles_proto_rawDesc = "" +
 	"\n" +
-	"\x17latchkey/v1/roles.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\"\\\n" +
+	"\x17latchkey/v1/roles.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\x1a\x1clatchkey/v1/pagination.proto\"\\\n" +
 	"\n" +
 	"Permission\x12!\n" +
 	"\fkind_pattern\x18\x01 \x01(\tR\vkindPattern\x12+\n" +
@@ -696,12 +712,18 @@ const file_latchkey_v1_roles_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x18\n" +
 	"\abuiltin\x18\x03 \x01(\bR\abuiltin\x129\n" +
-	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\"*\n" +
+	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\"j\n" +
 	"\x10ListRolesRequest\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"X\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12>\n" +
+	"\n" +
+	"pagination\x18\x02 \x01(\v2\x1e.latchkey.v1.PaginationRequestR\n" +
+	"pagination\"\x99\x01\n" +
 	"\x11ListRolesResponse\x12'\n" +
-	"\x05roles\x18\x01 \x03(\v2\x11.latchkey.v1.RoleR\x05roles\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision\"<\n" +
+	"\x05roles\x18\x01 \x03(\v2\x11.latchkey.v1.RoleR\x05roles\x12?\n" +
+	"\n" +
+	"pagination\x18\x02 \x01(\v2\x1f.latchkey.v1.PaginationResponseR\n" +
+	"pagination\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\"<\n" +
 	"\x0eGetRoleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\"T\n" +
@@ -759,21 +781,25 @@ var file_latchkey_v1_roles_proto_goTypes = []any{
 	(*DeleteRoleRequest)(nil),  // 10: latchkey.v1.DeleteRoleRequest
 	(*DeleteRoleResponse)(nil), // 11: latchkey.v1.DeleteRoleResponse
 	(Action)(0),                // 12: latchkey.v1.Action
+	(*PaginationRequest)(nil),  // 13: latchkey.v1.PaginationRequest
+	(*PaginationResponse)(nil), // 14: latchkey.v1.PaginationResponse
 }
 var file_latchkey_v1_roles_proto_depIdxs = []int32{
 	12, // 0: latchkey.v1.Permission.action:type_name -> latchkey.v1.Action
 	0,  // 1: latchkey.v1.Role.permissions:type_name -> latchkey.v1.Permission
-	1,  // 2: latchkey.v1.ListRolesResponse.roles:type_name -> latchkey.v1.Role
-	1,  // 3: latchkey.v1.GetRoleResponse.role:type_name -> latchkey.v1.Role
-	0,  // 4: latchkey.v1.CreateRoleRequest.permissions:type_name -> latchkey.v1.Permission
-	1,  // 5: latchkey.v1.CreateRoleResponse.role:type_name -> latchkey.v1.Role
-	0,  // 6: latchkey.v1.UpdateRoleRequest.permissions:type_name -> latchkey.v1.Permission
-	1,  // 7: latchkey.v1.UpdateRoleResponse.role:type_name -> latchkey.v1.Role
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	13, // 2: latchkey.v1.ListRolesRequest.pagination:type_name -> latchkey.v1.PaginationRequest
+	1,  // 3: latchkey.v1.ListRolesResponse.roles:type_name -> latchkey.v1.Role
+	14, // 4: latchkey.v1.ListRolesResponse.pagination:type_name -> latchkey.v1.PaginationResponse
+	1,  // 5: latchkey.v1.GetRoleResponse.role:type_name -> latchkey.v1.Role
+	0,  // 6: latchkey.v1.CreateRoleRequest.permissions:type_name -> latchkey.v1.Permission
+	1,  // 7: latchkey.v1.CreateRoleResponse.role:type_name -> latchkey.v1.Role
+	0,  // 8: latchkey.v1.UpdateRoleRequest.permissions:type_name -> latchkey.v1.Permission
+	1,  // 9: latchkey.v1.UpdateRoleResponse.role:type_name -> latchkey.v1.Role
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_roles_proto_init() }
@@ -782,6 +808,7 @@ func file_latchkey_v1_roles_proto_init() {
 		return
 	}
 	file_latchkey_v1_common_proto_init()
+	file_latchkey_v1_pagination_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

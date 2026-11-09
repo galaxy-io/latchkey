@@ -12,9 +12,12 @@ decision log, and exports metrics from both the server and the SDK.
 Every management write lands in the audit log with its actor, the state
 before and after, and the new revision. Membership changes are stored as
 diffs. The table is partitioned by month and indexed by tenant, time and
-actor. The runtime keeps future partitions in place with
-`ensure_audit_partitions()`, and `latchkey audit prune --older-than` drops old
-ones with owner credentials. Retention is a Helm value, 400 days by
+actor. A default partition catches any row whose month has
+no partition yet, so an audit write never fails. The runtime keeps future
+months in place with `ensure_audit_partitions()`, which also moves those rows
+into their month. On Postgres, `latchkey audit prune --older-than` drops old
+months with owner credentials. On SQLite it deletes old rows and needs write
+access to `latchkey.db`. Retention is a Helm value, 400 days by
 default.
 
 ## Metrics and traces

@@ -178,8 +178,9 @@ func (x *RegisterDomainResponse) GetInstanceRevision() uint64 {
 type ListKindsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Optional filter.
-	Domain         string `protobuf:"bytes,1,opt,name=domain,proto3" json:"domain,omitempty"`
-	IncludeRetired bool   `protobuf:"varint,2,opt,name=include_retired,json=includeRetired,proto3" json:"include_retired,omitempty"`
+	Domain         string             `protobuf:"bytes,1,opt,name=domain,proto3" json:"domain,omitempty"`
+	IncludeRetired bool               `protobuf:"varint,2,opt,name=include_retired,json=includeRetired,proto3" json:"include_retired,omitempty"`
+	Pagination     *PaginationRequest `protobuf:"bytes,3,opt,name=pagination,proto3" json:"pagination,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -228,10 +229,18 @@ func (x *ListKindsRequest) GetIncludeRetired() bool {
 	return false
 }
 
+func (x *ListKindsRequest) GetPagination() *PaginationRequest {
+	if x != nil {
+		return x.Pagination
+	}
+	return nil
+}
+
 type ListKindsResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Kinds            []*Kind                `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
-	InstanceRevision uint64                 `protobuf:"varint,2,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
+	Pagination       *PaginationResponse    `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+	InstanceRevision uint64                 `protobuf:"varint,3,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -269,6 +278,13 @@ func (*ListKindsResponse) Descriptor() ([]byte, []int) {
 func (x *ListKindsResponse) GetKinds() []*Kind {
 	if x != nil {
 		return x.Kinds
+	}
+	return nil
+}
+
+func (x *ListKindsResponse) GetPagination() *PaginationResponse {
+	if x != nil {
+		return x.Pagination
 	}
 	return nil
 }
@@ -460,7 +476,7 @@ var File_latchkey_v1_domain_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_domain_proto_rawDesc = "" +
 	"\n" +
-	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\"\xed\x03\n" +
+	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\x1a\x1clatchkey/v1/pagination.proto\"\xed\x03\n" +
 	"\x15RegisterDomainRequest\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12'\n" +
 	"\x05kinds\x18\x02 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12\x18\n" +
@@ -477,13 +493,19 @@ const file_latchkey_v1_domain_proto_rawDesc = "" +
 	"\x16RegisterDomainResponse\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\x12%\n" +
 	"\x0enewest_version\x18\x02 \x01(\tR\rnewestVersion\x12+\n" +
-	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"S\n" +
+	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"\x93\x01\n" +
 	"\x10ListKindsRequest\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12'\n" +
-	"\x0finclude_retired\x18\x02 \x01(\bR\x0eincludeRetired\"i\n" +
+	"\x0finclude_retired\x18\x02 \x01(\bR\x0eincludeRetired\x12>\n" +
+	"\n" +
+	"pagination\x18\x03 \x01(\v2\x1e.latchkey.v1.PaginationRequestR\n" +
+	"pagination\"\xaa\x01\n" +
 	"\x11ListKindsResponse\x12'\n" +
-	"\x05kinds\x18\x01 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12+\n" +
-	"\x11instance_revision\x18\x02 \x01(\x04R\x10instanceRevision\"'\n" +
+	"\x05kinds\x18\x01 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12?\n" +
+	"\n" +
+	"pagination\x18\x02 \x01(\v2\x1f.latchkey.v1.PaginationResponseR\n" +
+	"pagination\x12+\n" +
+	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"'\n" +
 	"\x11RetireKindRequest\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\"A\n" +
 	"\x12RetireKindResponse\x12+\n" +
@@ -519,21 +541,25 @@ var file_latchkey_v1_domain_proto_goTypes = []any{
 	nil,                            // 8: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
 	nil,                            // 9: latchkey.v1.RegisterDomainRequest.RpcsEntry
 	(*Kind)(nil),                   // 10: latchkey.v1.Kind
-	(*ActionList)(nil),             // 11: latchkey.v1.ActionList
-	(*RequirementList)(nil),        // 12: latchkey.v1.RequirementList
+	(*PaginationRequest)(nil),      // 11: latchkey.v1.PaginationRequest
+	(*PaginationResponse)(nil),     // 12: latchkey.v1.PaginationResponse
+	(*ActionList)(nil),             // 13: latchkey.v1.ActionList
+	(*RequirementList)(nil),        // 14: latchkey.v1.RequirementList
 }
 var file_latchkey_v1_domain_proto_depIdxs = []int32{
 	10, // 0: latchkey.v1.RegisterDomainRequest.kinds:type_name -> latchkey.v1.Kind
 	8,  // 1: latchkey.v1.RegisterDomainRequest.retired_actions:type_name -> latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
 	9,  // 2: latchkey.v1.RegisterDomainRequest.rpcs:type_name -> latchkey.v1.RegisterDomainRequest.RpcsEntry
-	10, // 3: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
-	11, // 4: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
-	12, // 5: latchkey.v1.RegisterDomainRequest.RpcsEntry.value:type_name -> latchkey.v1.RequirementList
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	11, // 3: latchkey.v1.ListKindsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
+	10, // 4: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
+	12, // 5: latchkey.v1.ListKindsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
+	13, // 6: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
+	14, // 7: latchkey.v1.RegisterDomainRequest.RpcsEntry.value:type_name -> latchkey.v1.RequirementList
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_domain_proto_init() }
@@ -542,6 +568,7 @@ func file_latchkey_v1_domain_proto_init() {
 		return
 	}
 	file_latchkey_v1_common_proto_init()
+	file_latchkey_v1_pagination_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

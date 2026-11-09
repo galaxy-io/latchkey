@@ -33,7 +33,7 @@ CREATE TABLE domains (
 CREATE TABLE kinds (
   name            TEXT PRIMARY KEY,
   domain          TEXT NOT NULL REFERENCES domains (name),
-  actions         TEXT NOT NULL CHECK (json_valid(actions)), -- JSON array of action names
+  actions         TEXT NOT NULL CHECK (json_valid(actions) AND json_type(actions) = 'array'), -- JSON array of action names
   admin_only      INTEGER NOT NULL DEFAULT 0,
   resource_scoped INTEGER NOT NULL DEFAULT 1,
   parent_kind     TEXT REFERENCES kinds (name),
@@ -48,7 +48,7 @@ CREATE TABLE kinds (
 -- +goose StatementBegin
 CREATE TRIGGER kinds_actions_insert BEFORE INSERT ON kinds
 WHEN EXISTS (SELECT 1 FROM json_each(NEW.actions)
-             WHERE value NOT IN ('read','create','update','delete','invoke','use'))
+             WHERE type <> 'text' OR value NOT IN ('read','create','update','delete','invoke','use'))
 BEGIN
   SELECT RAISE(ABORT, 'kinds.actions holds an action outside the shared vocabulary');
 END;
@@ -56,7 +56,7 @@ END;
 -- +goose StatementBegin
 CREATE TRIGGER kinds_actions_update BEFORE UPDATE OF actions ON kinds
 WHEN EXISTS (SELECT 1 FROM json_each(NEW.actions)
-             WHERE value NOT IN ('read','create','update','delete','invoke','use'))
+             WHERE type <> 'text' OR value NOT IN ('read','create','update','delete','invoke','use'))
 BEGIN
   SELECT RAISE(ABORT, 'kinds.actions holds an action outside the shared vocabulary');
 END;

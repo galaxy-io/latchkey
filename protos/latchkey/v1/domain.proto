@@ -3,6 +3,7 @@ syntax = "proto3";
 package latchkey.v1;
 
 import "latchkey/v1/common.proto";
+import "latchkey/v1/pagination.proto";
 
 // A domain is the namespace a product registers its kinds under, such as
 // filament for filament.pipeline. Its owner is set by LATCHKEY_DOMAINS.
@@ -33,11 +34,13 @@ message ListKindsRequest {
   // Optional filter.
   string domain = 1;
   bool include_retired = 2;
+  PaginationRequest pagination = 3;
 }
 
 message ListKindsResponse {
   repeated Kind kinds = 1;
-  uint64 instance_revision = 2;
+  PaginationResponse pagination = 2;
+  uint64 instance_revision = 3;
 }
 
 message RetireKindRequest {

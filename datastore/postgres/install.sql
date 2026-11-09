@@ -19,6 +19,11 @@ CREATE ROLE latchkey_owner  LOGIN PASSWORD :'owner_pw';
 CREATE ROLE latchkey_app    LOGIN PASSWORD :'app_pw';
 CREATE ROLE latchkey_purger NOLOGIN;
 
+-- Postgres 16+ gives a CREATEROLE installer only ADMIN on the roles it
+-- creates, not the right to act as them, which CREATE SCHEMA AUTHORIZATION
+-- and ALTER DEFAULT PRIVILEGES FOR ROLE need. Borrow it for this script.
+GRANT latchkey_owner TO CURRENT_USER;
+
 CREATE SCHEMA latchkey AUTHORIZATION latchkey_owner;
 REVOKE ALL ON SCHEMA latchkey FROM PUBLIC;
 GRANT USAGE ON SCHEMA latchkey TO latchkey_app, latchkey_purger;
@@ -41,3 +46,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE latchkey_owner
 -- product role, e.g.
 --
 --   GRANT latchkey_purger TO filament_app;
+
+REVOKE latchkey_owner FROM CURRENT_USER;

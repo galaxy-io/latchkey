@@ -133,8 +133,12 @@ CREATE TABLE bindings (
 CREATE INDEX bindings_member   ON bindings (tenant_id, member_type, member_id);
 CREATE INDEX bindings_resource ON bindings (tenant_id, kind, resource_id);
 
--- Append only; partitioned by month. ensure_audit_partitions creates the
--- months ahead, and `latchkey audit prune` drops old ones as latchkey_owner.
+-- Append only; partitioned by month. The default partition catches any row
+-- whose month has no partition yet, so an audit write, including the one
+-- purge_resource makes inside a product's delete, never fails for lack of a
+-- partition. ensure_audit_partitions creates the months ahead and moves rows
+-- out of the default, and `latchkey audit prune` drops old months as
+-- latchkey_owner.
 CREATE TABLE audit_log (
   id           bigserial,
   tenant_id    uuid,                          -- NULL for instance-level writes (domains, kinds)
@@ -149,12 +153,15 @@ CREATE TABLE audit_log (
 ) PARTITION BY RANGE (created_at);
 CREATE INDEX audit_tenant_time  ON audit_log (tenant_id, created_at);
 CREATE INDEX audit_tenant_actor ON audit_log (tenant_id, actor, created_at);
-REVOKE UPDATE, DELETE ON audit_log FROM latchkey_app;
+CREATE TABLE audit_log_default PARTITION OF audit_log DEFAULT;
+REVOKE UPDATE, DELETE ON audit_log, audit_log_default FROM latchkey_app;
 
--- Creates this month's audit partition and the next p_months_ahead. The
--- runtime calls it at start and daily, so it runs with the owner's rights
--- but does nothing else. Privileges on a partition are its own, so each new
--- one is made append only too.
+-- Creates this month's audit partition and the next p_months_ahead, moving
+-- any of their rows that landed in the default partition. The runtime calls
+-- it at start and daily, and so does `server -migrate`, so a month's
+-- partition normally exists long before the month begins. It runs with the
+-- owner's rights but does nothing else. Privileges on a partition are its
+-- own, so each new one is made append only too.
 -- +goose StatementBegin
 CREATE FUNCTION ensure_audit_partitions(p_months_ahead int DEFAULT 2) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
@@ -170,11 +177,16 @@ BEGIN
   FOR i IN 0..p_months_ahead LOOP
     m := first_month + make_interval(months => i);
     part := 'audit_log_' || to_char(m, 'YYYY_MM');
-    IF to_regclass(part) IS NULL THEN
-      EXECUTE format('CREATE TABLE %I PARTITION OF audit_log FOR VALUES FROM (%L) TO (%L)',
-                     part, m, m + interval '1 month');
-      EXECUTE format('REVOKE UPDATE, DELETE ON %I FROM latchkey_app', part);
-    END IF;
+    CONTINUE WHEN to_regclass(part) IS NOT NULL;
+    -- Hold writes to the default while this month's rows move out of it, so
+    -- attaching the new partition cannot fail its check of the default.
+    LOCK TABLE audit_log_default IN EXCLUSIVE MODE;
+    EXECUTE format('CREATE TABLE %I (LIKE audit_log INCLUDING DEFAULTS INCLUDING CONSTRAINTS)', part);
+    EXECUTE format('WITH moved AS (DELETE FROM audit_log_default WHERE created_at >= %L AND created_at < %L RETURNING *) '
+                   'INSERT INTO %I SELECT * FROM moved', m, m + interval '1 month', part);
+    EXECUTE format('ALTER TABLE audit_log ATTACH PARTITION %I FOR VALUES FROM (%L) TO (%L)',
+                   part, m, m + interval '1 month');
+    EXECUTE format('REVOKE UPDATE, DELETE ON %I FROM latchkey_app', part);
   END LOOP;
 END $$;
 -- +goose StatementEnd
