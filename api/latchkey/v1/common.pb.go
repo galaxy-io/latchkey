@@ -242,7 +242,7 @@ func (x *Subject) GetId() string {
 
 type ResourceRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// product.type, e.g. "filament.pipeline".
+	// domain.type, e.g. "filament.pipeline".
 	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -459,11 +459,12 @@ func (*Member_Subject) isMember_Member() {}
 
 func (*Member_GroupId) isMember_Member() {}
 
-// Kind is a product's resource type. Products declare kinds through the
-// (latchkey.v1.kind) service option and push them with RegisterProduct.
+// Kind is a resource type within a domain, such as filament. Products declare
+// kinds through the (latchkey.v1.kind) service option and push them with
+// RegisterDomain.
 type Kind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// product.type, e.g. "filament.pipeline".
+	// domain.type, e.g. "filament.pipeline".
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// The subset of the shared vocabulary this kind supports.
 	Actions []Action `protobuf:"varint,2,rep,packed,name=actions,proto3,enum=latchkey.v1.Action" json:"actions,omitempty"`

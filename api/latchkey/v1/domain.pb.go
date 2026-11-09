@@ -21,10 +21,12 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type RegisterProductRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Product string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`
-	Kinds   []*Kind                `protobuf:"bytes,2,rep,name=kinds,proto3" json:"kinds,omitempty"`
+// A domain is the namespace a product registers its kinds under, such as
+// filament for filament.pipeline. Its owner is set by LATCHKEY_DOMAINS.
+type RegisterDomainRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Domain string                 `protobuf:"bytes,1,opt,name=domain,proto3" json:"domain,omitempty"`
+	Kinds  []*Kind                `protobuf:"bytes,2,rep,name=kinds,proto3" json:"kinds,omitempty"`
 	// Semver of the pushing build. A push older than the newest seen changes
 	// nothing.
 	Version      string   `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
@@ -39,20 +41,20 @@ type RegisterProductRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RegisterProductRequest) Reset() {
-	*x = RegisterProductRequest{}
+func (x *RegisterDomainRequest) Reset() {
+	*x = RegisterDomainRequest{}
 	mi := &file_latchkey_v1_domain_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RegisterProductRequest) String() string {
+func (x *RegisterDomainRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RegisterProductRequest) ProtoMessage() {}
+func (*RegisterDomainRequest) ProtoMessage() {}
 
-func (x *RegisterProductRequest) ProtoReflect() protoreflect.Message {
+func (x *RegisterDomainRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_latchkey_v1_domain_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -64,78 +66,78 @@ func (x *RegisterProductRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RegisterProductRequest.ProtoReflect.Descriptor instead.
-func (*RegisterProductRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use RegisterDomainRequest.ProtoReflect.Descriptor instead.
+func (*RegisterDomainRequest) Descriptor() ([]byte, []int) {
 	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *RegisterProductRequest) GetProduct() string {
+func (x *RegisterDomainRequest) GetDomain() string {
 	if x != nil {
-		return x.Product
+		return x.Domain
 	}
 	return ""
 }
 
-func (x *RegisterProductRequest) GetKinds() []*Kind {
+func (x *RegisterDomainRequest) GetKinds() []*Kind {
 	if x != nil {
 		return x.Kinds
 	}
 	return nil
 }
 
-func (x *RegisterProductRequest) GetVersion() string {
+func (x *RegisterDomainRequest) GetVersion() string {
 	if x != nil {
 		return x.Version
 	}
 	return ""
 }
 
-func (x *RegisterProductRequest) GetRetiredKinds() []string {
+func (x *RegisterDomainRequest) GetRetiredKinds() []string {
 	if x != nil {
 		return x.RetiredKinds
 	}
 	return nil
 }
 
-func (x *RegisterProductRequest) GetRetiredActions() map[string]*ActionList {
+func (x *RegisterDomainRequest) GetRetiredActions() map[string]*ActionList {
 	if x != nil {
 		return x.RetiredActions
 	}
 	return nil
 }
 
-func (x *RegisterProductRequest) GetRpcs() map[string]*RequirementList {
+func (x *RegisterDomainRequest) GetRpcs() map[string]*RequirementList {
 	if x != nil {
 		return x.Rpcs
 	}
 	return nil
 }
 
-type RegisterProductResponse struct {
+type RegisterDomainResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// False for an unchanged push or one older than the newest version seen.
 	Changed bool `protobuf:"varint,1,opt,name=changed,proto3" json:"changed,omitempty"`
-	// The newest version Latchkey has accepted for this product.
+	// The newest version Latchkey has accepted for this domain.
 	NewestVersion    string `protobuf:"bytes,2,opt,name=newest_version,json=newestVersion,proto3" json:"newest_version,omitempty"`
 	InstanceRevision uint64 `protobuf:"varint,3,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
-func (x *RegisterProductResponse) Reset() {
-	*x = RegisterProductResponse{}
+func (x *RegisterDomainResponse) Reset() {
+	*x = RegisterDomainResponse{}
 	mi := &file_latchkey_v1_domain_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RegisterProductResponse) String() string {
+func (x *RegisterDomainResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RegisterProductResponse) ProtoMessage() {}
+func (*RegisterDomainResponse) ProtoMessage() {}
 
-func (x *RegisterProductResponse) ProtoReflect() protoreflect.Message {
+func (x *RegisterDomainResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_latchkey_v1_domain_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -147,26 +149,26 @@ func (x *RegisterProductResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RegisterProductResponse.ProtoReflect.Descriptor instead.
-func (*RegisterProductResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use RegisterDomainResponse.ProtoReflect.Descriptor instead.
+func (*RegisterDomainResponse) Descriptor() ([]byte, []int) {
 	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *RegisterProductResponse) GetChanged() bool {
+func (x *RegisterDomainResponse) GetChanged() bool {
 	if x != nil {
 		return x.Changed
 	}
 	return false
 }
 
-func (x *RegisterProductResponse) GetNewestVersion() string {
+func (x *RegisterDomainResponse) GetNewestVersion() string {
 	if x != nil {
 		return x.NewestVersion
 	}
 	return ""
 }
 
-func (x *RegisterProductResponse) GetInstanceRevision() uint64 {
+func (x *RegisterDomainResponse) GetInstanceRevision() uint64 {
 	if x != nil {
 		return x.InstanceRevision
 	}
@@ -176,7 +178,7 @@ func (x *RegisterProductResponse) GetInstanceRevision() uint64 {
 type ListKindsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Optional filter.
-	Product        string `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`
+	Domain         string `protobuf:"bytes,1,opt,name=domain,proto3" json:"domain,omitempty"`
 	IncludeRetired bool   `protobuf:"varint,2,opt,name=include_retired,json=includeRetired,proto3" json:"include_retired,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -212,9 +214,9 @@ func (*ListKindsRequest) Descriptor() ([]byte, []int) {
 	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ListKindsRequest) GetProduct() string {
+func (x *ListKindsRequest) GetDomain() string {
 	if x != nil {
-		return x.Product
+		return x.Domain
 	}
 	return ""
 }
@@ -458,26 +460,26 @@ var File_latchkey_v1_domain_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_domain_proto_rawDesc = "" +
 	"\n" +
-	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\"\xf2\x03\n" +
-	"\x16RegisterProductRequest\x12\x18\n" +
-	"\aproduct\x18\x01 \x01(\tR\aproduct\x12'\n" +
+	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\"\xed\x03\n" +
+	"\x15RegisterDomainRequest\x12\x16\n" +
+	"\x06domain\x18\x01 \x01(\tR\x06domain\x12'\n" +
 	"\x05kinds\x18\x02 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\tR\aversion\x12#\n" +
-	"\rretired_kinds\x18\x04 \x03(\tR\fretiredKinds\x12`\n" +
-	"\x0fretired_actions\x18\x05 \x03(\v27.latchkey.v1.RegisterProductRequest.RetiredActionsEntryR\x0eretiredActions\x12A\n" +
-	"\x04rpcs\x18\x06 \x03(\v2-.latchkey.v1.RegisterProductRequest.RpcsEntryR\x04rpcs\x1aZ\n" +
+	"\rretired_kinds\x18\x04 \x03(\tR\fretiredKinds\x12_\n" +
+	"\x0fretired_actions\x18\x05 \x03(\v26.latchkey.v1.RegisterDomainRequest.RetiredActionsEntryR\x0eretiredActions\x12@\n" +
+	"\x04rpcs\x18\x06 \x03(\v2,.latchkey.v1.RegisterDomainRequest.RpcsEntryR\x04rpcs\x1aZ\n" +
 	"\x13RetiredActionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
 	"\x05value\x18\x02 \x01(\v2\x17.latchkey.v1.ActionListR\x05value:\x028\x01\x1aU\n" +
 	"\tRpcsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.latchkey.v1.RequirementListR\x05value:\x028\x01\"\x87\x01\n" +
-	"\x17RegisterProductResponse\x12\x18\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.latchkey.v1.RequirementListR\x05value:\x028\x01\"\x86\x01\n" +
+	"\x16RegisterDomainResponse\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\x12%\n" +
 	"\x0enewest_version\x18\x02 \x01(\tR\rnewestVersion\x12+\n" +
-	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"U\n" +
-	"\x10ListKindsRequest\x12\x18\n" +
-	"\aproduct\x18\x01 \x01(\tR\aproduct\x12'\n" +
+	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"S\n" +
+	"\x10ListKindsRequest\x12\x16\n" +
+	"\x06domain\x18\x01 \x01(\tR\x06domain\x12'\n" +
 	"\x0finclude_retired\x18\x02 \x01(\bR\x0eincludeRetired\"i\n" +
 	"\x11ListKindsResponse\x12'\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12+\n" +
@@ -506,27 +508,27 @@ func file_latchkey_v1_domain_proto_rawDescGZIP() []byte {
 
 var file_latchkey_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_latchkey_v1_domain_proto_goTypes = []any{
-	(*RegisterProductRequest)(nil),  // 0: latchkey.v1.RegisterProductRequest
-	(*RegisterProductResponse)(nil), // 1: latchkey.v1.RegisterProductResponse
-	(*ListKindsRequest)(nil),        // 2: latchkey.v1.ListKindsRequest
-	(*ListKindsResponse)(nil),       // 3: latchkey.v1.ListKindsResponse
-	(*RetireKindRequest)(nil),       // 4: latchkey.v1.RetireKindRequest
-	(*RetireKindResponse)(nil),      // 5: latchkey.v1.RetireKindResponse
-	(*RestoreKindRequest)(nil),      // 6: latchkey.v1.RestoreKindRequest
-	(*RestoreKindResponse)(nil),     // 7: latchkey.v1.RestoreKindResponse
-	nil,                             // 8: latchkey.v1.RegisterProductRequest.RetiredActionsEntry
-	nil,                             // 9: latchkey.v1.RegisterProductRequest.RpcsEntry
-	(*Kind)(nil),                    // 10: latchkey.v1.Kind
-	(*ActionList)(nil),              // 11: latchkey.v1.ActionList
-	(*RequirementList)(nil),         // 12: latchkey.v1.RequirementList
+	(*RegisterDomainRequest)(nil),  // 0: latchkey.v1.RegisterDomainRequest
+	(*RegisterDomainResponse)(nil), // 1: latchkey.v1.RegisterDomainResponse
+	(*ListKindsRequest)(nil),       // 2: latchkey.v1.ListKindsRequest
+	(*ListKindsResponse)(nil),      // 3: latchkey.v1.ListKindsResponse
+	(*RetireKindRequest)(nil),      // 4: latchkey.v1.RetireKindRequest
+	(*RetireKindResponse)(nil),     // 5: latchkey.v1.RetireKindResponse
+	(*RestoreKindRequest)(nil),     // 6: latchkey.v1.RestoreKindRequest
+	(*RestoreKindResponse)(nil),    // 7: latchkey.v1.RestoreKindResponse
+	nil,                            // 8: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
+	nil,                            // 9: latchkey.v1.RegisterDomainRequest.RpcsEntry
+	(*Kind)(nil),                   // 10: latchkey.v1.Kind
+	(*ActionList)(nil),             // 11: latchkey.v1.ActionList
+	(*RequirementList)(nil),        // 12: latchkey.v1.RequirementList
 }
 var file_latchkey_v1_domain_proto_depIdxs = []int32{
-	10, // 0: latchkey.v1.RegisterProductRequest.kinds:type_name -> latchkey.v1.Kind
-	8,  // 1: latchkey.v1.RegisterProductRequest.retired_actions:type_name -> latchkey.v1.RegisterProductRequest.RetiredActionsEntry
-	9,  // 2: latchkey.v1.RegisterProductRequest.rpcs:type_name -> latchkey.v1.RegisterProductRequest.RpcsEntry
+	10, // 0: latchkey.v1.RegisterDomainRequest.kinds:type_name -> latchkey.v1.Kind
+	8,  // 1: latchkey.v1.RegisterDomainRequest.retired_actions:type_name -> latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
+	9,  // 2: latchkey.v1.RegisterDomainRequest.rpcs:type_name -> latchkey.v1.RegisterDomainRequest.RpcsEntry
 	10, // 3: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
-	11, // 4: latchkey.v1.RegisterProductRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
-	12, // 5: latchkey.v1.RegisterProductRequest.RpcsEntry.value:type_name -> latchkey.v1.RequirementList
+	11, // 4: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
+	12, // 5: latchkey.v1.RegisterDomainRequest.RpcsEntry.value:type_name -> latchkey.v1.RequirementList
 	6,  // [6:6] is the sub-list for method output_type
 	6,  // [6:6] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name

@@ -23,7 +23,7 @@ const (
 
 type Permission struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// An exact kind ("filament.pipeline") or a product wildcard
+	// An exact kind ("filament.pipeline") or a domain wildcard
 	// ("filament.*"). Never matches admin-only or latchkey.* kinds.
 	KindPattern   string `protobuf:"bytes,1,opt,name=kind_pattern,json=kindPattern,proto3" json:"kind_pattern,omitempty"`
 	Action        Action `protobuf:"varint,2,opt,name=action,proto3,enum=latchkey.v1.Action" json:"action,omitempty"`

@@ -4,8 +4,10 @@ package latchkey.v1;
 
 import "latchkey/v1/common.proto";
 
-message RegisterProductRequest {
-  string product = 1;
+// A domain is the namespace a product registers its kinds under, such as
+// filament for filament.pipeline. Its owner is set by LATCHKEY_DOMAINS.
+message RegisterDomainRequest {
+  string domain = 1;
   repeated Kind kinds = 2;
   // Semver of the pushing build. A push older than the newest seen changes
   // nothing.
@@ -19,17 +21,17 @@ message RegisterProductRequest {
   map<string, RequirementList> rpcs = 6;
 }
 
-message RegisterProductResponse {
+message RegisterDomainResponse {
   // False for an unchanged push or one older than the newest version seen.
   bool changed = 1;
-  // The newest version Latchkey has accepted for this product.
+  // The newest version Latchkey has accepted for this domain.
   string newest_version = 2;
   uint64 instance_revision = 3;
 }
 
 message ListKindsRequest {
   // Optional filter.
-  string product = 1;
+  string domain = 1;
   bool include_retired = 2;
 }
 

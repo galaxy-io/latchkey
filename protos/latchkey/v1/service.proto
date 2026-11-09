@@ -19,7 +19,7 @@ import "latchkey/v1/tenants.proto";
 // the admin UI, the CLI, product SDKs and directory sync.
 //
 // Management writes return the tenant's new access revision (or the
-// instance revision, for products and kinds). Pass it as min_revision on a
+// instance revision, for domains and kinds). Pass it as min_revision on a
 // later Check for read-your-writes.
 
 // AuthorizationService is the hot path. Called by interceptors and UIs.
@@ -33,13 +33,13 @@ service AuthorizationService {
   rpc ExplainAccess(ExplainAccessRequest) returns (ExplainAccessResponse);
 }
 
-// DomainService holds the products and kinds every tenant shares. Called by
-// the product SDK at boot. There is no ownership RPC: LATCHKEY_PRODUCTS is
-// the only source of product owners, written to the products table at
+// DomainService holds the domains and kinds every tenant shares. Called by
+// the product SDK at boot. There is no ownership RPC: LATCHKEY_DOMAINS is
+// the only source of domain owners, written to the domains table at
 // startup.
 service DomainService {
-  // Idempotent and additive. Only the product's configured owner may push.
-  rpc RegisterProduct(RegisterProductRequest) returns (RegisterProductResponse);
+  // Idempotent and additive. Only the domain's configured owner may push.
+  rpc RegisterDomain(RegisterDomainRequest) returns (RegisterDomainResponse);
   rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
   // Operators only.
   rpc RetireKind(RetireKindRequest) returns (RetireKindResponse);
@@ -47,7 +47,7 @@ service DomainService {
   rpc RestoreKind(RestoreKindRequest) returns (RestoreKindResponse);
 }
 
-// TenantService provisions tenants. Called by operators, product owners and
+// TenantService provisions tenants. Called by operators, domain owners and
 // bootstrap.
 service TenantService {
   // Creates the tenant's revision row and binds All members to Viewer and
@@ -77,7 +77,7 @@ service BindingService {
   rpc DeleteBinding(DeleteBindingRequest) returns (DeleteBindingResponse);
   // Filter by member, role or scope.
   rpc ListBindings(ListBindingsRequest) returns (ListBindingsResponse);
-  // After a resource is deleted. Product owners, on their own kinds.
+  // After a resource is deleted. Domain owners, on their own kinds.
   rpc PurgeResource(PurgeResourceRequest) returns (PurgeResourceResponse);
 }
 

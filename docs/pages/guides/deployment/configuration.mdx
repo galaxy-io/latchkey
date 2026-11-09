@@ -17,7 +17,7 @@ matching Filament and Alchemy.
 | `LATCHKEY_OIDC_TENANT_CLAIM` | Claim that names the caller's tenant, such as `org_id` |
 | `LATCHKEY_OIDC_SERVICE_RULE` | What marks an app token from this issuer, such as `idtyp=app` for Entra or `sub=cid` for Okta |
 | `LATCHKEY_SERVICE_ISSUER` | Issuer of product and Management tokens, the cluster's OIDC issuer in Kubernetes |
-| `LATCHKEY_PRODUCTS` | Product name to owner identity, such as `filament=service:system:serviceaccount:t-123:filament`. The only source of product owners. Change it and redeploy to move a product. |
+| `LATCHKEY_DOMAINS` | Domain name to owner identity, such as `filament=service:system:serviceaccount:t-123:filament`. The only source of domain owners. Change it and redeploy to move a domain. |
 | `LATCHKEY_OPERATORS` | Instance operators |
 | `LATCHKEY_DIRECTORY_OWNER` | The only caller `DirectoryService` accepts, such as `service:management` |
 | `LATCHKEY_MTLS_CA_FILE` | CA for client certificates, after V1 |

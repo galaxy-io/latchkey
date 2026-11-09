@@ -56,9 +56,9 @@ const (
 	// AuthorizationServiceExplainAccessProcedure is the fully-qualified name of the
 	// AuthorizationService's ExplainAccess RPC.
 	AuthorizationServiceExplainAccessProcedure = "/latchkey.v1.AuthorizationService/ExplainAccess"
-	// DomainServiceRegisterProductProcedure is the fully-qualified name of the DomainService's
-	// RegisterProduct RPC.
-	DomainServiceRegisterProductProcedure = "/latchkey.v1.DomainService/RegisterProduct"
+	// DomainServiceRegisterDomainProcedure is the fully-qualified name of the DomainService's
+	// RegisterDomain RPC.
+	DomainServiceRegisterDomainProcedure = "/latchkey.v1.DomainService/RegisterDomain"
 	// DomainServiceListKindsProcedure is the fully-qualified name of the DomainService's ListKinds RPC.
 	DomainServiceListKindsProcedure = "/latchkey.v1.DomainService/ListKinds"
 	// DomainServiceRetireKindProcedure is the fully-qualified name of the DomainService's RetireKind
@@ -263,8 +263,8 @@ func (UnimplementedAuthorizationServiceHandler) ExplainAccess(context.Context, *
 
 // DomainServiceClient is a client for the latchkey.v1.DomainService service.
 type DomainServiceClient interface {
-	// Idempotent and additive. Only the product's configured owner may push.
-	RegisterProduct(context.Context, *connect.Request[v1.RegisterProductRequest]) (*connect.Response[v1.RegisterProductResponse], error)
+	// Idempotent and additive. Only the domain's configured owner may push.
+	RegisterDomain(context.Context, *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error)
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
 	// Operators only.
 	RetireKind(context.Context, *connect.Request[v1.RetireKindRequest]) (*connect.Response[v1.RetireKindResponse], error)
@@ -283,10 +283,10 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	domainServiceMethods := v1.File_latchkey_v1_service_proto.Services().ByName("DomainService").Methods()
 	return &domainServiceClient{
-		registerProduct: connect.NewClient[v1.RegisterProductRequest, v1.RegisterProductResponse](
+		registerDomain: connect.NewClient[v1.RegisterDomainRequest, v1.RegisterDomainResponse](
 			httpClient,
-			baseURL+DomainServiceRegisterProductProcedure,
-			connect.WithSchema(domainServiceMethods.ByName("RegisterProduct")),
+			baseURL+DomainServiceRegisterDomainProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("RegisterDomain")),
 			connect.WithClientOptions(opts...),
 		),
 		listKinds: connect.NewClient[v1.ListKindsRequest, v1.ListKindsResponse](
@@ -312,15 +312,15 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // domainServiceClient implements DomainServiceClient.
 type domainServiceClient struct {
-	registerProduct *connect.Client[v1.RegisterProductRequest, v1.RegisterProductResponse]
-	listKinds       *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
-	retireKind      *connect.Client[v1.RetireKindRequest, v1.RetireKindResponse]
-	restoreKind     *connect.Client[v1.RestoreKindRequest, v1.RestoreKindResponse]
+	registerDomain *connect.Client[v1.RegisterDomainRequest, v1.RegisterDomainResponse]
+	listKinds      *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
+	retireKind     *connect.Client[v1.RetireKindRequest, v1.RetireKindResponse]
+	restoreKind    *connect.Client[v1.RestoreKindRequest, v1.RestoreKindResponse]
 }
 
-// RegisterProduct calls latchkey.v1.DomainService.RegisterProduct.
-func (c *domainServiceClient) RegisterProduct(ctx context.Context, req *connect.Request[v1.RegisterProductRequest]) (*connect.Response[v1.RegisterProductResponse], error) {
-	return c.registerProduct.CallUnary(ctx, req)
+// RegisterDomain calls latchkey.v1.DomainService.RegisterDomain.
+func (c *domainServiceClient) RegisterDomain(ctx context.Context, req *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error) {
+	return c.registerDomain.CallUnary(ctx, req)
 }
 
 // ListKinds calls latchkey.v1.DomainService.ListKinds.
@@ -340,8 +340,8 @@ func (c *domainServiceClient) RestoreKind(ctx context.Context, req *connect.Requ
 
 // DomainServiceHandler is an implementation of the latchkey.v1.DomainService service.
 type DomainServiceHandler interface {
-	// Idempotent and additive. Only the product's configured owner may push.
-	RegisterProduct(context.Context, *connect.Request[v1.RegisterProductRequest]) (*connect.Response[v1.RegisterProductResponse], error)
+	// Idempotent and additive. Only the domain's configured owner may push.
+	RegisterDomain(context.Context, *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error)
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
 	// Operators only.
 	RetireKind(context.Context, *connect.Request[v1.RetireKindRequest]) (*connect.Response[v1.RetireKindResponse], error)
@@ -356,10 +356,10 @@ type DomainServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	domainServiceMethods := v1.File_latchkey_v1_service_proto.Services().ByName("DomainService").Methods()
-	domainServiceRegisterProductHandler := connect.NewUnaryHandler(
-		DomainServiceRegisterProductProcedure,
-		svc.RegisterProduct,
-		connect.WithSchema(domainServiceMethods.ByName("RegisterProduct")),
+	domainServiceRegisterDomainHandler := connect.NewUnaryHandler(
+		DomainServiceRegisterDomainProcedure,
+		svc.RegisterDomain,
+		connect.WithSchema(domainServiceMethods.ByName("RegisterDomain")),
 		connect.WithHandlerOptions(opts...),
 	)
 	domainServiceListKindsHandler := connect.NewUnaryHandler(
@@ -382,8 +382,8 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 	)
 	return "/latchkey.v1.DomainService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case DomainServiceRegisterProductProcedure:
-			domainServiceRegisterProductHandler.ServeHTTP(w, r)
+		case DomainServiceRegisterDomainProcedure:
+			domainServiceRegisterDomainHandler.ServeHTTP(w, r)
 		case DomainServiceListKindsProcedure:
 			domainServiceListKindsHandler.ServeHTTP(w, r)
 		case DomainServiceRetireKindProcedure:
@@ -399,8 +399,8 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 // UnimplementedDomainServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedDomainServiceHandler struct{}
 
-func (UnimplementedDomainServiceHandler) RegisterProduct(context.Context, *connect.Request[v1.RegisterProductRequest]) (*connect.Response[v1.RegisterProductResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.DomainService.RegisterProduct is not implemented"))
+func (UnimplementedDomainServiceHandler) RegisterDomain(context.Context, *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.DomainService.RegisterDomain is not implemented"))
 }
 
 func (UnimplementedDomainServiceHandler) ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {
@@ -676,7 +676,7 @@ type BindingServiceClient interface {
 	DeleteBinding(context.Context, *connect.Request[v1.DeleteBindingRequest]) (*connect.Response[v1.DeleteBindingResponse], error)
 	// Filter by member, role or scope.
 	ListBindings(context.Context, *connect.Request[v1.ListBindingsRequest]) (*connect.Response[v1.ListBindingsResponse], error)
-	// After a resource is deleted. Product owners, on their own kinds.
+	// After a resource is deleted. Domain owners, on their own kinds.
 	PurgeResource(context.Context, *connect.Request[v1.PurgeResourceRequest]) (*connect.Response[v1.PurgeResourceResponse], error)
 }
 
@@ -755,7 +755,7 @@ type BindingServiceHandler interface {
 	DeleteBinding(context.Context, *connect.Request[v1.DeleteBindingRequest]) (*connect.Response[v1.DeleteBindingResponse], error)
 	// Filter by member, role or scope.
 	ListBindings(context.Context, *connect.Request[v1.ListBindingsRequest]) (*connect.Response[v1.ListBindingsResponse], error)
-	// After a resource is deleted. Product owners, on their own kinds.
+	// After a resource is deleted. Domain owners, on their own kinds.
 	PurgeResource(context.Context, *connect.Request[v1.PurgeResourceRequest]) (*connect.Response[v1.PurgeResourceResponse], error)
 }
 

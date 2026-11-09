@@ -35,7 +35,7 @@ product replica.
    same transaction as any write that can change a decision, which covers
    roles, bindings, groups, group membership and subject activation. Saving a
    just-in-time subject does not bump it, and neither does a write that
-   changes nothing. Products and kinds, which every tenant shares, bump a
+   changes nothing. Domains and kinds, which every tenant shares, bump a
    separate instance revision.
 2. `NOTIFY` carries the tenant and its new revision, or the instance and its
    new revision, and is only a hint. The replica reads the revision again and

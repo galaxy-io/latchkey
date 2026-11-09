@@ -19,9 +19,9 @@ CREATE TABLE instance_revision (
 );
 INSERT INTO instance_revision (id) VALUES (1);
 
--- Product names match ^[a-z][a-z0-9_]*$ (GLOB, since SQLite has no regex);
+-- Domain names match ^[a-z][a-z0-9_]*$ (GLOB, since SQLite has no regex);
 -- 'latchkey' is reserved.
-CREATE TABLE products (
+CREATE TABLE domains (
   name           TEXT PRIMARY KEY CHECK (name GLOB '[a-z]*' AND name NOT GLOB '*[^a-z0-9_]*' AND name <> 'latchkey'),
   owner_type     TEXT NOT NULL DEFAULT 'service',
   owner_id       TEXT NOT NULL,
@@ -32,16 +32,16 @@ CREATE TABLE products (
 
 CREATE TABLE kinds (
   name            TEXT PRIMARY KEY,
-  product         TEXT NOT NULL REFERENCES products (name),
+  domain          TEXT NOT NULL REFERENCES domains (name),
   actions         TEXT NOT NULL CHECK (json_valid(actions)), -- JSON array of action names
   admin_only      INTEGER NOT NULL DEFAULT 0,
   resource_scoped INTEGER NOT NULL DEFAULT 1,
   parent_kind     TEXT REFERENCES kinds (name),
   retired_at      TEXT,
-  -- <product>.<type>, the type under the same rule as product names.
-  CHECK (substr(name, 1, length(product) + 1) = product || '.'
-         AND substr(name, length(product) + 2) GLOB '[a-z]*'
-         AND substr(name, length(product) + 2) NOT GLOB '*[^a-z0-9_]*')
+  -- <domain>.<type>, the type under the same rule as domain names.
+  CHECK (substr(name, 1, length(domain) + 1) = domain || '.'
+         AND substr(name, length(domain) + 2) GLOB '[a-z]*'
+         AND substr(name, length(domain) + 2) NOT GLOB '*[^a-z0-9_]*')
 );
 
 -- CHECK cannot read json_each, so the action vocabulary is a trigger.
@@ -173,6 +173,6 @@ DROP TABLE subjects;
 DROP TABLE role_permissions;
 DROP TABLE roles;
 DROP TABLE kinds;
-DROP TABLE products;
+DROP TABLE domains;
 DROP TABLE instance_revision;
 DROP TABLE access_revision;

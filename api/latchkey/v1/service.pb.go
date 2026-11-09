@@ -29,9 +29,9 @@ const file_latchkey_v1_service_proto_rawDesc = "" +
 	"\x05Check\x12\x19.latchkey.v1.CheckRequest\x1a\x1a.latchkey.v1.CheckResponse\x12M\n" +
 	"\n" +
 	"CheckBatch\x12\x1e.latchkey.v1.CheckBatchRequest\x1a\x1f.latchkey.v1.CheckBatchResponse\x12V\n" +
-	"\rExplainAccess\x12!.latchkey.v1.ExplainAccessRequest\x1a\".latchkey.v1.ExplainAccessResponse2\xda\x02\n" +
-	"\rDomainService\x12\\\n" +
-	"\x0fRegisterProduct\x12#.latchkey.v1.RegisterProductRequest\x1a$.latchkey.v1.RegisterProductResponse\x12J\n" +
+	"\rExplainAccess\x12!.latchkey.v1.ExplainAccessRequest\x1a\".latchkey.v1.ExplainAccessResponse2\xd7\x02\n" +
+	"\rDomainService\x12Y\n" +
+	"\x0eRegisterDomain\x12\".latchkey.v1.RegisterDomainRequest\x1a#.latchkey.v1.RegisterDomainResponse\x12J\n" +
 	"\tListKinds\x12\x1d.latchkey.v1.ListKindsRequest\x1a\x1e.latchkey.v1.ListKindsResponse\x12M\n" +
 	"\n" +
 	"RetireKind\x12\x1e.latchkey.v1.RetireKindRequest\x1a\x1f.latchkey.v1.RetireKindResponse\x12P\n" +
@@ -78,7 +78,7 @@ var file_latchkey_v1_service_proto_goTypes = []any{
 	(*CheckRequest)(nil),                         // 0: latchkey.v1.CheckRequest
 	(*CheckBatchRequest)(nil),                    // 1: latchkey.v1.CheckBatchRequest
 	(*ExplainAccessRequest)(nil),                 // 2: latchkey.v1.ExplainAccessRequest
-	(*RegisterProductRequest)(nil),               // 3: latchkey.v1.RegisterProductRequest
+	(*RegisterDomainRequest)(nil),                // 3: latchkey.v1.RegisterDomainRequest
 	(*ListKindsRequest)(nil),                     // 4: latchkey.v1.ListKindsRequest
 	(*RetireKindRequest)(nil),                    // 5: latchkey.v1.RetireKindRequest
 	(*RestoreKindRequest)(nil),                   // 6: latchkey.v1.RestoreKindRequest
@@ -108,7 +108,7 @@ var file_latchkey_v1_service_proto_goTypes = []any{
 	(*CheckResponse)(nil),                        // 30: latchkey.v1.CheckResponse
 	(*CheckBatchResponse)(nil),                   // 31: latchkey.v1.CheckBatchResponse
 	(*ExplainAccessResponse)(nil),                // 32: latchkey.v1.ExplainAccessResponse
-	(*RegisterProductResponse)(nil),              // 33: latchkey.v1.RegisterProductResponse
+	(*RegisterDomainResponse)(nil),               // 33: latchkey.v1.RegisterDomainResponse
 	(*ListKindsResponse)(nil),                    // 34: latchkey.v1.ListKindsResponse
 	(*RetireKindResponse)(nil),                   // 35: latchkey.v1.RetireKindResponse
 	(*RestoreKindResponse)(nil),                  // 36: latchkey.v1.RestoreKindResponse
@@ -140,7 +140,7 @@ var file_latchkey_v1_service_proto_depIdxs = []int32{
 	0,  // 0: latchkey.v1.AuthorizationService.Check:input_type -> latchkey.v1.CheckRequest
 	1,  // 1: latchkey.v1.AuthorizationService.CheckBatch:input_type -> latchkey.v1.CheckBatchRequest
 	2,  // 2: latchkey.v1.AuthorizationService.ExplainAccess:input_type -> latchkey.v1.ExplainAccessRequest
-	3,  // 3: latchkey.v1.DomainService.RegisterProduct:input_type -> latchkey.v1.RegisterProductRequest
+	3,  // 3: latchkey.v1.DomainService.RegisterDomain:input_type -> latchkey.v1.RegisterDomainRequest
 	4,  // 4: latchkey.v1.DomainService.ListKinds:input_type -> latchkey.v1.ListKindsRequest
 	5,  // 5: latchkey.v1.DomainService.RetireKind:input_type -> latchkey.v1.RetireKindRequest
 	6,  // 6: latchkey.v1.DomainService.RestoreKind:input_type -> latchkey.v1.RestoreKindRequest
@@ -170,7 +170,7 @@ var file_latchkey_v1_service_proto_depIdxs = []int32{
 	30, // 30: latchkey.v1.AuthorizationService.Check:output_type -> latchkey.v1.CheckResponse
 	31, // 31: latchkey.v1.AuthorizationService.CheckBatch:output_type -> latchkey.v1.CheckBatchResponse
 	32, // 32: latchkey.v1.AuthorizationService.ExplainAccess:output_type -> latchkey.v1.ExplainAccessResponse
-	33, // 33: latchkey.v1.DomainService.RegisterProduct:output_type -> latchkey.v1.RegisterProductResponse
+	33, // 33: latchkey.v1.DomainService.RegisterDomain:output_type -> latchkey.v1.RegisterDomainResponse
 	34, // 34: latchkey.v1.DomainService.ListKinds:output_type -> latchkey.v1.ListKindsResponse
 	35, // 35: latchkey.v1.DomainService.RetireKind:output_type -> latchkey.v1.RetireKindResponse
 	36, // 36: latchkey.v1.DomainService.RestoreKind:output_type -> latchkey.v1.RestoreKindResponse

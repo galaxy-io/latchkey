@@ -5,7 +5,7 @@ package latchkey.v1;
 import "latchkey/v1/common.proto";
 
 message Permission {
-  // An exact kind ("filament.pipeline") or a product wildcard
+  // An exact kind ("filament.pipeline") or a domain wildcard
   // ("filament.*"). Never matches admin-only or latchkey.* kinds.
   string kind_pattern = 1;
   Action action = 2;

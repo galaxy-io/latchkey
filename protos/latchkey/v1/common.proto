@@ -42,7 +42,7 @@ message Subject {
 }
 
 message ResourceRef {
-  // product.type, e.g. "filament.pipeline".
+  // domain.type, e.g. "filament.pipeline".
   string kind = 1;
   string id = 2;
 }
@@ -63,10 +63,11 @@ message Member {
   }
 }
 
-// Kind is a product's resource type. Products declare kinds through the
-// (latchkey.v1.kind) service option and push them with RegisterProduct.
+// Kind is a resource type within a domain, such as filament. Products declare
+// kinds through the (latchkey.v1.kind) service option and push them with
+// RegisterDomain.
 message Kind {
-  // product.type, e.g. "filament.pipeline".
+  // domain.type, e.g. "filament.pipeline".
   string name = 1;
   // The subset of the shared vocabulary this kind supports.
   repeated Action actions = 2;

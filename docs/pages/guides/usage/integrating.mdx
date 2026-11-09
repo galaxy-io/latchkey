@@ -10,7 +10,8 @@ registers and what each RPC requires, so the two cannot drift. Products
 describe their domain and never evaluate policy.
 
 The build compiles the annotations into the product binary. When the product
-starts, the SDK reads them back out and registers the product's kinds. On
+starts, the SDK reads them back out and registers the product's domain
+and its kinds. On
 each request, the interceptor reads the same descriptors to decide which
 check to run.
 
@@ -120,7 +121,7 @@ rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesRespon
 The optional `protoc-gen-latchkey` buf plugin fails CI when an RPC has no
 `requires` and no `public: true`, a field path is missing or not a string, a
 requirement names an undeclared kind, or a kind does not start with the
-product name. It can also write `latchkey.manifest.json` for
+domain name. It can also write `latchkey.manifest.json` for
 `latchkey register -f`.
 
 ```yaml
@@ -133,8 +134,9 @@ product name. It can also write `latchkey.manifest.json` for
 ## Register at startup
 
 The product passes its service list explicitly, so the SDK never scans protos
-pulled in from dependencies. Products push their kinds when they start, and
-Latchkey never pulls.
+pulled in from dependencies. Each product registers one domain, such as
+`filament`, and pushes its kinds under it when it starts. Latchkey never
+pulls.
 
 ```go
 reg, err := latchkeysdk.NewRegistration("filament",
@@ -143,11 +145,11 @@ reg, err := latchkeysdk.NewRegistration("filament",
     authv1.File_auth_v1_service_proto.Services().ByName("AuthService"),
 )
 if err != nil { log.Fatal(err) } // unannotated RPC or bad field path, refuse to start
-go reg.PushUntilDone(ctx, az)    // RegisterProduct with retries; readiness waits for it, a failure never crashes the process
+go reg.PushUntilDone(ctx, az)    // RegisterDomain with retries; readiness waits for it, a failure never crashes the process
 ```
 
-`RegisterProduct` accepts a push only when the caller owns the product name,
-every kind is `<product>.<type>`, every action is in the shared vocabulary
+`RegisterDomain` accepts a push only when the caller owns the domain, every
+kind is `<domain>.<type>`, every action is in the shared vocabulary
 and every parent kind exists. Pushes only add, and they are ordered by
 version.
 

@@ -12,7 +12,7 @@ needs, at a **scope** that covers the resource.
 
 | Concept | What it is | Example |
 | --- | --- | --- |
-| Kind | A product and a resource type, written `product.type`. Each product declares its kinds, the actions each supports, whether it is admin only, and whether it can be bound on one resource. | `filament.pipeline`, `alchemy.function` |
+| Kind | A domain and a resource type, written `domain.type`. A domain is the namespace a product registers, such as `filament`, and each product declares its kinds, the actions each supports, whether it is admin only, and whether it can be bound on one resource. | `filament.pipeline`, `alchemy.function` |
 | Action | One fixed vocabulary shared by every product. | `read`, `create`, `update`, `delete`, `invoke`, `use` |
 | Scope | Tenant scope covers every resource of a kind in the tenant, for the kinds the role holds. Resource scope covers one resource of one kind, by id. | tenant, `filament.pipeline/abc123` |
 | Subject | A user or a service, identified by `(type, id)`. The id is the one the request path carries. In Galaxy Cloud that is the platform user id from `ResolveCaller`, and standalone it is the IdP's immutable id. | `user:00u8f…`, `service:0oa2k…` |
@@ -50,7 +50,7 @@ only the role's permissions for that resource's kind.
 A **custom role** is a name, a description and a list of kind patterns paired
 with actions.
 
-- A kind pattern is an exact kind such as `filament.pipeline`, or a product
+- A kind pattern is an exact kind such as `filament.pipeline`, or a domain
   wildcard such as `filament.*`. Wildcards expand when a check runs, so new
   kinds are covered automatically.
 - `read` and `create` take effect only through bindings across the tenant. A

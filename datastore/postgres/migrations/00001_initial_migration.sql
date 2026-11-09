@@ -6,7 +6,7 @@
 --
 -- Every write that can change a decision updates access_revision, appends
 -- to audit_log with the new revision and issues NOTIFY latchkey,
--- '<tenant>:<revision>'. Writes to products and kinds do the same with
+-- '<tenant>:<revision>'. Writes to domains and kinds do the same with
 -- instance_revision and 'instance:<revision>'.
 
 -- One row per tenant.
@@ -15,37 +15,38 @@ CREATE TABLE access_revision (
   revision  bigint NOT NULL DEFAULT 0
 );
 
--- One row; bumped by writes to products and kinds.
+-- One row; bumped by writes to domains and kinds.
 CREATE TABLE instance_revision (
   id       bool PRIMARY KEY DEFAULT true CHECK (id),
   revision bigint NOT NULL DEFAULT 0
 );
 INSERT INTO instance_revision DEFAULT VALUES;
 
--- Shared by every tenant; one row per registered product.
-CREATE TABLE products (
+-- Shared by every tenant; one row per registered domain, the namespace a
+-- product registers its kinds under.
+CREATE TABLE domains (
   name           text PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]*$' AND name <> 'latchkey'),
-  -- Written from LATCHKEY_PRODUCTS at startup; registration must come from
+  -- Written from LATCHKEY_DOMAINS at startup; registration must come from
   -- this identity. Not a tenant subject, so no foreign key.
   owner_type     text NOT NULL DEFAULT 'service',
   owner_id       text NOT NULL,
   -- Newest version pushed; an older push changes nothing.
   newest_version text,
-  -- The product's Postgres role in embedded mode; purge_resource checks it.
+  -- The owning product's Postgres role in embedded mode; purge_resource checks it.
   db_role        text,
   registered_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- Shared by every tenant; written by product registration.
+-- Shared by every tenant; written by domain registration.
 CREATE TABLE kinds (
   name            text PRIMARY KEY,           -- 'filament.pipeline'
-  product         text NOT NULL REFERENCES products (name),
+  domain          text NOT NULL REFERENCES domains (name),
   actions         text[] NOT NULL CHECK (actions <@ ARRAY['read','create','update','delete','invoke','use']),
   admin_only      bool NOT NULL DEFAULT false,
   resource_scoped bool NOT NULL DEFAULT true, -- false for child kinds
   parent_kind     text REFERENCES kinds,      -- 'filament.pipeline' for 'filament.run'
   retired_at      timestamptz,
-  CHECK (name ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$' AND starts_with(name, product || '.'))
+  CHECK (name ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$' AND starts_with(name, domain || '.'))
 );
 
 CREATE TABLE roles (
@@ -136,7 +137,7 @@ CREATE INDEX bindings_resource ON bindings (tenant_id, kind, resource_id);
 -- months ahead, and `latchkey audit prune` drops old ones as the migrator.
 CREATE TABLE audit_log (
   id           bigserial,
-  tenant_id    uuid,                          -- NULL for instance-level writes (products, kinds)
+  tenant_id    uuid,                          -- NULL for instance-level writes (domains, kinds)
   revision     bigint NOT NULL,               -- the tenant's, or the instance's when tenant_id is NULL
   actor        text NOT NULL,                 -- subject, 'directory', 'import' or an operator
   impersonator text,                          -- the staff member, when acting as the subject
@@ -189,8 +190,8 @@ CREATE FUNCTION purge_resource(p_tenant uuid, p_kind text, p_id text) RETURNS bi
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = latchkey, pg_temp AS $$
 DECLARE new_rev bigint;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM kinds k JOIN products p ON p.name = k.product
-                  WHERE k.name = p_kind AND p.db_role = session_user) THEN
+  IF NOT EXISTS (SELECT 1 FROM kinds k JOIN domains d ON d.name = k.domain
+                  WHERE k.name = p_kind AND d.db_role = session_user) THEN
     RAISE EXCEPTION 'kind % does not belong to role %', p_kind, session_user;
   END IF;
   DELETE FROM bindings
@@ -219,6 +220,6 @@ DROP TABLE subjects;
 DROP TABLE role_permissions;
 DROP TABLE roles;
 DROP TABLE kinds;
-DROP TABLE products;
+DROP TABLE domains;
 DROP TABLE instance_revision;
 DROP TABLE access_revision;

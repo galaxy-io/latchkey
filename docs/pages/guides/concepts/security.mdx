@@ -32,7 +32,7 @@ Two ship built in, and a deployment can supply its own.
   endpoint that comes after V1 with its own bearer token.
 - A caller acting inside a tenant, such as an Admin or a user asking about
   itself, must be a known and active subject of that tenant. Instance-level
-  callers, which are product owners, the directory owner and operators, are
+  callers, which are domain owners, the directory owner and operators, are
   identified by their authenticated service identity and are not tenant
   subjects.
 - The subject id the authenticator produces must match the id directory sync
@@ -47,31 +47,32 @@ Two ship built in, and a deployment can supply its own.
 | --- | --- |
 | Tenant Admin | Manage roles, bindings, manual groups and subjects in the tenant, and explain access for any subject in it |
 | Any tenant subject | Explain its own access |
-| Product owner, from `LATCHKEY_PRODUCTS` | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
+| Domain owner, from `LATCHKEY_DOMAINS` | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
 | Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller |
-| Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, and create tenants by hand. A tenant Admin never writes products or kinds, because every tenant on the instance shares them. |
+| Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, and create tenants by hand. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |
 
-**Products are claimed by configuration, not by whoever registers first.**
-`RegisterProduct` for an unclaimed name, or from anyone but its owner,
-returns `PERMISSION_DENIED`. Product names match `^[a-z][a-z0-9_]*$`, kind
-names are exactly `<product>.<type>` under the same rule, and the product
+**Domains are claimed by configuration, not by whoever registers first.**
+A domain is the namespace a product registers its kinds under, such as
+`filament`. `RegisterDomain` for an unclaimed name, or from anyone but its
+owner, returns `PERMISSION_DENIED`. Domain names match `^[a-z][a-z0-9_]*$`,
+kind names are exactly `<domain>.<type>` under the same rule, and the domain
 name `latchkey` is reserved. Owners are service identities as the
-authenticator reports them, not tenant subjects, so the products table has no
+authenticator reports them, not tenant subjects, so the domains table has no
 foreign key to subjects.
 
 **Configuration is the only source of owners.** There is no ownership RPC.
-When it starts, Latchkey writes the owners in `LATCHKEY_PRODUCTS` to the
-products table. A changed owner bumps the instance revision and is audited
-with the actor `config`. To move a product to a new identity, change the
-variable and redeploy. A product removed from the variable can no longer
+When it starts, Latchkey writes the owners in `LATCHKEY_DOMAINS` to the
+domains table. A changed owner bumps the instance revision and is audited
+with the actor `config`. To move a domain to a new identity, change the
+variable and redeploy. A domain removed from the variable can no longer
 register, but its kinds and bindings keep working until an operator retires
 the kinds. During a rolling deploy, old and new replicas briefly accept
 different owners. That is harmless because registration only adds and is
 ordered by version.
 
-### Product authority covers the whole install
+### Domain authority covers the whole install
 
-A product owner's rights are not limited to particular tenants. On an
+A domain owner's rights are not limited to particular tenants. On an
 instance with several tenants, a product can check any subject in any of them
 and provision new ones. This is safe when every product on an instance serves
 all of its tenants. That holds for Galaxy Cloud, which runs one tenant per
