@@ -37,10 +37,14 @@ proto-lint:
 proto-format mode="fix":
     buf format {{ if mode == "check" { "-d --exit-code" } else { "-w" } }}
 
-# verify generated protobuf files are up to date, including new and deleted files
+# verify generated protobuf files are up to date: changed, deleted and new files all fail
 proto-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
     buf generate
-    test -z "$(git status --porcelain -- api)" || { git status --short -- api; exit 1; }
+    git diff --exit-code -- api
+    untracked="$(git ls-files --others --exclude-standard -- api)"
+    if [ -n "$untracked" ]; then echo "untracked generated files:"; echo "$untracked"; exit 1; fi
 
 # run all formatters; `just format check` reports without fixing
 format mode="fix": (proto-format mode)
