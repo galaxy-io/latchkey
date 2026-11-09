@@ -14,7 +14,7 @@ before and after, and the new revision. Membership changes are stored as
 diffs. The table is partitioned by month and indexed by tenant, time and
 actor. The runtime keeps future partitions in place with
 `ensure_audit_partitions()`, and `latchkey audit prune --older-than` drops old
-ones with migrator credentials. Retention is a Helm value, 400 days by
+ones with owner credentials. Retention is a Helm value, 400 days by
 default.
 
 ## Metrics and traces

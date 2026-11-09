@@ -27,15 +27,16 @@ message ActionList {
   repeated Action actions = 1;
 }
 
+// SubjectType says whether a subject is a user or a service.
+enum SubjectType {
+  SUBJECT_TYPE_UNSPECIFIED = 0;
+  SUBJECT_TYPE_USER = 1;
+  SUBJECT_TYPE_SERVICE = 2;
+}
+
 // Subject is a user or a service.
 message Subject {
-  enum Type {
-    TYPE_UNSPECIFIED = 0;
-    TYPE_USER = 1;
-    TYPE_SERVICE = 2;
-  }
-
-  Type type = 1;
+  SubjectType type = 1;
   // The id the request path carries: the platform user id from ResolveCaller
   // in Galaxy Cloud, the IdP's immutable id standalone.
   string id = 2;

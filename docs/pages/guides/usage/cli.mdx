@@ -15,7 +15,7 @@ latchkey audit [--since <time>] [--actor <subject>] # reads the audit log
 latchkey register -f latchkey.manifest.json [--dry-run]
 latchkey import-roles                               # one-time import of IdP role grants, --force to run again
 latchkey tenants ensure <tenant> --admin <subject>  # operators
-latchkey audit prune --older-than <duration>        # operators, with migrator credentials
+latchkey audit prune --older-than <duration>        # operators, with owner credentials
 ```
 
 `latchkey explain` is the command line form of `ExplainAccess`. It lists the

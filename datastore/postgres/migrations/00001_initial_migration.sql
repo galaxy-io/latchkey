@@ -1,5 +1,5 @@
 -- +goose Up
--- Runs as latchkey_migrator with SET ROLE latchkey_owner and
+-- Runs as latchkey_owner with
 -- search_path = latchkey (datastore/postgres/install.sql), so every object here
 -- is owned by latchkey_owner and latchkey_app picks up its default grants.
 -- Requires Postgres 15+ for UNIQUE NULLS NOT DISTINCT.
@@ -134,7 +134,7 @@ CREATE INDEX bindings_member   ON bindings (tenant_id, member_type, member_id);
 CREATE INDEX bindings_resource ON bindings (tenant_id, kind, resource_id);
 
 -- Append only; partitioned by month. ensure_audit_partitions creates the
--- months ahead, and `latchkey audit prune` drops old ones as the migrator.
+-- months ahead, and `latchkey audit prune` drops old ones as latchkey_owner.
 CREATE TABLE audit_log (
   id           bigserial,
   tenant_id    uuid,                          -- NULL for instance-level writes (domains, kinds)

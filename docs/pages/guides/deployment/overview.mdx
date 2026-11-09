@@ -65,15 +65,14 @@ crossing is `latchkey.purge_resource()`.
 
 | Role | Login | Privileges |
 | --- | --- | --- |
-| `latchkey_owner` | No | Owns the `latchkey` schema and every object in it |
-| `latchkey_migrator` | Yes | Member of `latchkey_owner`, runs migrations with `SET ROLE latchkey_owner` |
+| `latchkey_owner` | Yes | Owns the `latchkey` schema and every object in it, and runs migrations and audit pruning |
 | `latchkey_app` | Yes | The runtime role, with read and write on policy tables, insert only on the audit log, and no DDL |
 | `latchkey_purger` | No | `EXECUTE` on `latchkey.purge_resource` only, granted to each product role that shares the database, such as `filament_app` |
 
 - Create the schema and roles once with `datastore/postgres/install.sql`.
 - Migrations are goose files under `datastore/postgres/migrations`. The
   server applies them with `-migrate` and exits, run as a separate step such
-  as a Helm pre-upgrade hook with migrator credentials. A Postgres advisory
+  as a Helm pre-upgrade hook with owner credentials. A Postgres advisory
   lock keeps two runners from racing.
 - The runtime connects as `latchkey_app`. It refuses to start if the schema
   is behind the version it expects, or more than one version ahead.
@@ -82,9 +81,9 @@ crossing is `latchkey.purge_resource()`.
   and `helm rollback` works. Never edit a shipped migration. Append a new
   numbered file.
 - Simple installs such as Docker Compose can migrate at startup by giving the
-  process migrator credentials.
+  process owner credentials.
 - Embedded installs follow the host's migration step. The library exposes
-  `Migrate(ctx, migratorDB)`. Filament runs its Postgres migrations from a
+  `Migrate(ctx, ownerDB)`. Filament runs its Postgres migrations from a
   Helm post-upgrade job and calls it from there, never at boot.
 
 ### SQLite

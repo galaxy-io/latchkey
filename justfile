@@ -14,13 +14,13 @@ infra mode="up" scope="":
     docker compose up -d --wait
     # install.sql creates roles, so run it once per volume
     if [ -z "$(docker compose exec -T postgres psql -U latchkey -d latchkey -tAc "select 1 from pg_roles where rolname = 'latchkey_owner'")" ]; then
-      docker compose exec -T postgres psql -q -U latchkey -d latchkey -v migrator_pw=latchkey -v app_pw=latchkey -f - < datastore/postgres/install.sql
+      docker compose exec -T postgres psql -q -U latchkey -d latchkey -v owner_pw=latchkey -v app_pw=latchkey -f - < datastore/postgres/install.sql
     fi
 
-# apply Postgres migrations to the local database as the migrator, acting as latchkey_owner
+# apply Postgres migrations to the local database as latchkey_owner
 migrate:
     go run github.com/pressly/goose/v3/cmd/goose@v3.27.3 -dir datastore/postgres/migrations postgres \
-      "postgresql://latchkey_migrator:latchkey@localhost:${LATCHKEY_POSTGRES_PORT:-5436}/latchkey?sslmode=disable&options=-c%20role%3Dlatchkey_owner" up
+      "postgresql://latchkey_owner:latchkey@localhost:${LATCHKEY_POSTGRES_PORT:-5436}/latchkey?sslmode=disable" up
 
 # regenerate all checked-in generated code
 gen: proto

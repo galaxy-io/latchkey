@@ -92,53 +92,54 @@ func (Action) EnumDescriptor() ([]byte, []int) {
 	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{0}
 }
 
-type Subject_Type int32
+// SubjectType says whether a subject is a user or a service.
+type SubjectType int32
 
 const (
-	Subject_TYPE_UNSPECIFIED Subject_Type = 0
-	Subject_TYPE_USER        Subject_Type = 1
-	Subject_TYPE_SERVICE     Subject_Type = 2
+	SubjectType_SUBJECT_TYPE_UNSPECIFIED SubjectType = 0
+	SubjectType_SUBJECT_TYPE_USER        SubjectType = 1
+	SubjectType_SUBJECT_TYPE_SERVICE     SubjectType = 2
 )
 
-// Enum value maps for Subject_Type.
+// Enum value maps for SubjectType.
 var (
-	Subject_Type_name = map[int32]string{
-		0: "TYPE_UNSPECIFIED",
-		1: "TYPE_USER",
-		2: "TYPE_SERVICE",
+	SubjectType_name = map[int32]string{
+		0: "SUBJECT_TYPE_UNSPECIFIED",
+		1: "SUBJECT_TYPE_USER",
+		2: "SUBJECT_TYPE_SERVICE",
 	}
-	Subject_Type_value = map[string]int32{
-		"TYPE_UNSPECIFIED": 0,
-		"TYPE_USER":        1,
-		"TYPE_SERVICE":     2,
+	SubjectType_value = map[string]int32{
+		"SUBJECT_TYPE_UNSPECIFIED": 0,
+		"SUBJECT_TYPE_USER":        1,
+		"SUBJECT_TYPE_SERVICE":     2,
 	}
 )
 
-func (x Subject_Type) Enum() *Subject_Type {
-	p := new(Subject_Type)
+func (x SubjectType) Enum() *SubjectType {
+	p := new(SubjectType)
 	*p = x
 	return p
 }
 
-func (x Subject_Type) String() string {
+func (x SubjectType) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (Subject_Type) Descriptor() protoreflect.EnumDescriptor {
+func (SubjectType) Descriptor() protoreflect.EnumDescriptor {
 	return file_latchkey_v1_common_proto_enumTypes[1].Descriptor()
 }
 
-func (Subject_Type) Type() protoreflect.EnumType {
+func (SubjectType) Type() protoreflect.EnumType {
 	return &file_latchkey_v1_common_proto_enumTypes[1]
 }
 
-func (x Subject_Type) Number() protoreflect.EnumNumber {
+func (x SubjectType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Subject_Type.Descriptor instead.
-func (Subject_Type) EnumDescriptor() ([]byte, []int) {
-	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{1, 0}
+// Deprecated: Use SubjectType.Descriptor instead.
+func (SubjectType) EnumDescriptor() ([]byte, []int) {
+	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{1}
 }
 
 type ActionList struct {
@@ -188,7 +189,7 @@ func (x *ActionList) GetActions() []Action {
 // Subject is a user or a service.
 type Subject struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Type  Subject_Type           `protobuf:"varint,1,opt,name=type,proto3,enum=latchkey.v1.Subject_Type" json:"type,omitempty"`
+	Type  SubjectType            `protobuf:"varint,1,opt,name=type,proto3,enum=latchkey.v1.SubjectType" json:"type,omitempty"`
 	// The id the request path carries: the platform user id from ResolveCaller
 	// in Galaxy Cloud, the IdP's immutable id standalone.
 	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
@@ -226,11 +227,11 @@ func (*Subject) Descriptor() ([]byte, []int) {
 	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Subject) GetType() Subject_Type {
+func (x *Subject) GetType() SubjectType {
 	if x != nil {
 		return x.Type
 	}
-	return Subject_TYPE_UNSPECIFIED
+	return SubjectType_SUBJECT_TYPE_UNSPECIFIED
 }
 
 func (x *Subject) GetId() string {
@@ -698,14 +699,10 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\x18latchkey/v1/common.proto\x12\vlatchkey.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\";\n" +
 	"\n" +
 	"ActionList\x12-\n" +
-	"\aactions\x18\x01 \x03(\x0e2\x13.latchkey.v1.ActionR\aactions\"\x87\x01\n" +
-	"\aSubject\x12-\n" +
-	"\x04type\x18\x01 \x01(\x0e2\x19.latchkey.v1.Subject.TypeR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"=\n" +
-	"\x04Type\x12\x14\n" +
-	"\x10TYPE_UNSPECIFIED\x10\x00\x12\r\n" +
-	"\tTYPE_USER\x10\x01\x12\x10\n" +
-	"\fTYPE_SERVICE\x10\x02\"1\n" +
+	"\aactions\x18\x01 \x03(\x0e2\x13.latchkey.v1.ActionR\aactions\"G\n" +
+	"\aSubject\x12,\n" +
+	"\x04type\x18\x01 \x01(\x0e2\x18.latchkey.v1.SubjectTypeR\x04type\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"1\n" +
 	"\vResourceRef\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"z\n" +
@@ -745,7 +742,11 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\rACTION_DELETE\x10\x04\x12\x11\n" +
 	"\rACTION_INVOKE\x10\x05\x12\x0e\n" +
 	"\n" +
-	"ACTION_USE\x10\x06B\xa5\x01\n" +
+	"ACTION_USE\x10\x06*\\\n" +
+	"\vSubjectType\x12\x1c\n" +
+	"\x18SUBJECT_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11SUBJECT_TYPE_USER\x10\x01\x12\x18\n" +
+	"\x14SUBJECT_TYPE_SERVICE\x10\x02B\xa5\x01\n" +
 	"\x0fcom.latchkey.v1B\vCommonProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var (
@@ -764,7 +765,7 @@ var file_latchkey_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_latchkey_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_latchkey_v1_common_proto_goTypes = []any{
 	(Action)(0),                   // 0: latchkey.v1.Action
-	(Subject_Type)(0),             // 1: latchkey.v1.Subject.Type
+	(SubjectType)(0),              // 1: latchkey.v1.SubjectType
 	(*ActionList)(nil),            // 2: latchkey.v1.ActionList
 	(*Subject)(nil),               // 3: latchkey.v1.Subject
 	(*ResourceRef)(nil),           // 4: latchkey.v1.ResourceRef
@@ -778,7 +779,7 @@ var file_latchkey_v1_common_proto_goTypes = []any{
 }
 var file_latchkey_v1_common_proto_depIdxs = []int32{
 	0,  // 0: latchkey.v1.ActionList.actions:type_name -> latchkey.v1.Action
-	1,  // 1: latchkey.v1.Subject.type:type_name -> latchkey.v1.Subject.Type
+	1,  // 1: latchkey.v1.Subject.type:type_name -> latchkey.v1.SubjectType
 	10, // 2: latchkey.v1.Scope.tenant:type_name -> google.protobuf.Empty
 	4,  // 3: latchkey.v1.Scope.resource:type_name -> latchkey.v1.ResourceRef
 	3,  // 4: latchkey.v1.Member.subject:type_name -> latchkey.v1.Subject
