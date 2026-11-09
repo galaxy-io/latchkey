@@ -70,7 +70,7 @@ with actions.
 Every decision carries the access revision it was made at.
 
 ```text
-Check(tenant, subject, kind, action, resource_id?, min_revision?)
+Check(tenant, subject, kind, action, resource_id?, min_revision?, actor?)
   → error  if the tenant has not been provisioned
   → error  if kind is unknown, retired or does not support action
   → error  if resource_id is missing for update/delete/invoke/use (ignored for read/create)
