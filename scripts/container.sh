@@ -27,8 +27,10 @@ if [[ "$CONTAINER_ENGINE" == podman ]]; then
     fi
     export CONTAINER_HOST="$DOCKER_HOST"
     unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
-    export PODMAN_COMPOSE_PROVIDER="${PODMAN_COMPOSE_PROVIDER:-$(command -v docker-compose || true)}"
-    [[ -n "$PODMAN_COMPOSE_PROVIDER" ]] || fail "install Docker Compose (brew install docker-compose) or set PODMAN_COMPOSE_PROVIDER"
+    # podman compose finds its own provider (PODMAN_COMPOSE_PROVIDER, the
+    # Docker Compose plugin or binary, or podman-compose), so ask it.
+    podman compose version >/dev/null 2>&1 \
+        || fail "podman compose found no provider; brew install docker-compose (or podman-compose), or set PODMAN_COMPOSE_PROVIDER"
 else
     docker compose version >/dev/null 2>&1 \
         || fail "Docker Compose is missing; brew install docker-compose and add its cli-plugins dir to ~/.docker/config.json"
