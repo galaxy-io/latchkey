@@ -263,6 +263,21 @@ func TestTenantIsolation(t *testing.T) {
 	}
 }
 
+// A binding with only one of kind and resource id set is malformed. It
+// grants nothing, rather than falling back to tenant scope.
+func TestMalformedBindingGrantsNothing(t *testing.T) {
+	for _, b := range []Binding{
+		{ID: "b-no-kind", RoleID: AdminRoleID, MemberType: MemberUser, MemberID: "derek", ResourceID: "abc123"},
+		{ID: "b-no-resource", RoleID: AdminRoleID, MemberType: MemberUser, MemberID: "derek", Kind: "filament.pipeline"},
+	} {
+		s := fixture()
+		s.Tenants[acme].Bindings = append(s.Tenants[acme].Bindings, b)
+		if d := check(t, s, Request{Subject: derek, Kind: "filament.pipeline", Action: Delete, ResourceID: "abc123"}); d.Allowed {
+			t.Errorf("%s granted: %+v", b.ID, d)
+		}
+	}
+}
+
 func TestMisconfigurationErrors(t *testing.T) {
 	s := fixture()
 	cases := []struct {
@@ -289,10 +304,10 @@ func TestExplain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !e.Known || !e.Active || len(e.Bindings) != 2 || e.Groups[0] != "All members" {
+	if !e.Known || !e.Active || len(e.Bindings) != 2 || e.GroupIDs[0] != allMembersID {
 		t.Fatalf("explain derek: %+v", e)
 	}
-	if e.Bindings[0].ViaGroup != "All members" || e.Bindings[1].Role.Name != "Pipeline editor" {
+	if e.Bindings[0].ViaGroupID != allMembersID || e.Bindings[1].Role.Name != "Pipeline editor" {
 		t.Errorf("bindings: %+v", e.Bindings)
 	}
 	if e, _ := s.Explain(acme, Subject{Type: User, ID: "typo"}); e.Known {

@@ -162,8 +162,10 @@ type Binding struct {
 	ResourceID string
 }
 
-// TenantScoped reports whether the binding covers the whole tenant.
-func (b Binding) TenantScoped() bool { return b.Kind == "" }
+// TenantScoped reports whether the binding covers the whole tenant. A
+// binding with only one of Kind and ResourceID set is malformed: it is
+// neither tenant nor resource scoped, so it grants nothing.
+func (b Binding) TenantScoped() bool { return b.Kind == "" && b.ResourceID == "" }
 
 // SubjectRecord is a subject the tenant knows, synced from the directory,
 // added by hand or saved just in time.

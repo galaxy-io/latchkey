@@ -18,12 +18,16 @@ var (
 // DenyReason says why a check denied.
 type DenyReason int
 
-// Deny reasons. NotDenied is the zero value, carried by an allow.
+// Deny reasons. NotDenied is the zero value, carried by an allow. The values
+// match the proto's DenyReason numbers, so the server can convert directly.
 const (
 	NotDenied DenyReason = iota
 	NoBinding
 	SubjectUnknown
 	SubjectInactive
+	// RevisionTimeout means a min_revision wait timed out. The server sets it;
+	// Check never does.
+	RevisionTimeout
 	// ImpersonationNotAllowed means a check with an actor asked for more than
 	// impersonation allows. Until impersonation is designed, that is anything
 	// but read.
@@ -38,6 +42,8 @@ func (r DenyReason) String() string {
 		return "unknown subject"
 	case SubjectInactive:
 		return "inactive subject"
+	case RevisionTimeout:
+		return "revision timeout"
 	case ImpersonationNotAllowed:
 		return "not allowed while impersonating"
 	}
