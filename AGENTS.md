@@ -1,0 +1,44 @@
+# Latchkey: agent guide
+
+Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`) and a Mintlify docs site (`docs/`). The Go server, the SDK and the React admin UI (`ui/`) are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
+
+## Skills
+
+The repository ships its conventions as skills under `.agents/skills/` (`.claude` is a symlink to `.agents`, so Claude Code loads them automatically). There are none yet. A `latchkey-ui` skill comes with `ui/`, shaped like `alchemy-ui` and `filament-ui`.
+
+## UI
+
+Work in `ui/` will follow the `latchkey-ui` skill, loaded with the org's `galaxy-ui` skill for the Galaxy app architecture and the design system.
+
+- React 18, Vite, TanStack Router, ConnectRPC through `@connectrpc/connect-query`, Linaria and `@galaxy-io/dls`, the Galaxy app stack.
+- The UI is the minimum an Admin needs (`docs/pages/guides/usage/web.mdx`). It holds no authorization logic. Validation and guards come back from the server as errors.
+- The server embeds `ui/build` when built with `-tags embedui`, so `go build ./...` needs no Node.
+
+## Services
+
+The design calls for two binaries under `cmd/`, sharing wiring in `cmd/internal/`, the same split as Filament.
+
+- `cmd/server` serves the ConnectRPC API and the embedded admin UI. `-migrate` applies datastore migrations and exits. `--bootstrap-admin` binds the first Admin on first boot.
+- `cmd/latchkey` is the CLI, a thin client of the management API (`docs/pages/guides/usage/cli.mdx`).
+
+Embedded mode is the same Go packages called in process by a product. Products import the SDK and the generated extension descriptors, so keep the SDK's dependencies light.
+
+## API and datastore
+
+- Protos are `protos/latchkey/v1`, one file per concern plus `service.proto` for the services and `options.proto` for the annotations products put on their own protos. `just proto` regenerates `api/` and `just proto-check` verifies it. Every RPC takes an `XxxRequest` and returns an `XxxResponse`, and List calls use the shared `PaginationRequest` and `PaginationResponse`.
+- Every management write returns the tenant's new access revision. Every write that can change a decision bumps it in the same transaction, appends to the audit log and sends `NOTIFY latchkey`. Keep that true in every new write path.
+- Migrations are goose files under `datastore/{postgres,sqlite}/migrations`. Never edit a shipped migration. Append a new numbered file. Every Postgres migration stays compatible with the previous release (expand now, contract one release later). Keep the SQLite schema in step with Postgres.
+- The database boundary is load-bearing. `datastore/postgres/install.sql` creates the schema and roles. Runtime code connects as `latchkey_app` and never holds DDL rights. Anything the runtime needs beyond plain reads and writes is a narrow `SECURITY DEFINER` function owned by `latchkey_owner`, with `EXECUTE` revoked from `PUBLIC` and granted to one role.
+- Fail closed. Errors, timeouts and missing annotations deny. Never add a code path that allows on failure.
+
+## Runtime configuration
+
+Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. Do not add a config file format. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with the code. `LATCHKEY_DOMAINS` is the only source of domain owners.
+
+## Repository
+
+- `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres, and `just docs` serves the docs site.
+- Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it.
+- `design/` holds local design notes, including the decision record. It is ignored by git, so never commit it or link to it from tracked files.
+- The repository is private until it is ready. Do not push Latchkey code or protos anywhere public, such as the Buf Schema Registry. Filament is public, so until Latchkey is too, do not add Latchkey annotations, dependencies or references to Filament. Once public, products integrate only through annotations and the SDK, and Latchkey's UI never goes into a product's UI.
+- Do not commit, push or open pull requests unless asked. Leave edits in the working tree and report what changed.

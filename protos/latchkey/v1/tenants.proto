@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package latchkey.v1;
+
+import "latchkey/v1/common.proto";
+
+message EnsureTenantRequest {
+  string tenant = 1;
+  Subject first_admin = 2;
+}
+
+message EnsureTenantResponse {
+  bool created = 1;
+  uint64 revision = 2;
+}

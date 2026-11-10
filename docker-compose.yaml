@@ -1,0 +1,24 @@
+# Local infrastructure only: Postgres. `just infra` starts it and installs
+# Latchkey's schema and roles from datastore/postgres/install.sql.
+name: latchkey
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:16}
+    # Override the host port with LATCHKEY_POSTGRES_PORT if 5436 is taken.
+    ports:
+      - "127.0.0.1:${LATCHKEY_POSTGRES_PORT:-5436}:5432"
+    environment:
+      POSTGRES_USER: latchkey
+      POSTGRES_PASSWORD: latchkey
+      POSTGRES_DB: latchkey
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U latchkey -d latchkey"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  postgres-data:

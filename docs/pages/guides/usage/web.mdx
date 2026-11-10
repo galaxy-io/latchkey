@@ -1,0 +1,38 @@
+---
+title: "Latchkey admin UI"
+sidebarTitle: "Web UI"
+description: "The minimal admin UI planned for Latchkey V1, how Admins will sign in, and what each screen does."
+---
+
+<Note>
+The admin UI is planned for V1 and not built yet.
+</Note>
+
+Latchkey will ship its own minimal admin UI. It is a thin client of the
+management API, so all validation stays on the server, and nothing
+Latchkey-specific is built into a product's own UI. Only Admins can open it.
+
+The UI is a React app in `ui/`, scaffolded with
+`pnpm create @galaxy-io/galaxy-app`. It uses Vite with the DLS Linaria
+preset, TanStack Router file routes, ConnectRPC queries through
+`@connectrpc/connect-query`, and Biome with the DLS rules. Components and
+tokens come from `@galaxy-io/dls`. Built with `-tags embedui`, the server
+embeds `ui/build` with `go:embed` and serves it at `/` beside the API, the
+same arrangement as Alchemy, so `go build ./...` needs no Node.
+
+## Signing in
+
+The UI signs in through the same caller authenticator as the API. Standalone
+that is an OIDC login using the authorization code flow with PKCE. In Galaxy
+Cloud the UI is reached through the edge and uses the caller assertion the
+edge signs. See [Security](/pages/guides/concepts/security#admin-ui) for how
+the UI handles its token.
+
+## Screens
+
+| Screen | In V1 | After V1 |
+| --- | --- | --- |
+| Members | Users and service accounts with their tenant-wide role. Assign or remove a role, add a subject by IdP id, and deactivate a subject that was added by hand. | Bulk actions and filters beyond search |
+| Groups | List groups, create and delete manual groups and edit their members. Directory groups are shown read only. | Nested groups |
+| Bindings | Every binding in one table, filtered by member, role or resource. A Grant access form takes a member, a role and then either the whole tenant or a kind plus a pasted resource id. Removing the All members → Viewer binding first lists who would lose read. | Resource search |
+| Roles | Built-in roles and what each allows, plus creating and editing custom roles | Wildcard previews |

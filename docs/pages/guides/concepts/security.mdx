@@ -1,0 +1,137 @@
+---
+title: "Latchkey security model"
+sidebarTitle: "Security"
+description: "How Latchkey authenticates its own callers, what each caller may do, how tenants stay isolated, and how it fails closed."
+---
+
+End-user authentication is out of scope, because Latchkey receives a subject
+already verified upstream. Latchkey still authenticates whoever calls its own
+API. That caller is an Admin, a product service checking on behalf of users,
+the directory owner, or a subject asking about itself. Everything fails
+closed.
+
+## Caller authentication
+
+A pluggable `CallerAuthenticator` turns each incoming request into a subject.
+Two ship built in, and a deployment can supply its own.
+
+| Authenticator | Verifies | Subject from | Typical callers |
+| --- | --- | --- | --- |
+| OIDC token | Bearer JWT signature, issuer, audience and expiry, against the configured issuer's JWKS | The configured subject claim, `sub` by default. A token is a service token only when its issuer's service rule says so, never because it carries `client_id`. | Admin UI and CLI standalone, users asking about themselves, product services, Management |
+| Edge assertion | The caller assertion the Galaxy Cloud edge signs, against the edge's published keys | The platform user id in the assertion | Admin UI and users in Galaxy Cloud |
+| Mutual TLS, after V1 | Client certificate against a configured CA | SPIFFE ID or certificate SAN, mapped to a service subject | Product services where a mesh issues certificates |
+| Custom | Whatever the deployer implements as `Authenticate(ctx, *http.Request) (Subject, error)` | The deployer's choice | Galaxy Cloud, through `ResolveCaller` |
+
+- In V1, product services and Management authenticate with OIDC tokens from
+  their platform, not mutual TLS. In Galaxy Cloud that is a projected
+  Kubernetes service account token with audience `latchkey`, verified against
+  the cluster's OIDC issuer. Each product pod proves its own identity, such as
+  `service:system:serviceaccount:<namespace>:<name>`, so network policy is
+  never the only check.
+- Unauthenticated calls are rejected, except health checks and the SCIM
+  endpoint that comes after V1 with its own bearer token.
+- A caller acting inside a tenant, such as an Admin or a user asking about
+  itself, must be a known and active subject of that tenant. Instance-level
+  callers, which are domain owners, the directory owner and operators, are
+  identified by their authenticated service identity and are not tenant
+  subjects.
+- The subject id the authenticator produces must match the id directory sync
+  stores. A mismatched IdP mapping shows up as surprising denies, and
+  `ExplainAccess` reports the subject as unknown.
+- In embedded mode the interceptor calls in process, so no authenticator runs
+  on the hot path. The product's exposed management API still uses one.
+
+## Who may do what
+
+| Caller | May |
+| --- | --- |
+| Tenant Admin | Manage roles, bindings, manual groups and subjects in the tenant, explain access for any subject in it, and read its audit log |
+| Any tenant subject | Explain its own access |
+| Domain owner, from `LATCHKEY_DOMAINS` | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
+| Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller |
+| Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, create tenants by hand, and read the instance-level audit log. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |
+
+**Domains are claimed by configuration, not by whoever registers first.**
+A domain is the namespace a product registers its kinds under, such as
+`filament`. `RegisterDomain` for an unclaimed name, or from anyone but its
+owner, returns `PERMISSION_DENIED`. Domain names match `^[a-z][a-z0-9_]*$`,
+kind names are exactly `<domain>.<type>` under the same rule, and the domain
+name `latchkey` is reserved. Owners are service identities as the
+authenticator reports them, not tenant subjects, so the domains table has no
+foreign key to subjects.
+
+**Configuration is the only source of owners.** There is no ownership RPC.
+When it starts, Latchkey writes the owners in `LATCHKEY_DOMAINS` to the
+domains table. A changed owner bumps the instance revision and is audited
+with the actor `config`. To move a domain to a new identity, change the
+variable and redeploy. A domain removed from the variable can no longer
+register, but its kinds and bindings keep working until an operator retires
+the kinds. During a rolling deploy, old and new replicas briefly accept
+different owners. That is harmless because registration only adds and is
+ordered by version.
+
+### Domain authority covers the whole install
+
+A domain owner's rights are not limited to particular tenants. On an
+instance with several tenants, a product can check any subject in any of them
+and provision new ones. This is safe when every product on an instance serves
+all of its tenants. That holds for Galaxy Cloud, which runs one tenant per
+instance, for installs Galaxy runs for a customer, which hold one company
+each, and for a self-hosted SaaS whose products are its own services.
+
+<Warning>
+Do not put a product that serves only some tenants on a shared instance. Run
+it against its own instance instead.
+</Warning>
+
+## Tenant isolation
+
+Tenant isolation holds in the schema, not only in handlers. Group members
+carry the group's tenant through a composite foreign key. A binding's custom
+role must belong to the binding's tenant, which is checked on write and again
+when the snapshot loads. A binding's member must already exist, either synced
+from the directory or added through `SubjectService.AddSubject`. That catches
+a mistyped IdP id at write time instead of as a silent deny.
+
+## Database boundary
+
+Product code cannot read or write Latchkey's tables. They live in their own
+schema behind their own roles, runtime code holds no DDL rights, and the
+audit log only accepts inserts, partitions included. The one crossing,
+`purge_resource()`, refuses a kind that does not belong to the calling
+product's database role. See
+[Deployment](/pages/guides/deployment/overview#database-boundary) for the
+roles.
+
+`NOTIFY` is only a hint. Postgres has no privileges on notification channels,
+so any role could send one on the `latchkey` channel. Replicas treat a
+notification as a prompt to read the access revision, which only Latchkey
+roles can write, and reload from the tables. A forged notification costs at
+most one reload.
+
+## Failing closed
+
+- Deny is the default, and only a matching binding allows.
+- Errors, timeouts and an unreachable service all deny. Misconfiguration
+  errors are counted separately in metrics.
+- An unannotated RPC stops the product from starting, and anything the
+  startup check missed is denied at request time.
+- A replica that cannot confirm its revision for 5 minutes answers
+  `UNAVAILABLE`, so revoked access cannot outlive a database outage.
+- `LATCHKEY_MODE` must be explicit once an identity provider is configured. A
+  typo stops the product from starting instead of turning enforcement off.
+
+## Impersonation
+
+When staff act as a subject, the check carries an `actor`. Until
+capabilities are designed, a check with an actor allows only `read`, and
+management writes are denied. The audit log records the staff member.
+
+## Admin UI
+
+The UI holds no authorization logic. Write-time validation, the guard against
+removing the last Admin and the read-only rules for directory records all
+come back from the server as errors. The UI keeps its token in memory and
+sends it as a bearer header. It sets no cookies, so a cross-site request
+carries no credentials. Management paths send no CORS headers, and the page
+ships a strict Content Security Policy.

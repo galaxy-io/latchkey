@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package latchkey.v1;
+
+import "latchkey/v1/common.proto";
+import "latchkey/v1/pagination.proto";
+
+// A domain is the namespace a product registers its kinds under, such as
+// filament for filament.pipeline. Its owner is set by LATCHKEY_DOMAINS.
+message RegisterDomainRequest {
+  string domain = 1;
+  repeated Kind kinds = 2;
+  // Semver of the pushing build. A push older than the newest seen changes
+  // nothing.
+  string version = 3;
+  repeated string retired_kinds = 4;
+  // Kind name to the actions it no longer supports. Refused while a custom
+  // role or binding depends on them.
+  map<string, ActionList> retired_actions = 5;
+  // Informational: RPC name to its requirements, for the admin UI and
+  // ExplainAccess.
+  map<string, RequirementList> rpcs = 6;
+}
+
+message RegisterDomainResponse {
+  // False for an unchanged push or one older than the newest version seen.
+  bool changed = 1;
+  // The newest version Latchkey has accepted for this domain.
+  string newest_version = 2;
+  uint64 instance_revision = 3;
+}
+
+message ListKindsRequest {
+  // Optional filter.
+  string domain = 1;
+  bool include_retired = 2;
+  PaginationRequest pagination = 3;
+}
+
+message ListKindsResponse {
+  repeated Kind kinds = 1;
+  PaginationResponse pagination = 2;
+  uint64 instance_revision = 3;
+}
+
+message RetireKindRequest {
+  string kind = 1;
+}
+
+message RetireKindResponse {
+  uint64 instance_revision = 1;
+}
+
+message RestoreKindRequest {
+  string kind = 1;
+}
+
+message RestoreKindResponse {
+  uint64 instance_revision = 1;
+}

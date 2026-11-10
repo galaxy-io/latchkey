@@ -1,0 +1,47 @@
+---
+title: "Latchkey observability and audit"
+sidebarTitle: "Observability"
+description: "The audit log, server and SDK metrics, the decision log and ExplainAccess."
+---
+
+Latchkey records every management write in the audit log, every deny in the
+decision log, and exports metrics from both the server and the SDK.
+
+## Audit log
+
+Every management write lands in the audit log with its actor, the state
+before and after, and the new revision. Membership changes are stored as
+diffs. The table is partitioned by month and indexed by tenant, time and
+actor. A default partition catches any row whose month has
+no partition yet, so an audit write never fails. The runtime keeps future
+months in place with `ensure_audit_partitions()`, which also moves those rows
+into their month. On Postgres, `latchkey audit prune --older-than` drops old
+months with owner credentials. On SQLite it deletes old rows and needs write
+access to `latchkey.db`. Retention is a Helm value, 400 days by
+default.
+
+## Metrics and traces
+
+The server exports check latency, allow and deny counts by kind and action,
+errors by product, snapshot revision lag, snapshot age and size per tenant,
+reload duration, notifications received against changes found by polling,
+and just-in-time subjects created. Errors by product point at a
+misconfigured product.
+
+The SDK exports check latency and timeouts, denies caused by an unreachable
+service, cache hit rate and registration failures. It also emits
+OpenTelemetry spans for the interceptor, the check and the parent resolver.
+
+## Decision log
+
+Every deny, and in shadow mode every decision, is recorded as an
+OpenTelemetry log record with the subject, tenant, kind, action, resource id,
+revision and matching binding. These are not Postgres rows, so decision
+volume never competes with the policy tables. A configurable sample of allows
+comes after V1.
+
+## Explaining access
+
+`ExplainAccess` answers why a subject can or cannot do something. It lists
+the bindings that reach the subject and flags a subject id that matched
+nothing. `latchkey explain` is its command line form.
