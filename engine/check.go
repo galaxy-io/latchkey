@@ -18,12 +18,13 @@ var (
 // DenyReason says why a check denied.
 type DenyReason int
 
+// Deny reasons. NotDenied is the zero value, carried by an allow.
 const (
 	NotDenied DenyReason = iota
 	NoBinding
 	SubjectUnknown
 	SubjectInactive
-	// ImpersonationNotAllowed: a check with an actor asked for more than
+	// ImpersonationNotAllowed means a check with an actor asked for more than
 	// impersonation allows. Until impersonation is designed, that is anything
 	// but read.
 	ImpersonationNotAllowed
@@ -63,6 +64,8 @@ type Decision struct {
 	Revision  uint64
 	BindingID string
 	Reason    DenyReason
+	// InstanceRevision is the snapshot's domain and kind revision.
+	InstanceRevision uint64
 	// JustInTime is set when the subject was an unseen user of the tenant,
 	// treated as known and active. The caller saves it in the background,
 	// with no revision bump.
@@ -77,7 +80,7 @@ func (s *Snapshot) Check(req Request) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	d := Decision{Revision: tenant.Revision}
+	d := Decision{Revision: tenant.Revision, InstanceRevision: s.InstanceRevision}
 
 	subject, known := tenant.Subjects[req.Subject]
 	switch {

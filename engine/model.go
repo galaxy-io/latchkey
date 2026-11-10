@@ -5,6 +5,7 @@ import "strings"
 // Action is the one fixed vocabulary every product shares.
 type Action string
 
+// The shared actions.
 const (
 	Read   Action = "read"
 	Create Action = "create"
@@ -30,6 +31,7 @@ func (a Action) TenantOnly() bool { return a == Read || a == Create }
 // SubjectType is a user or a service.
 type SubjectType string
 
+// Subject types.
 const (
 	User    SubjectType = "user"
 	Service SubjectType = "service"
@@ -43,7 +45,7 @@ type Subject struct {
 
 func (s Subject) String() string { return string(s.Type) + ":" + s.ID }
 
-// Kind is a product's resource type, named product.type.
+// Kind is a domain's resource type, named domain.type.
 type Kind struct {
 	Name           string
 	Actions        []Action
@@ -53,10 +55,10 @@ type Kind struct {
 	Retired        bool
 }
 
-// Product is the part of the kind's name before the dot.
-func (k Kind) Product() string {
-	product, _, _ := strings.Cut(k.Name, ".")
-	return product
+// Domain is the part of the kind's name before the dot.
+func (k Kind) Domain() string {
+	domain, _, _ := strings.Cut(k.Name, ".")
+	return domain
 }
 
 // Supports reports whether the kind declares action a.
@@ -72,7 +74,7 @@ func (k Kind) Supports(a Action) bool {
 // restricted kinds are reachable only through Admin: admin-only kinds and
 // Latchkey's own latchkey.* kinds. No custom role, wildcard or not, ever
 // matches them, even a kind that becomes admin only later.
-func (k Kind) restricted() bool { return k.AdminOnly || k.Product() == "latchkey" }
+func (k Kind) restricted() bool { return k.AdminOnly || k.Domain() == "latchkey" }
 
 // Built-in role ids, shared by every tenant. They match the rows the first
 // Postgres and SQLite migrations insert.
@@ -83,15 +85,15 @@ const (
 )
 
 // Permission pairs a kind pattern with an action. A pattern is an exact
-// kind ("filament.pipeline") or a product wildcard ("filament.*").
+// kind ("filament.pipeline") or a domain wildcard ("filament.*").
 type Permission struct {
 	KindPattern string
 	Action      Action
 }
 
 func (p Permission) matches(kind string) bool {
-	if product, ok := strings.CutSuffix(p.KindPattern, ".*"); ok {
-		return strings.HasPrefix(kind, product+".")
+	if domain, ok := strings.CutSuffix(p.KindPattern, ".*"); ok {
+		return strings.HasPrefix(kind, domain+".")
 	}
 	return p.KindPattern == kind
 }
@@ -142,6 +144,7 @@ var BuiltinRoles = map[string]Role{
 // ids can never collide with service ids.
 type MemberType string
 
+// Member types a binding can name.
 const (
 	MemberUser    MemberType = "user"
 	MemberService MemberType = "service"
@@ -216,4 +219,7 @@ func (t *Tenant) role(id string) (Role, bool) {
 type Snapshot struct {
 	Kinds   map[string]Kind
 	Tenants map[string]*Tenant
+	// InstanceRevision counts domain and kind changes. It is separate from
+	// each tenant's access revision.
+	InstanceRevision uint64
 }

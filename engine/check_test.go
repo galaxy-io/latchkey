@@ -61,6 +61,7 @@ func fixture() *Snapshot {
 			},
 			"globex": {ID: "globex", Revision: 7, Groups: map[string]Group{allMembersID: {ID: allMembersID, Name: "All members", Builtin: true}}},
 		},
+		InstanceRevision: 9,
 	}
 }
 
@@ -135,6 +136,9 @@ func TestWorkedExample(t *testing.T) {
 			for _, d := range ds {
 				if d.Revision != 42 {
 					t.Errorf("revision = %d, want 42", d.Revision)
+				}
+				if d.InstanceRevision != 9 {
+					t.Errorf("instance revision = %d, want 9", d.InstanceRevision)
 				}
 			}
 		})
