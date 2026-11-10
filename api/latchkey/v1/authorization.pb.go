@@ -29,6 +29,9 @@ const (
 	DenyReason_DENY_REASON_SUBJECT_UNKNOWN  DenyReason = 2
 	DenyReason_DENY_REASON_SUBJECT_INACTIVE DenyReason = 3
 	DenyReason_DENY_REASON_REVISION_TIMEOUT DenyReason = 4
+	// A check with an actor (impersonation) asked for more than impersonation
+	// allows. Until impersonation is designed, that is anything but read.
+	DenyReason_DENY_REASON_IMPERSONATION_NOT_ALLOWED DenyReason = 5
 )
 
 // Enum value maps for DenyReason.
@@ -39,13 +42,15 @@ var (
 		2: "DENY_REASON_SUBJECT_UNKNOWN",
 		3: "DENY_REASON_SUBJECT_INACTIVE",
 		4: "DENY_REASON_REVISION_TIMEOUT",
+		5: "DENY_REASON_IMPERSONATION_NOT_ALLOWED",
 	}
 	DenyReason_value = map[string]int32{
-		"DENY_REASON_UNSPECIFIED":      0,
-		"DENY_REASON_NO_BINDING":       1,
-		"DENY_REASON_SUBJECT_UNKNOWN":  2,
-		"DENY_REASON_SUBJECT_INACTIVE": 3,
-		"DENY_REASON_REVISION_TIMEOUT": 4,
+		"DENY_REASON_UNSPECIFIED":               0,
+		"DENY_REASON_NO_BINDING":                1,
+		"DENY_REASON_SUBJECT_UNKNOWN":           2,
+		"DENY_REASON_SUBJECT_INACTIVE":          3,
+		"DENY_REASON_REVISION_TIMEOUT":          4,
+		"DENY_REASON_IMPERSONATION_NOT_ALLOWED": 5,
 	}
 )
 
@@ -644,14 +649,15 @@ const file_latchkey_v1_authorization_proto_rawDesc = "" +
 	"\bbindings\x18\x04 \x03(\v2\x1d.latchkey.v1.EffectiveBindingR\bbindings\x126\n" +
 	"\bdecision\x18\x05 \x01(\v2\x1a.latchkey.v1.CheckResponseR\bdecision\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\x04R\brevision\x12+\n" +
-	"\x11instance_revision\x18\a \x01(\x04R\x10instanceRevision*\xaa\x01\n" +
+	"\x11instance_revision\x18\a \x01(\x04R\x10instanceRevision*\xd5\x01\n" +
 	"\n" +
 	"DenyReason\x12\x1b\n" +
 	"\x17DENY_REASON_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16DENY_REASON_NO_BINDING\x10\x01\x12\x1f\n" +
 	"\x1bDENY_REASON_SUBJECT_UNKNOWN\x10\x02\x12 \n" +
 	"\x1cDENY_REASON_SUBJECT_INACTIVE\x10\x03\x12 \n" +
-	"\x1cDENY_REASON_REVISION_TIMEOUT\x10\x04B\xac\x01\n" +
+	"\x1cDENY_REASON_REVISION_TIMEOUT\x10\x04\x12)\n" +
+	"%DENY_REASON_IMPERSONATION_NOT_ALLOWED\x10\x05B\xac\x01\n" +
 	"\x0fcom.latchkey.v1B\x12AuthorizationProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var (
