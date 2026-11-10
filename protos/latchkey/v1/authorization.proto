@@ -13,13 +13,17 @@ message CheckRequest {
   Action action = 4;
   // Required for update, delete, invoke and use. Ignored for read and create.
   string resource_id = 5;
-  // Optional read-your-writes: wait (bounded) until the tenant's snapshot
-  // reaches this revision, and deny on timeout.
+  // Optional read-your-writes for a tenant write: wait (bounded) until the
+  // tenant's snapshot reaches this access revision, and deny on timeout.
   uint64 min_revision = 6;
   // Set when staff act as the subject (impersonation). Until capabilities
   // are designed, a check with an actor allows only read, and management
   // writes are denied.
   Subject actor = 7;
+  // Optional read-your-writes for a domain or kind write: wait (bounded)
+  // until the snapshot reaches this instance revision, and deny on timeout.
+  // The two revisions are separate counters, so each has its own field.
+  uint64 min_instance_revision = 8;
 }
 
 enum DenyReason {
@@ -32,11 +36,13 @@ enum DenyReason {
 
 message CheckResponse {
   bool allowed = 1;
-  // Snapshot the decision was made at.
+  // The tenant's access revision the decision was made at.
   uint64 revision = 2;
   // Binding that allowed it, e.g. All members -> Viewer.
   string binding_id = 3;
   DenyReason reason = 4;
+  // The instance revision (domains and kinds) the decision was made at.
+  uint64 instance_revision = 5;
 }
 
 message CheckBatchRequest {
@@ -45,8 +51,9 @@ message CheckBatchRequest {
 
 message CheckBatchResponse {
   repeated CheckResponse results = 1;
-  // One snapshot for the whole batch.
+  // One snapshot for the whole batch: its tenant and instance revisions.
   uint64 revision = 2;
+  uint64 instance_revision = 3;
 }
 
 message ExplainAccessRequest {
@@ -78,4 +85,5 @@ message ExplainAccessResponse {
   // Set when the request named a kind and action.
   CheckResponse decision = 5;
   uint64 revision = 6;
+  uint64 instance_revision = 7;
 }

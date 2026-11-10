@@ -84,15 +84,19 @@ type CheckRequest struct {
 	Action  Action                 `protobuf:"varint,4,opt,name=action,proto3,enum=latchkey.v1.Action" json:"action,omitempty"`
 	// Required for update, delete, invoke and use. Ignored for read and create.
 	ResourceId string `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	// Optional read-your-writes: wait (bounded) until the tenant's snapshot
-	// reaches this revision, and deny on timeout.
+	// Optional read-your-writes for a tenant write: wait (bounded) until the
+	// tenant's snapshot reaches this access revision, and deny on timeout.
 	MinRevision uint64 `protobuf:"varint,6,opt,name=min_revision,json=minRevision,proto3" json:"min_revision,omitempty"`
 	// Set when staff act as the subject (impersonation). Until capabilities
 	// are designed, a check with an actor allows only read, and management
 	// writes are denied.
-	Actor         *Subject `protobuf:"bytes,7,opt,name=actor,proto3" json:"actor,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Actor *Subject `protobuf:"bytes,7,opt,name=actor,proto3" json:"actor,omitempty"`
+	// Optional read-your-writes for a domain or kind write: wait (bounded)
+	// until the snapshot reaches this instance revision, and deny on timeout.
+	// The two revisions are separate counters, so each has its own field.
+	MinInstanceRevision uint64 `protobuf:"varint,8,opt,name=min_instance_revision,json=minInstanceRevision,proto3" json:"min_instance_revision,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CheckRequest) Reset() {
@@ -174,16 +178,25 @@ func (x *CheckRequest) GetActor() *Subject {
 	return nil
 }
 
+func (x *CheckRequest) GetMinInstanceRevision() uint64 {
+	if x != nil {
+		return x.MinInstanceRevision
+	}
+	return 0
+}
+
 type CheckResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Allowed bool                   `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
-	// Snapshot the decision was made at.
+	// The tenant's access revision the decision was made at.
 	Revision uint64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	// Binding that allowed it, e.g. All members -> Viewer.
-	BindingId     string     `protobuf:"bytes,3,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
-	Reason        DenyReason `protobuf:"varint,4,opt,name=reason,proto3,enum=latchkey.v1.DenyReason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	BindingId string     `protobuf:"bytes,3,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
+	Reason    DenyReason `protobuf:"varint,4,opt,name=reason,proto3,enum=latchkey.v1.DenyReason" json:"reason,omitempty"`
+	// The instance revision (domains and kinds) the decision was made at.
+	InstanceRevision uint64 `protobuf:"varint,5,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CheckResponse) Reset() {
@@ -244,6 +257,13 @@ func (x *CheckResponse) GetReason() DenyReason {
 	return DenyReason_DENY_REASON_UNSPECIFIED
 }
 
+func (x *CheckResponse) GetInstanceRevision() uint64 {
+	if x != nil {
+		return x.InstanceRevision
+	}
+	return 0
+}
+
 type CheckBatchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Checks        []*CheckRequest        `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
@@ -291,10 +311,11 @@ func (x *CheckBatchRequest) GetChecks() []*CheckRequest {
 type CheckBatchResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Results []*CheckResponse       `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`
-	// One snapshot for the whole batch.
-	Revision      uint64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// One snapshot for the whole batch: its tenant and instance revisions.
+	Revision         uint64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	InstanceRevision uint64 `protobuf:"varint,3,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CheckBatchResponse) Reset() {
@@ -337,6 +358,13 @@ func (x *CheckBatchResponse) GetResults() []*CheckResponse {
 func (x *CheckBatchResponse) GetRevision() uint64 {
 	if x != nil {
 		return x.Revision
+	}
+	return 0
+}
+
+func (x *CheckBatchResponse) GetInstanceRevision() uint64 {
+	if x != nil {
+		return x.InstanceRevision
 	}
 	return 0
 }
@@ -484,10 +512,11 @@ type ExplainAccessResponse struct {
 	// Every binding that applies to the subject, directly or through a group.
 	Bindings []*EffectiveBinding `protobuf:"bytes,4,rep,name=bindings,proto3" json:"bindings,omitempty"`
 	// Set when the request named a kind and action.
-	Decision      *CheckResponse `protobuf:"bytes,5,opt,name=decision,proto3" json:"decision,omitempty"`
-	Revision      uint64         `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Decision         *CheckResponse `protobuf:"bytes,5,opt,name=decision,proto3" json:"decision,omitempty"`
+	Revision         uint64         `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
+	InstanceRevision uint64         `protobuf:"varint,7,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ExplainAccessResponse) Reset() {
@@ -562,11 +591,18 @@ func (x *ExplainAccessResponse) GetRevision() uint64 {
 	return 0
 }
 
+func (x *ExplainAccessResponse) GetInstanceRevision() uint64 {
+	if x != nil {
+		return x.InstanceRevision
+	}
+	return 0
+}
+
 var File_latchkey_v1_authorization_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_authorization_proto_rawDesc = "" +
 	"\n" +
-	"\x1flatchkey/v1/authorization.proto\x12\vlatchkey.v1\x1a\x1alatchkey/v1/bindings.proto\x1a\x18latchkey/v1/common.proto\x1a\x1alatchkey/v1/subjects.proto\"\x87\x02\n" +
+	"\x1flatchkey/v1/authorization.proto\x12\vlatchkey.v1\x1a\x1alatchkey/v1/bindings.proto\x1a\x18latchkey/v1/common.proto\x1a\x1alatchkey/v1/subjects.proto\"\xbb\x02\n" +
 	"\fCheckRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12.\n" +
 	"\asubject\x18\x02 \x01(\v2\x14.latchkey.v1.SubjectR\asubject\x12\x12\n" +
@@ -575,18 +611,21 @@ const file_latchkey_v1_authorization_proto_rawDesc = "" +
 	"\vresource_id\x18\x05 \x01(\tR\n" +
 	"resourceId\x12!\n" +
 	"\fmin_revision\x18\x06 \x01(\x04R\vminRevision\x12*\n" +
-	"\x05actor\x18\a \x01(\v2\x14.latchkey.v1.SubjectR\x05actor\"\x95\x01\n" +
+	"\x05actor\x18\a \x01(\v2\x14.latchkey.v1.SubjectR\x05actor\x122\n" +
+	"\x15min_instance_revision\x18\b \x01(\x04R\x13minInstanceRevision\"\xc2\x01\n" +
 	"\rCheckResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x1d\n" +
 	"\n" +
 	"binding_id\x18\x03 \x01(\tR\tbindingId\x12/\n" +
-	"\x06reason\x18\x04 \x01(\x0e2\x17.latchkey.v1.DenyReasonR\x06reason\"F\n" +
+	"\x06reason\x18\x04 \x01(\x0e2\x17.latchkey.v1.DenyReasonR\x06reason\x12+\n" +
+	"\x11instance_revision\x18\x05 \x01(\x04R\x10instanceRevision\"F\n" +
 	"\x11CheckBatchRequest\x121\n" +
-	"\x06checks\x18\x01 \x03(\v2\x19.latchkey.v1.CheckRequestR\x06checks\"f\n" +
+	"\x06checks\x18\x01 \x03(\v2\x19.latchkey.v1.CheckRequestR\x06checks\"\x93\x01\n" +
 	"\x12CheckBatchResponse\x124\n" +
 	"\aresults\x18\x01 \x03(\v2\x1a.latchkey.v1.CheckResponseR\aresults\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision\"\xc0\x01\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\x12+\n" +
+	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"\xc0\x01\n" +
 	"\x14ExplainAccessRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12.\n" +
 	"\asubject\x18\x02 \x01(\v2\x14.latchkey.v1.SubjectR\asubject\x12\x12\n" +
@@ -597,14 +636,15 @@ const file_latchkey_v1_authorization_proto_rawDesc = "" +
 	"\x10EffectiveBinding\x12.\n" +
 	"\abinding\x18\x01 \x01(\v2\x14.latchkey.v1.BindingR\abinding\x12 \n" +
 	"\fvia_group_id\x18\x02 \x01(\tR\n" +
-	"viaGroupId\"\x9e\x02\n" +
+	"viaGroupId\"\xcb\x02\n" +
 	"\x15ExplainAccessResponse\x12#\n" +
 	"\rsubject_known\x18\x01 \x01(\bR\fsubjectKnown\x124\n" +
 	"\asubject\x18\x02 \x01(\v2\x1a.latchkey.v1.SubjectRecordR\asubject\x12\x1b\n" +
 	"\tgroup_ids\x18\x03 \x03(\tR\bgroupIds\x129\n" +
 	"\bbindings\x18\x04 \x03(\v2\x1d.latchkey.v1.EffectiveBindingR\bbindings\x126\n" +
 	"\bdecision\x18\x05 \x01(\v2\x1a.latchkey.v1.CheckResponseR\bdecision\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision*\xaa\x01\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\x12+\n" +
+	"\x11instance_revision\x18\a \x01(\x04R\x10instanceRevision*\xaa\x01\n" +
 	"\n" +
 	"DenyReason\x12\x1b\n" +
 	"\x17DENY_REASON_UNSPECIFIED\x10\x00\x12\x1a\n" +

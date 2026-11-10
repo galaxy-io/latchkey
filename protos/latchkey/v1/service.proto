@@ -19,9 +19,9 @@ import "latchkey/v1/tenants.proto";
 // path is AuthorizationService. The rest is the management surface used by
 // the admin UI, the CLI, product SDKs and directory sync.
 //
-// Management writes return the tenant's new access revision (or the
-// instance revision, for domains and kinds). Pass it as min_revision on a
-// later Check for read-your-writes.
+// Management writes return the tenant's new access revision, and domain and
+// kind writes the new instance revision. For read-your-writes, pass the first
+// as min_revision and the second as min_instance_revision on a later Check.
 
 // AuthorizationService is the hot path. Called by interceptors and UIs.
 service AuthorizationService {

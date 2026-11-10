@@ -20,9 +20,10 @@ describe every message and RPC.
 | DirectoryService | The directory owner, Management in Galaxy Cloud | Upsert and deactivate subjects, and upsert and delete IdP groups with their membership |
 | AuditService | Admin UI and CLI | Read the audit log |
 
-Management writes return the tenant's new access revision, or the instance
-revision for domains and kinds. Pass it as `min_revision` on a later `Check`
-to read your own writes. List calls page with the same `PaginationRequest`
+Management writes return the tenant's new access revision, and domain and
+kind writes return the new instance revision. To read your own writes, pass
+the first as `min_revision` and the second as `min_instance_revision` on a
+later `Check`. List calls page with the same `PaginationRequest`
 and `PaginationResponse` that Filament uses.
 
 The annotations products put on their own protos live in
