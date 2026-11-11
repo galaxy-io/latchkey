@@ -41,9 +41,9 @@ proto-format mode="fix":
 # verify generated protobuf files are up to date: changed, deleted and new files all fail
 proto-check:
     #!/usr/bin/env bash
-    set -euo pipefail
+proto-check:
     buf generate
-    git diff --exit-code -- api
+    test -z "$(git status --porcelain -- api)" || { git status --short -- api; git diff -- api; exit 1; }
     untracked="$(git ls-files --others --exclude-standard -- api)"
     if [ -n "$untracked" ]; then echo "untracked generated files:"; echo "$untracked"; exit 1; fi
 
