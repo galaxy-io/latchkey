@@ -45,8 +45,44 @@ jobs:
       - name: Test
         run: just test
  
+  # Postgres-specific behavior (roles, grants, SECURITY DEFINER functions,
+  # audit partitions) only a real Postgres can test. Its own job keeps unit
+  # lean; locally these tests skip unless LATCHKEY_TEST_POSTGRES_DSN is set.
+  postgres:
+    if: github.event.pull_request.user.login != 'gx-null[bot]'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: latchkey
+          POSTGRES_PASSWORD: latchkey
+          POSTGRES_DB: latchkey
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U latchkey -d latchkey"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+    env:
+      LATCHKEY_TEST_POSTGRES_DSN: postgresql://latchkey_owner:latchkey@localhost:5432/latchkey?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Install schema and roles
+        run: psql "postgresql://latchkey:latchkey@localhost:5432/latchkey" -v owner_pw=latchkey -v app_pw=latchkey -f datastore/postgres/install.sql
+
+      - name: Test
+        run: go test -count=1 ./datastore/postgres/...
+
   test-ok:
-    needs: [build, unit]
+    needs: [build, unit, postgres]
     if: always()
     runs-on: ubuntu-latest
     steps:

@@ -29,6 +29,7 @@ Embedded mode is the same Go packages called in process by a product. Products i
 - Every management write returns the tenant's new access revision. Every write that can change a decision bumps it in the same transaction, appends to the audit log and sends `NOTIFY latchkey`. Keep that true in every new write path.
 - Migrations are goose files under `datastore/{postgres,sqlite}/migrations`. Never edit a shipped migration. Append a new numbered file. Every Postgres migration stays compatible with the previous release (expand now, contract one release later). Keep the SQLite schema in step with Postgres.
 - The database boundary is load-bearing. `datastore/postgres/install.sql` creates the schema and roles. Runtime code connects as `latchkey_app` and never holds DDL rights. Anything the runtime needs beyond plain reads and writes is a narrow `SECURITY DEFINER` function owned by `latchkey_owner`, with `EXECUTE` revoked from `PUBLIC` and granted to one role.
+- Postgres tests run against the database `just infra` starts when `LATCHKEY_TEST_POSTGRES_DSN` holds an owner connection string, such as `postgresql://latchkey_owner:latchkey@localhost:5436/latchkey?sslmode=disable` in `.env`, and skip otherwise. CI sets it.
 - Fail closed. Errors, timeouts and missing annotations deny. Never add a code path that allows on failure.
 
 ## Runtime configuration

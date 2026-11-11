@@ -221,6 +221,11 @@ END $$;
 REVOKE EXECUTE ON FUNCTION purge_resource(uuid, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION purge_resource(uuid, text, text) TO latchkey_purger;
 
+-- goose creates goose_db_version as latchkey_owner before this runs, so the
+-- default grants let latchkey_app write it. The runtime only reads it, to
+-- check the schema version at startup.
+REVOKE INSERT, UPDATE, DELETE ON goose_db_version FROM latchkey_app;
+
 -- +goose Down
 DROP FUNCTION purge_resource(uuid, text, text);
 DROP FUNCTION ensure_audit_partitions(int);
