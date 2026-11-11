@@ -65,6 +65,10 @@ go-lint mode="fix":
 test:
     go test ./...
 
+# run the integration tests; Testcontainers starts what they need, such as Postgres
+test-integration:
+    bash scripts/container.sh exec go test -count=1 -tags integration ./...
+
 # tidy go.mod and go.sum
 tidy:
     go mod tidy

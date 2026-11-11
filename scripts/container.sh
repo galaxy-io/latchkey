@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Runs Compose on Docker or Podman, so `just infra` works with Docker
-# Desktop, Colima, OrbStack or a Podman machine.
+# Runs Compose and Testcontainers on Docker or Podman, so `just infra` and
+# `just test-integration` work with Docker Desktop, Colima, OrbStack or a
+# Podman machine.
 #
 #   CONTAINER_ENGINE=podman just infra
+#   bash scripts/container.sh exec go test -tags integration ./...
 #   bash scripts/container.sh doctor
 set -euo pipefail
 
@@ -14,7 +16,7 @@ command -v "$CONTAINER_ENGINE" >/dev/null || fail "$CONTAINER_ENGINE is not inst
 
 action="${1:-doctor}"
 shift || true
-case "$action" in compose|doctor) ;; *) fail "expected compose or doctor" ;; esac
+case "$action" in compose|exec|doctor) ;; *) fail "expected compose, exec or doctor" ;; esac
 
 if [[ "$CONTAINER_ENGINE" == podman ]]; then
     # Let Podman choose the endpoint. podman compose hands its provider the
@@ -24,21 +26,50 @@ if [[ "$CONTAINER_ENGINE" == podman ]]; then
     unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
     podman info >/dev/null 2>&1 \
         || fail "cannot reach Podman; run podman machine start, or check podman system connection list"
-    # podman compose finds its own provider (PODMAN_COMPOSE_PROVIDER, the
-    # Docker Compose plugin or binary, or podman-compose), so ask it.
-    podman compose version >/dev/null 2>&1 \
-        || fail "podman compose found no provider; brew install docker-compose (or podman-compose), or set PODMAN_COMPOSE_PROVIDER"
 else
-    docker compose version >/dev/null 2>&1 \
-        || fail "Docker Compose is missing; brew install docker-compose and add its cli-plugins dir to ~/.docker/config.json"
     docker info >/dev/null 2>&1 \
         || fail "cannot reach Docker on context $(docker context show); start Docker Desktop, OrbStack or colima start"
 fi
 
 case "$action" in
     compose)
+        if [[ "$CONTAINER_ENGINE" == podman ]]; then
+            # podman compose finds its own provider (PODMAN_COMPOSE_PROVIDER,
+            # the Docker Compose plugin or binary, or podman-compose), so ask it.
+            podman compose version >/dev/null 2>&1 \
+                || fail "podman compose found no provider; brew install docker-compose (or podman-compose), or set PODMAN_COMPOSE_PROVIDER"
+        else
+            docker compose version >/dev/null 2>&1 \
+                || fail "Docker Compose is missing; brew install docker-compose and add its cli-plugins dir to ~/.docker/config.json"
+        fi
         cd "$repo_dir"
         exec "$CONTAINER_ENGINE" compose "$@"
+        ;;
+    exec)
+        # Testcontainers talks to the Docker API itself, so it needs the
+        # engine's socket spelled out in DOCKER_HOST.
+        if [[ "$CONTAINER_ENGINE" == podman ]]; then
+            if [[ "$(uname -s)" == Darwin ]]; then
+                machine="$(podman machine list --format '{{if .Running}}{{.Name}}{{end}}' | sed '/^$/d' | head -1)"
+                export DOCKER_HOST="unix://$(podman machine inspect "$machine" --format '{{.ConnectionInfo.PodmanSocket.Path}}')"
+                # Ryuk cannot mount the forwarded macOS socket. Tests stop their
+                # own containers, so Ryuk only matters after a crash.
+                export TESTCONTAINERS_RYUK_DISABLED="${TESTCONTAINERS_RYUK_DISABLED:-true}"
+            else
+                export DOCKER_HOST="unix://$(podman info --format '{{.Host.RemoteSocket.Path}}')"
+            fi
+        else
+            # The current Docker context, which is how Colima and OrbStack are
+            # selected, unless DOCKER_HOST already names an endpoint.
+            export DOCKER_HOST="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
+            # Colima's socket is under ~/.colima on the host but at
+            # /var/run/docker.sock inside its VM, where Ryuk mounts it.
+            if [[ "$DOCKER_HOST" == *"/.colima/"* ]]; then
+                export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-/var/run/docker.sock}"
+            fi
+        fi
+        cd "$repo_dir"
+        exec "$@"
         ;;
     doctor)
         echo "Engine: $CONTAINER_ENGINE"
