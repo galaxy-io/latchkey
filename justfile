@@ -24,7 +24,22 @@ migrate:
       go run ./cmd/server -migrate
 
 # regenerate all checked-in generated code
-gen: proto
+gen: proto sqlc
+
+sqlc_cmd := "go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1"
+
+# generate the Go code for the datastore queries
+sqlc:
+    {{ sqlc_cmd }} generate -f datastore/postgres/sqlc.yaml
+    {{ sqlc_cmd }} generate -f datastore/sqlite/sqlc.yaml
+
+# verify generated query code is up to date: changed, deleted and new files all fail
+sqlc-check: sqlc
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # an assignment keeps git's exit status, so set -e stops on a git failure
+    changes="$(git status --porcelain -- datastore/postgres/sqlcgen datastore/sqlite/sqlcgen)"
+    if [ -n "$changes" ]; then echo "generated query code is out of date:"; echo "$changes"; git diff -- datastore/postgres/sqlcgen datastore/sqlite/sqlcgen; exit 1; fi
 
 # generate protobuf and ConnectRPC Go stubs
 proto:
