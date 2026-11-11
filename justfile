@@ -41,7 +41,6 @@ proto-format mode="fix":
 # verify generated protobuf files are up to date: changed, deleted and new files all fail
 proto-check:
     #!/usr/bin/env bash
-proto-check:
     buf generate
     test -z "$(git status --porcelain -- api)" || { git status --short -- api; git diff -- api; exit 1; }
     untracked="$(git ls-files --others --exclude-standard -- api)"
