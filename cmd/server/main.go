@@ -25,15 +25,20 @@ func main() {
 }
 
 func run(ctx context.Context, migrateOnly bool) error {
+	store, err := persistence.FromEnv()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = store.Close() }()
 	if migrateOnly {
-		if err := persistence.MigrateFromEnv(ctx); err != nil {
+		if err := store.Migrate(ctx); err != nil {
 			return err
 		}
 		slog.InfoContext(ctx, "migrations applied")
 		return nil
 	}
-	if err := persistence.CheckFromEnv(ctx); err != nil {
+	if err := store.CheckSchema(ctx); err != nil {
 		return err
 	}
-	return errors.New("Hmm there's nothing here yet ...")
+	return errors.New("coming soon ™")
 }

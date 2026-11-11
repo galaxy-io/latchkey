@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
+
+	"github.com/galaxy-io/latchkey/datastore"
 )
 
 //go:embed migrations/*.sql
@@ -24,20 +28,44 @@ const auditMonthsAhead = 2
 // Run `server -migrate` with owner credentials first.
 var ErrSchemaBehind = errors.New("datastore/postgres: schema is behind this build; run server -migrate")
 
-// OpenDB opens a database/sql handle over pgx, which goose needs.
-func OpenDB(dsn string) (*sql.DB, error) {
+// Store is the Postgres datastore.
+type Store struct {
+	db *sql.DB
+}
+
+var _ datastore.Store = (*Store)(nil)
+
+// Open connects with dsn: latchkey_owner credentials to migrate,
+// latchkey_app credentials at runtime.
+func Open(dsn string) (*Store, error) {
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("datastore/postgres: open: %w", err)
 	}
-	return db, nil
+	return &Store{db: db}, nil
 }
 
-// Migrate applies pending migrations, then makes sure the audit log has its
-// partitions ahead. ownerDB must connect as latchkey_owner. A session
-// advisory lock serializes concurrent runners, and a database that is
-// already current takes no lock. Embedded products call it from their own
-// migration step, never at boot.
+// Migrate waits for the database, so a migrate job rides out Postgres still
+// starting on a fresh install, then applies pending migrations.
+func (s *Store) Migrate(ctx context.Context) error {
+	if err := waitForDB(ctx, s.db); err != nil {
+		return err
+	}
+	return Migrate(ctx, s.db)
+}
+
+// CheckSchema returns ErrSchemaBehind unless the database has every
+// migration this build ships.
+func (s *Store) CheckSchema(ctx context.Context) error { return CheckSchema(ctx, s.db) }
+
+// Close closes the connection pool.
+func (s *Store) Close() error { return s.db.Close() }
+
+// Migrate applies pending migrations to ownerDB, then makes sure the audit
+// log has its partitions ahead. ownerDB must connect as latchkey_owner. A
+// session advisory lock serializes concurrent runners, and a database that
+// is already current takes no lock. Embedded products with their own
+// *sql.DB call it from their migration step, never at boot.
 func Migrate(ctx context.Context, ownerDB *sql.DB) error {
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
@@ -73,6 +101,29 @@ func CheckSchema(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("%w (database at %d, build needs %d)", ErrSchemaBehind, current, target)
 	}
 	return nil
+}
+
+// waitForDB pings until the database accepts connections, for up to five
+// minutes.
+func waitForDB(ctx context.Context, db *sql.DB) error {
+	deadline := time.Now().Add(5 * time.Minute)
+	for {
+		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := db.PingContext(pingCtx)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("datastore/postgres: database not reachable: %w", err)
+		}
+		slog.InfoContext(ctx, "waiting for database", "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 func provider(db *sql.DB, opts ...goose.ProviderOption) (*goose.Provider, error) {

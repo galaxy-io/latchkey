@@ -14,15 +14,24 @@ import (
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
+
+	"github.com/galaxy-io/latchkey/datastore"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// OpenDB opens (creating if needed) the database at path with the pragmas the
+// Store is the SQLite datastore.
+type Store struct {
+	db *sql.DB
+}
+
+var _ datastore.Store = (*Store)(nil)
+
+// Open opens (creating if needed) the database at path with the pragmas the
 // schema relies on, foreign keys above all. ":memory:" opens a private
 // in-memory database.
-func OpenDB(path string) (*sql.DB, error) {
+func Open(path string) (*Store, error) {
 	if path != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			return nil, fmt.Errorf("datastore/sqlite: create directory: %w", err)
@@ -37,11 +46,20 @@ func OpenDB(path string) (*sql.DB, error) {
 	// One connection serializes every transaction and keeps an in-memory
 	// database from splitting across pool connections.
 	db.SetMaxOpenConns(1)
-	return db, nil
+	return &Store{db: db}, nil
 }
 
-// Migrate applies pending migrations. Embedded mode runs it at every start,
-// since one process owns the file.
+// Migrate applies pending migrations.
+func (s *Store) Migrate(ctx context.Context) error { return Migrate(ctx, s.db) }
+
+// CheckSchema migrates. One process owns the file, so embedded mode
+// migrates at every start rather than refusing an old schema.
+func (s *Store) CheckSchema(ctx context.Context) error { return Migrate(ctx, s.db) }
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+// Migrate applies pending migrations to db.
 func Migrate(ctx context.Context, db *sql.DB) error {
 	dir, err := fs.Sub(migrations, "migrations")
 	if err != nil {
