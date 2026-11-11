@@ -41,10 +41,11 @@ proto-format mode="fix":
 # verify generated protobuf files are up to date: changed, deleted and new files all fail
 proto-check:
     #!/usr/bin/env bash
+    set -euo pipefail
     buf generate
-    test -z "$(git status --porcelain -- api)" || { git status --short -- api; git diff -- api; exit 1; }
-    untracked="$(git ls-files --others --exclude-standard -- api)"
-    if [ -n "$untracked" ]; then echo "untracked generated files:"; echo "$untracked"; exit 1; fi
+    # an assignment keeps git's exit status, so set -e stops on a git failure
+    changes="$(git status --porcelain -- api)"
+    if [ -n "$changes" ]; then echo "generated files are out of date:"; echo "$changes"; git diff -- api; exit 1; fi
 
 # run all formatters; `just format check` reports without fixing
 format mode="fix": (go-format mode) (proto-format mode)
