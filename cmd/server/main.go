@@ -25,7 +25,7 @@ func main() {
 }
 
 func run(ctx context.Context, migrateOnly bool) error {
-	store, err := persistence.FromEnv()
+	store, err := persistence.FromEnv(ctx)
 	if err != nil {
 		return err
 	}

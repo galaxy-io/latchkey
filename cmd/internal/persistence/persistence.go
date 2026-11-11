@@ -5,6 +5,7 @@
 package persistence
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,14 +16,14 @@ import (
 )
 
 // FromEnv opens the selected datastore.
-func FromEnv() (datastore.Store, error) {
+func FromEnv(ctx context.Context) (datastore.Store, error) {
 	switch backend := os.Getenv("LATCHKEY_DATASTORE"); backend {
 	case "", "postgres":
 		dsn := os.Getenv("LATCHKEY_POSTGRES_DSN")
 		if dsn == "" {
 			return nil, errors.New("LATCHKEY_POSTGRES_DSN is required")
 		}
-		return postgres.Open(dsn)
+		return postgres.Open(ctx, dsn)
 	case "sqlite":
 		path := os.Getenv("LATCHKEY_SQLITE_PATH")
 		if path == "" {

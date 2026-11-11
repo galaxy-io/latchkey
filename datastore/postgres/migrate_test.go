@@ -3,8 +3,11 @@
 package postgres
 
 import (
+	"errors"
 	"sync"
 	"testing"
+
+	"github.com/galaxy-io/latchkey/datastore"
 )
 
 func TestMigrate(t *testing.T) {
@@ -12,8 +15,8 @@ func TestMigrate(t *testing.T) {
 	owner := open(t, ownerDSN)
 
 	// Before migrating, the runtime refuses to start.
-	if err := open(t, appDSN).CheckSchema(ctx); err == nil {
-		t.Fatal("CheckSchema passed on an empty database")
+	if err := open(t, appDSN).CheckSchema(ctx); !errors.Is(err, datastore.ErrSchemaBehind) {
+		t.Fatalf("CheckSchema before migrating = %v, want ErrSchemaBehind", err)
 	}
 
 	// Two runners at once: the advisory lock serializes them and both succeed.

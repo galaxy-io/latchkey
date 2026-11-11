@@ -50,12 +50,19 @@ case "$action" in
         # engine's socket spelled out in DOCKER_HOST.
         if [[ "$CONTAINER_ENGINE" == podman ]]; then
             if [[ "$(uname -s)" == Darwin ]]; then
+                # The machine's socket, forwarded to this Mac.
                 machine="$(podman machine list --format '{{if .Running}}{{.Name}}{{end}}' | sed '/^$/d' | head -1)"
+                [[ -n "$machine" ]] || fail "start a Podman machine with podman machine start"
                 export DOCKER_HOST="unix://$(podman machine inspect "$machine" --format '{{.ConnectionInfo.PodmanSocket.Path}}')"
                 # Ryuk cannot mount the forwarded macOS socket. Tests stop their
                 # own containers, so Ryuk only matters after a crash.
                 export TESTCONTAINERS_RYUK_DISABLED="${TESTCONTAINERS_RYUK_DISABLED:-true}"
+            elif [[ "$(podman info --format '{{.Host.ServiceIsRemote}}')" == true ]]; then
+                # A remote connection's socket path is on the remote host, which
+                # Testcontainers on this one cannot open.
+                fail "Testcontainers needs a Podman socket on this host, and the active connection is remote; run tests against local Podman"
             else
+                # Local Podman: the socket it reports is on this host.
                 export DOCKER_HOST="unix://$(podman info --format '{{.Host.RemoteSocket.Path}}')"
             fi
         else

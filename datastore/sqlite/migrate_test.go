@@ -1,8 +1,11 @@
 package sqlite
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/galaxy-io/latchkey/datastore"
 )
 
 func TestMigrate(t *testing.T) {
@@ -13,9 +16,17 @@ func TestMigrate(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 
-	// Embedded mode migrates at every start, so a second run is a no-op.
-	if err := s.Migrate(ctx); err != nil {
-		t.Fatal(err)
+	// CheckSchema refuses a new file and never migrates it.
+	for range 2 {
+		if err := s.CheckSchema(ctx); !errors.Is(err, datastore.ErrSchemaBehind) {
+			t.Fatalf("CheckSchema before migrating = %v, want ErrSchemaBehind", err)
+		}
+	}
+	// Embedded products migrate at every start, so a second run is a no-op.
+	for range 2 {
+		if err := s.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := s.CheckSchema(ctx); err != nil {
 		t.Fatal(err)

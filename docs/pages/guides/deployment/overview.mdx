@@ -102,6 +102,7 @@ embedded mode ships a SQLite store too.
   delete commits. Once the product implements `ListResources`, a periodic
   sweep removes bindings whose resource no longer exists. Filament soft
   deletes rows and uses UUIDs, so a leftover binding never grants anything.
-- Migrations are goose files under `datastore/sqlite/migrations`, applied at
-  startup. The audit log refuses updates, and with no partitions, pruning
-  deletes rows older than the retention.
+- Migrations are goose files under `datastore/sqlite/migrations`. The
+  product calls `Migrate` at startup, since it owns the file. The audit log
+  refuses updates, and with no partitions, pruning deletes rows older than
+  the retention.

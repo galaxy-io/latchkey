@@ -84,7 +84,7 @@ func withUser(dsn, user, password string) (string, error) {
 
 func open(t *testing.T, dsn string) *Store {
 	t.Helper()
-	s, err := Open(dsn)
+	s, err := Open(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

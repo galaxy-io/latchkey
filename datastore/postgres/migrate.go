@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -24,10 +23,6 @@ var migrations embed.FS
 // current one.
 const auditMonthsAhead = 2
 
-// ErrSchemaBehind means the database is missing migrations this build needs.
-// Run `server -migrate` with owner credentials first.
-var ErrSchemaBehind = errors.New("datastore/postgres: schema is behind this build; run server -migrate")
-
 // Store is the Postgres datastore.
 type Store struct {
 	db *sql.DB
@@ -36,26 +31,26 @@ type Store struct {
 var _ datastore.Store = (*Store)(nil)
 
 // Open connects with dsn: latchkey_owner credentials to migrate,
-// latchkey_app credentials at runtime.
-func Open(dsn string) (*Store, error) {
+// latchkey_app credentials at runtime. sql.Open does not connect, so Open
+// waits until Postgres accepts connections. A migrate job or a server
+// started alongside a fresh Postgres rides out its startup.
+func Open(ctx context.Context, dsn string) (*Store, error) {
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("datastore/postgres: open: %w", err)
 	}
+	if err := waitForDB(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return &Store{db: db}, nil
 }
 
-// Migrate waits for the database, so a migrate job rides out Postgres still
-// starting on a fresh install, then applies pending migrations.
-func (s *Store) Migrate(ctx context.Context) error {
-	if err := waitForDB(ctx, s.db); err != nil {
-		return err
-	}
-	return Migrate(ctx, s.db)
-}
+// Migrate applies pending migrations.
+func (s *Store) Migrate(ctx context.Context) error { return Migrate(ctx, s.db) }
 
-// CheckSchema returns ErrSchemaBehind unless the database has every
-// migration this build ships.
+// CheckSchema returns datastore.ErrSchemaBehind unless the database has
+// every migration this build ships.
 func (s *Store) CheckSchema(ctx context.Context) error { return CheckSchema(ctx, s.db) }
 
 // Close closes the connection pool.
@@ -84,8 +79,8 @@ func Migrate(ctx context.Context, ownerDB *sql.DB) error {
 	return nil
 }
 
-// CheckSchema returns ErrSchemaBehind unless the database has every
-// migration this build ships. The runtime calls it at startup as
+// CheckSchema returns datastore.ErrSchemaBehind unless the database has
+// every migration this build ships. The runtime calls it at startup as
 // latchkey_app. A newer schema is fine, because every migration stays
 // compatible with the previous release.
 func CheckSchema(ctx context.Context, db *sql.DB) error {
@@ -95,10 +90,10 @@ func CheckSchema(ctx context.Context, db *sql.DB) error {
 	}
 	current, target, err := p.GetVersions(ctx)
 	if err != nil {
-		return fmt.Errorf("%w (reading the schema version: %w)", ErrSchemaBehind, err)
+		return fmt.Errorf("%w (reading the schema version: %w)", datastore.ErrSchemaBehind, err)
 	}
 	if current < target {
-		return fmt.Errorf("%w (database at %d, build needs %d)", ErrSchemaBehind, current, target)
+		return fmt.Errorf("%w (database at %d, build needs %d)", datastore.ErrSchemaBehind, current, target)
 	}
 	return nil
 }
