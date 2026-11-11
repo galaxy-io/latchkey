@@ -17,16 +17,13 @@ shift || true
 case "$action" in compose|doctor) ;; *) fail "expected compose or doctor" ;; esac
 
 if [[ "$CONTAINER_ENGINE" == podman ]]; then
-    if [[ "$(uname -s)" == Darwin ]]; then
-        machine="${PODMAN_MACHINE:-$(podman machine list --format '{{if .Running}}{{.Name}}{{end}}' | sed '/^$/d')}"
-        [[ -n "$machine" ]] || fail "start a Podman machine with podman machine start"
-        socket="$(podman machine inspect "$machine" --format '{{.ConnectionInfo.PodmanSocket.Path}}')"
-        export DOCKER_HOST="unix://$socket"
-    else
-        export DOCKER_HOST="${DOCKER_HOST:-unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock}"
-    fi
-    export CONTAINER_HOST="$DOCKER_HOST"
-    unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+    # Let Podman choose the endpoint. podman compose hands its provider the
+    # active Podman connection (a machine, CONTAINER_HOST or the default
+    # connection), but only when DOCKER_HOST is unset. A DOCKER_HOST left
+    # over from Docker would point Compose at Docker's project instead.
+    unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+    podman info >/dev/null 2>&1 \
+        || fail "cannot reach Podman; run podman machine start, or check podman system connection list"
     # podman compose finds its own provider (PODMAN_COMPOSE_PROVIDER, the
     # Docker Compose plugin or binary, or podman-compose), so ask it.
     podman compose version >/dev/null 2>&1 \
@@ -48,7 +45,7 @@ case "$action" in
         if [[ "$CONTAINER_ENGINE" == docker ]]; then
             echo "Context: $(docker context show)"
         else
-            echo "API endpoint: $DOCKER_HOST"
+            echo "Podman socket: $(podman info --format '{{.Host.RemoteSocket.Path}}')"
         fi
         ;;
 esac
