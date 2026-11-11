@@ -77,7 +77,8 @@ crossing is `latchkey.purge_resource()`.
   as a Helm pre-upgrade hook with owner credentials. A Postgres advisory
   lock keeps two runners from racing.
 - The runtime connects as `latchkey_app`. It refuses to start if the schema
-  is behind the version it expects, or more than one version ahead.
+  is behind the version it expects. A newer schema is fine, since every
+  migration stays compatible with the previous release.
 - Every migration stays compatible with the previous release. Expand now and
   contract one release later, so old replicas keep running during an upgrade
   and `helm rollback` works. Never edit a shipped migration. Append a new
@@ -101,6 +102,7 @@ embedded mode ships a SQLite store too.
   delete commits. Once the product implements `ListResources`, a periodic
   sweep removes bindings whose resource no longer exists. Filament soft
   deletes rows and uses UUIDs, so a leftover binding never grants anything.
-- Migrations are goose files under `datastore/sqlite/migrations`, applied at
-  startup. The audit log refuses updates, and with no partitions, pruning
-  deletes rows older than the retention.
+- Migrations are goose files under `datastore/sqlite/migrations`. The
+  product calls `Migrate` at startup, since it owns the file. The audit log
+  refuses updates, and with no partitions, pruning deletes rows older than
+  the retention.

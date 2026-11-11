@@ -18,10 +18,10 @@ infra mode="up" scope="":
       compose exec -T postgres psql -q -U latchkey -d latchkey -v owner_pw=latchkey -v app_pw=latchkey -f - < datastore/postgres/install.sql
     fi
 
-# apply Postgres migrations to the local database as latchkey_owner
+# apply migrations to the local database as latchkey_owner, the way `server -migrate` does in a deploy
 migrate:
-    go run github.com/pressly/goose/v3/cmd/goose@v3.27.3 -dir datastore/postgres/migrations postgres \
-      "postgresql://latchkey_owner:latchkey@localhost:${LATCHKEY_POSTGRES_PORT:-5436}/latchkey?sslmode=disable" up
+    LATCHKEY_POSTGRES_DSN="postgresql://latchkey_owner:latchkey@localhost:${LATCHKEY_POSTGRES_PORT:-5436}/latchkey?sslmode=disable" \
+      go run ./cmd/server -migrate
 
 # regenerate all checked-in generated code
 gen: proto
@@ -64,6 +64,10 @@ go-lint mode="fix":
 # Go unit tests
 test:
     go test ./...
+
+# run the integration tests; Testcontainers starts what they need, such as Postgres
+test-integration:
+    bash scripts/container.sh exec go test -count=1 -tags integration ./...
 
 # tidy go.mod and go.sum
 tidy:
