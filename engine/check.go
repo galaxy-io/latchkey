@@ -34,6 +34,7 @@ const (
 	ImpersonationNotAllowed
 )
 
+// String is the reason as shown in logs and explanations.
 func (r DenyReason) String() string {
 	switch r {
 	case NoBinding:

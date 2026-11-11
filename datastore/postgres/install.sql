@@ -1,5 +1,7 @@
 -- Latchkey database boundary. Run once at install, by a DBA or the
--- installer, as a role with CREATEROLE, against the database Latchkey uses:
+-- installer, against the database Latchkey uses, as a superuser or, on
+-- PostgreSQL 16 with default createrole_self_grant, as a role with CREATEROLE,
+-- INHERIT, and CREATE on the database:
 --
 --   psql "$DSN" -v owner_pw=... -v app_pw=... -f datastore/postgres/install.sql
 --
