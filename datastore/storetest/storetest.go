@@ -134,9 +134,11 @@ func checkLoadTenant(t *testing.T, r datastore.Reader, fromSnapshot *engine.Tena
 	if got := tenant.Roles[editorRole].Permissions; !reflect.DeepEqual(got, wantPerms) {
 		t.Errorf("editor permissions = %v, want %v", got, wantPerms)
 	}
-	upper, err := r.LoadTenant(ctx, strings.ToUpper(Acme))
-	if err != nil || upper.ID != Acme {
-		t.Errorf("LoadTenant(uppercase acme) = %v, %v; want acme in lowercase", upper, err)
+	for _, form := range []string{strings.ToUpper(Acme), "{" + Acme + "}"} {
+		got, err := r.LoadTenant(ctx, form)
+		if err != nil || got.ID != Acme {
+			t.Errorf("LoadTenant(%q) = %v, %v; want acme by its canonical id", form, got, err)
+		}
 	}
 	for _, id := range []string{Unprovisioned, Unknown, "acme", ""} {
 		if _, err := r.LoadTenant(ctx, id); !errors.Is(err, datastore.ErrTenantNotProvisioned) {

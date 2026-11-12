@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"strings"
 	"sync/atomic"
 
 	"golang.org/x/sync/semaphore"
@@ -72,10 +71,10 @@ func (h *Holder) ReloadTenant(ctx context.Context, tenantID string) error {
 	if err != nil && !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 		return fmt.Errorf("snapshot: reload %s: %w", tenantID, err)
 	}
-	// Snapshot keys are lowercase, as the store returns them.
-	key := strings.ToLower(tenantID)
+	// Snapshot keys are canonical tenant ids, as the store returns them.
+	key, _ := datastore.TenantID(tenantID)
 	if _, had := cur.Tenants[key]; tenant == nil && !had {
-		return nil // nothing to drop
+		return nil // nothing to drop; an id that is not a UUID drops nothing
 	}
 	next := *cur
 	next.Tenants = maps.Clone(cur.Tenants)

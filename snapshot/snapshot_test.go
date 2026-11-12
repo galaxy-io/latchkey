@@ -11,6 +11,12 @@ import (
 	"github.com/galaxy-io/latchkey/engine"
 )
 
+// Tenant ids are UUIDs, as the store returns them in canonical form.
+const (
+	acme   = "aaaaaaaa-0000-0000-0000-000000000001"
+	globex = "aaaaaaaa-0000-0000-0000-000000000002"
+)
+
 // fakeReader serves its tenants and kinds the way a store would. Setting
 // fail makes every read fail; setting block makes LoadSnapshot read its
 // copy, then wait for the channel to close before returning it.
@@ -73,8 +79,8 @@ func (f *fakeReader) set(id string, rev uint64) {
 func newReader() *fakeReader {
 	return &fakeReader{
 		tenants: map[string]*engine.Tenant{
-			"acme":   {ID: "acme", Revision: 3},
-			"globex": {ID: "globex", Revision: 7},
+			acme:   {ID: acme, Revision: 3},
+			globex: {ID: globex, Revision: 7},
 		},
 		kinds: map[string]engine.Kind{"filament.pipeline": {Name: "filament.pipeline"}},
 		inst:  2,
@@ -85,7 +91,7 @@ func loaded(t *testing.T) (*Holder, *fakeReader) {
 	t.Helper()
 	r := newReader()
 	h := New(r)
-	if err := h.ReloadTenant(t.Context(), "acme"); !errors.Is(err, ErrNotLoaded) {
+	if err := h.ReloadTenant(t.Context(), acme); !errors.Is(err, ErrNotLoaded) {
 		t.Fatalf("reload before load = %v, want ErrNotLoaded", err)
 	}
 	if err := h.Load(t.Context()); err != nil {
@@ -97,35 +103,35 @@ func loaded(t *testing.T) (*Holder, *fakeReader) {
 func TestReloadTenantSwapsOneTenant(t *testing.T) {
 	h, r := loaded(t)
 	before := h.Current()
-	r.set("acme", 4)
+	r.set(acme, 4)
 
-	if err := h.ReloadTenant(t.Context(), "acme"); err != nil {
+	if err := h.ReloadTenant(t.Context(), acme); err != nil {
 		t.Fatal(err)
 	}
 	after := h.Current()
-	if after.Tenants["acme"].Revision != 4 {
-		t.Errorf("acme revision = %d, want 4", after.Tenants["acme"].Revision)
+	if after.Tenants[acme].Revision != 4 {
+		t.Errorf("acme revision = %d, want 4", after.Tenants[acme].Revision)
 	}
-	if before.Tenants["acme"].Revision != 3 {
+	if before.Tenants[acme].Revision != 3 {
 		t.Error("the published snapshot changed; reloads must build a new one")
 	}
-	if after.Tenants["globex"] != before.Tenants["globex"] {
+	if after.Tenants[globex] != before.Tenants[globex] {
 		t.Error("an untouched tenant was copied instead of shared")
 	}
 }
 
 func TestReloadTenantDropsDeprovisioned(t *testing.T) {
 	h, r := loaded(t)
-	delete(r.tenants, "globex")
-	if err := h.ReloadTenant(t.Context(), "globex"); err != nil {
+	delete(r.tenants, globex)
+	if err := h.ReloadTenant(t.Context(), globex); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := h.Current().Tenants["globex"]; ok {
+	if _, ok := h.Current().Tenants[globex]; ok {
 		t.Error("a tenant that is no longer provisioned is still served")
 	}
 	// Dropping a tenant the snapshot does not hold changes nothing.
 	before := h.Current()
-	if err := h.ReloadTenant(t.Context(), "nobody"); err != nil {
+	if err := h.ReloadTenant(t.Context(), "aaaaaaaa-0000-0000-0000-00000000ffff"); err != nil {
 		t.Fatal(err)
 	}
 	if h.Current() != before {
@@ -137,7 +143,7 @@ func TestReadErrorKeepsSnapshot(t *testing.T) {
 	h, r := loaded(t)
 	before := h.Current()
 	r.fail = errors.New("database down")
-	if err := h.ReloadTenant(t.Context(), "acme"); err == nil {
+	if err := h.ReloadTenant(t.Context(), acme); err == nil {
 		t.Error("ReloadTenant hid a read error")
 	}
 	if err := h.ReloadKinds(t.Context()); err == nil {
@@ -175,9 +181,9 @@ func TestReloadDuringLoadIsNotLost(t *testing.T) {
 	go func() { loadDone <- h.Load(context.Background()) }()
 	<-r.reading // the load has read acme at revision 3
 
-	r.set("acme", 4)
+	r.set(acme, 4)
 	reloadDone := make(chan error)
-	go func() { reloadDone <- h.ReloadTenant(context.Background(), "acme") }()
+	go func() { reloadDone <- h.ReloadTenant(context.Background(), acme) }()
 
 	// The reload must wait for the load rather than finish under it.
 	select {
@@ -192,7 +198,7 @@ func TestReloadDuringLoadIsNotLost(t *testing.T) {
 	if err := <-reloadDone; err != nil {
 		t.Fatal(err)
 	}
-	if got := h.Current().Tenants["acme"].Revision; got != 4 {
+	if got := h.Current().Tenants[acme].Revision; got != 4 {
 		t.Errorf("acme revision = %d, want 4: the load's older read won", got)
 	}
 }
@@ -209,7 +215,7 @@ func TestReloadWaitHonorsContext(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if err := h.ReloadTenant(ctx, "acme"); !errors.Is(err, context.DeadlineExceeded) {
+	if err := h.ReloadTenant(ctx, acme); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("ReloadTenant behind a stuck load = %v, want DeadlineExceeded", err)
 	}
 	close(r.block)
@@ -218,15 +224,28 @@ func TestReloadWaitHonorsContext(t *testing.T) {
 	}
 }
 
-// Ids are matched in lowercase, as the store returns them.
-func TestReloadTenantDropsByLowercaseKey(t *testing.T) {
-	h, r := loaded(t)
-	delete(r.tenants, "acme")
-	if err := h.ReloadTenant(t.Context(), "ACME"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := h.Current().Tenants["acme"]; ok {
-		t.Error("an uppercase id did not drop the lowercase tenant")
+// A deprovisioned tenant is dropped whatever form of its id the caller
+// passes, because the holder keys by the canonical id.
+func TestReloadTenantDropsByCanonicalID(t *testing.T) {
+	for _, form := range []string{
+		"AAAAAAAA-0000-0000-0000-000000000001",
+		"{aaaaaaaa-0000-0000-0000-000000000001}",
+		"urn:uuid:aaaaaaaa-0000-0000-0000-000000000001",
+		"aaaaaaaa000000000000000000000001",
+	} {
+		r := newReader()
+		r.tenants[acme] = &engine.Tenant{ID: acme, Revision: 1}
+		h := New(r)
+		if err := h.Load(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		delete(r.tenants, acme)
+		if err := h.ReloadTenant(t.Context(), form); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := h.Current().Tenants[acme]; ok {
+			t.Errorf("ReloadTenant(%q) did not drop the deprovisioned tenant", form)
+		}
 	}
 }
 
@@ -234,10 +253,10 @@ func TestReloadTenantDropsByLowercaseKey(t *testing.T) {
 // Run with -race.
 func TestConcurrentReloads(t *testing.T) {
 	h, r := loaded(t)
-	r.set("acme", 10)
-	r.set("globex", 20)
+	r.set(acme, 10)
+	r.set(globex, 20)
 	var wg sync.WaitGroup
-	for _, id := range []string{"acme", "globex", "acme", "globex"} {
+	for _, id := range []string{acme, globex, acme, globex} {
 		wg.Go(func() {
 			if err := h.ReloadTenant(context.Background(), id); err != nil {
 				t.Error(err)
@@ -246,7 +265,7 @@ func TestConcurrentReloads(t *testing.T) {
 	}
 	wg.Wait()
 	cur := h.Current()
-	if cur.Tenants["acme"].Revision != 10 || cur.Tenants["globex"].Revision != 20 {
-		t.Errorf("revisions = acme %d, globex %d; want 10 and 20", cur.Tenants["acme"].Revision, cur.Tenants["globex"].Revision)
+	if cur.Tenants[acme].Revision != 10 || cur.Tenants[globex].Revision != 20 {
+		t.Errorf("revisions = acme %d, globex %d; want 10 and 20", cur.Tenants[acme].Revision, cur.Tenants[globex].Revision)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+
 	"github.com/galaxy-io/latchkey/engine"
 )
 
@@ -46,8 +48,8 @@ type Lifecycle interface {
 // Reader reads policy for the snapshot.
 //
 // Every method reads in one consistent transaction, so the revisions it
-// returns match the rows it returns. Tenant ids are UUIDs: any case is
-// accepted, and results use the lowercase form. What a method returns
+// returns match the rows it returns. Tenant ids are UUIDs in any form
+// TenantID accepts, and results use its canonical form. What a method returns
 // belongs to the caller; the store keeps no reference to it.
 //
 // The rules every backend applies:
@@ -75,8 +77,19 @@ type Reader interface {
 	Revisions(ctx context.Context, tenantIDs []string) (Revisions, error)
 }
 
-// Revisions are the current revision counters, keyed by lowercase tenant id.
+// Revisions are the current revision counters, keyed by canonical tenant id.
 type Revisions struct {
 	Tenants  map[string]uint64
 	Instance uint64
+}
+
+// TenantID parses id as a UUID and returns its canonical lowercase form.
+// It reports false when id is not a UUID. Normalize tenant ids with it
+// wherever they enter, so every map and query uses the same key.
+func TenantID(id string) (string, bool) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return "", false
+	}
+	return u.String(), true
 }

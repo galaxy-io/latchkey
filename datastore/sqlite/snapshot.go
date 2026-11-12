@@ -37,7 +37,7 @@ func (s *Store) LoadSnapshot(ctx context.Context) (*engine.Snapshot, error) {
 func (s *Store) LoadTenant(ctx context.Context, tenantID string) (*engine.Tenant, error) {
 	// A UUID is never empty, so this also keeps tenantID from meaning
 	// allTenants.
-	id, ok := policy.TenantID(tenantID)
+	id, ok := datastore.TenantID(tenantID)
 	if !ok {
 		return nil, fmt.Errorf("%w: %q is not a UUID", datastore.ErrTenantNotProvisioned, tenantID)
 	}
