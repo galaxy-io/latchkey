@@ -15,7 +15,7 @@ message RegisterDomainRequest {
   string version = 3;
   repeated string retired_kinds = 4;
   // Kind name to the actions it no longer supports. Refused while a custom
-  // role or binding depends on them.
+  // role names them.
   map<string, ActionList> retired_actions = 5;
   // Informational: RPC name to its requirements, for the admin UI and
   // ExplainAccess.

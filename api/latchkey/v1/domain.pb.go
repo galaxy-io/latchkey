@@ -32,7 +32,7 @@ type RegisterDomainRequest struct {
 	Version      string   `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
 	RetiredKinds []string `protobuf:"bytes,4,rep,name=retired_kinds,json=retiredKinds,proto3" json:"retired_kinds,omitempty"`
 	// Kind name to the actions it no longer supports. Refused while a custom
-	// role or binding depends on them.
+	// role names them.
 	RetiredActions map[string]*ActionList `protobuf:"bytes,5,rep,name=retired_actions,json=retiredActions,proto3" json:"retired_actions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Informational: RPC name to its requirements, for the admin UI and
 	// ExplainAccess.

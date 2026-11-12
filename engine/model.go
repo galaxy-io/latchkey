@@ -108,6 +108,15 @@ func (r Role) Builtin() bool {
 	return r.ID == AdminRoleID || r.ID == CreatorRoleID || r.ID == ViewerRoleID
 }
 
+// GrantsOnResource reports whether r can grant anything on a single
+// resource of kind, an action that is not tenant only. A resource-scoped
+// binding of a role that cannot would never be enforced.
+func (r Role) GrantsOnResource(kind Kind) bool {
+	return slices.ContainsFunc(kind.Actions, func(a Action) bool {
+		return !a.TenantOnly() && r.holds(kind, a)
+	})
+}
+
 // holds reports whether the role grants action on kind. The caller has
 // already checked that the kind supports the action.
 func (r Role) holds(kind Kind, action Action) bool {
@@ -127,11 +136,12 @@ func (r Role) holds(kind Kind, action Action) bool {
 	})
 }
 
-// BuiltinRoles are the three roles every tenant shares.
+// BuiltinRoles are the three roles every tenant shares, named as the API and
+// the schema name them.
 var BuiltinRoles = map[string]Role{
-	AdminRoleID:   {ID: AdminRoleID, Name: "Admin"},
-	CreatorRoleID: {ID: CreatorRoleID, Name: "Creator"},
-	ViewerRoleID:  {ID: ViewerRoleID, Name: "Viewer"},
+	AdminRoleID:   {ID: AdminRoleID, Name: "admin"},
+	CreatorRoleID: {ID: CreatorRoleID, Name: "creator"},
+	ViewerRoleID:  {ID: ViewerRoleID, Name: "viewer"},
 }
 
 // MemberType is who a binding names. It folds the subject type in, so user

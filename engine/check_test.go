@@ -314,3 +314,27 @@ func TestExplain(t *testing.T) {
 		t.Error("a mistyped id reported as known")
 	}
 }
+
+func TestGrantsOnResource(t *testing.T) {
+	kinds := fixture().Kinds
+	pipeline, host := kinds["filament.pipeline"], kinds["filament.host"]
+	editor := Role{ID: "r", Permissions: []Permission{{KindPattern: "filament.pipeline", Action: Update}}}
+	reader := Role{ID: "r", Permissions: []Permission{{KindPattern: "filament.pipeline", Action: Read}}}
+	cases := map[string]struct {
+		role Role
+		kind Kind
+		want bool
+	}{
+		"creator":               {BuiltinRoles[CreatorRoleID], pipeline, true},
+		"viewer only reads":     {BuiltinRoles[ViewerRoleID], pipeline, false},
+		"a custom update":       {editor, pipeline, true},
+		"a custom read only":    {reader, pipeline, false},
+		"creator on admin-only": {BuiltinRoles[CreatorRoleID], host, false},
+		"admin on admin-only":   {BuiltinRoles[AdminRoleID], host, true},
+	}
+	for name, c := range cases {
+		if got := c.role.GrantsOnResource(c.kind); got != c.want {
+			t.Errorf("%s: GrantsOnResource = %v, want %v", name, got, c.want)
+		}
+	}
+}

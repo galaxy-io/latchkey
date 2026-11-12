@@ -1,0 +1,343 @@
+// Package write holds the write rules both datastores share: validation,
+// no-op detection, and the revision bump, audit entries and notification
+// around every write. Each backend supplies Queries over its own
+// transaction, so a rule is written once and both backends keep it.
+package write
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/internal/policy"
+	"github.com/galaxy-io/latchkey/engine"
+)
+
+// Queries are one backend's reads and writes inside one transaction. Ids are
+// canonical; a lookup that finds nothing returns false, not an error.
+type Queries interface {
+	// Revisions, audit and notification.
+	LockTenant(ctx context.Context, tenant string) (revision int64, found bool, err error)
+	BumpTenant(ctx context.Context, tenant string) (int64, error)
+	InsertTenant(ctx context.Context, tenant string) (inserted bool, err error)
+	LockInstance(ctx context.Context) (int64, error)
+	BumpInstance(ctx context.Context) (int64, error)
+	InsertAudit(ctx context.Context, a Audit) error
+	Notify(ctx context.Context, payload string) error
+
+	// Domains and kinds. Only exact kind names count as in use; a wildcard
+	// role depends on no one kind.
+	GetDomain(ctx context.Context, name string) (Domain, bool, error)
+	UpsertDomainOwner(ctx context.Context, name string, owner engine.Subject) error
+	SetDomainVersion(ctx context.Context, name, version string) error
+	GetKind(ctx context.Context, name string) (engine.Kind, bool, error)
+	UpsertKind(ctx context.Context, domain string, k engine.Kind) error
+	SetKindRetired(ctx context.Context, name string, retired bool) error
+	ActionInUse(ctx context.Context, kind string, a engine.Action) (bool, error)
+	KindInUse(ctx context.Context, kind string) (bool, error)
+	KindHasBindings(ctx context.Context, kind string) (bool, error)
+
+	// Roles: a tenant's custom roles, and the built-ins by name. Replace and
+	// delete only touch the tenant's own roles.
+	GetRole(ctx context.Context, tenant, name string) (datastore.Role, bool, error)
+	InsertRole(ctx context.Context, tenant string, r datastore.Role, createdBy string) error
+	ReplaceRole(ctx context.Context, tenant string, r datastore.Role) error
+	DeleteRole(ctx context.Context, tenant, id string) error
+	RoleHasBindings(ctx context.Context, tenant, id string) (bool, error)
+
+	// Bindings. FindBinding matches everything but the id.
+	FindBinding(ctx context.Context, tenant string, b engine.Binding) (datastore.Binding, bool, error)
+	InsertBinding(ctx context.Context, tenant string, b engine.Binding, createdBy string) (datastore.Binding, error)
+	DeleteBinding(ctx context.Context, tenant, id string) (datastore.Binding, bool, error)
+	PurgeResource(ctx context.Context, tenant, kind, resourceID string) (purged int64, err error)
+
+	// Groups and memberships.
+	GetGroup(ctx context.Context, tenant, id string) (datastore.Group, bool, error)
+	ManualGroupNamed(ctx context.Context, tenant, name string) (bool, error)
+	InsertGroup(ctx context.Context, tenant string, g datastore.Group) error
+	RenameGroup(ctx context.Context, tenant, id, name string) error
+	DeleteGroup(ctx context.Context, tenant, id string) error
+	GroupHasBindings(ctx context.Context, tenant, id string) (bool, error)
+	AddMember(ctx context.Context, tenant, groupID string, s engine.Subject) (added bool, err error)
+	RemoveMember(ctx context.Context, tenant, groupID string, s engine.Subject) (removed bool, err error)
+
+	// Subjects.
+	GetSubject(ctx context.Context, tenant string, s engine.Subject) (datastore.Subject, bool, error)
+	InsertSubject(ctx context.Context, tenant string, s datastore.Subject) (inserted bool, err error)
+	SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error
+}
+
+// Audit is one audit log entry.
+type Audit struct {
+	TenantID      string // empty for an instance write
+	Revision      int64
+	Actor         string
+	Impersonator  string
+	Operation     string
+	Before, After []byte // a JSON object; nil when absent
+}
+
+// Domain is a stored domain.
+type Domain struct {
+	Name          string
+	Owner         engine.Subject
+	NewestVersion string // empty before the first push
+}
+
+// change is one recorded change, audited when the write commits.
+type change struct {
+	op            string
+	before, after any
+}
+
+// txState is what a transaction collects: its changes, and the first error
+// any of its methods returned.
+type txState struct {
+	changes []change
+	err     error
+}
+
+func (s *txState) record(op string, before, after any) {
+	s.changes = append(s.changes, change{op: op, before: before, after: after})
+}
+
+// track keeps the first error a method returns. Every method defers it, so
+// a write fails when any method failed, even if fn ignored the error. A
+// method may have changed rows before failing, and SQLite, unlike Postgres,
+// keeps a transaction usable after a failed statement.
+func (s *txState) track(err error) {
+	if err != nil && s.err == nil {
+		s.err = err
+	}
+}
+
+// scope is what a write bumps and where it notifies: one tenant, or the
+// instance.
+type scope struct {
+	tenant  string // empty for the instance
+	channel string
+	bump    func(context.Context) (int64, error)
+}
+
+func tenantScope(q Queries, tenant string) scope {
+	return scope{tenant: tenant, channel: tenant, bump: func(ctx context.Context) (int64, error) {
+		return q.BumpTenant(ctx, tenant)
+	}}
+}
+
+func instanceScope(q Queries) scope {
+	return scope{channel: "instance", bump: q.BumpInstance}
+}
+
+// Writer implements datastore.Writer over one backend's transactions. Each
+// store embeds it, so the write rules live here once.
+type Writer struct {
+	run func(ctx context.Context, fn func(Queries) error) error
+}
+
+var _ datastore.Writer = Writer{}
+
+// NewWriter returns a Writer that runs each write through run, which must
+// call fn in one transaction and commit only when fn returns nil.
+func NewWriter(run func(ctx context.Context, fn func(Queries) error) error) Writer {
+	return Writer{run: run}
+}
+
+// EnsureTenant provisions a tenant; see datastore.Writer.
+func (w Writer) EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor) (bool, uint64, error) {
+	var (
+		created bool
+		rev     uint64
+	)
+	err := w.run(ctx, func(q Queries) error {
+		var err error
+		created, rev, err = ensureTenant(ctx, q, tenantID, firstAdmin, actor)
+		return err
+	})
+	if err != nil {
+		return false, 0, err
+	}
+	return created, rev, nil
+}
+
+// WriteTenant runs fn as one tenant write; see datastore.Writer.
+func (w Writer) WriteTenant(ctx context.Context, tenantID string, actor datastore.Actor, fn func(datastore.TenantTx) error) (uint64, error) {
+	return w.revision(ctx, func(q Queries) (uint64, error) {
+		return writeTenant(ctx, q, tenantID, actor, fn)
+	})
+}
+
+// WriteInstance runs fn as one write to the shared domains and kinds.
+func (w Writer) WriteInstance(ctx context.Context, actor datastore.Actor, fn func(datastore.InstanceTx) error) (uint64, error) {
+	return w.revision(ctx, func(q Queries) (uint64, error) {
+		return writeInstance(ctx, q, actor, fn)
+	})
+}
+
+// SaveJITSubject saves a just-in-time user; see datastore.Writer.
+func (w Writer) SaveJITSubject(ctx context.Context, tenantID string, s engine.Subject) error {
+	return w.run(ctx, func(q Queries) error {
+		return saveJITSubject(ctx, q, tenantID, s)
+	})
+}
+
+// revision runs fn in one transaction and returns its revision, or zero
+// when the transaction fails.
+func (w Writer) revision(ctx context.Context, fn func(Queries) (uint64, error)) (uint64, error) {
+	var rev uint64
+	err := w.run(ctx, func(q Queries) error {
+		var err error
+		rev, err = fn(q)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return rev, nil
+}
+
+func writeTenant(ctx context.Context, q Queries, tenantID string, actor datastore.Actor, fn func(datastore.TenantTx) error) (uint64, error) {
+	id, rev, err := lockTenant(ctx, q, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	tx := &tenantTx{q: q, tenant: id, actor: actor}
+	if err := fn(tx); err != nil {
+		return 0, err
+	}
+	if tx.err != nil {
+		return 0, tx.err
+	}
+	return finish(ctx, q, tenantScope(q, id), rev, actor, tx.changes)
+}
+
+func writeInstance(ctx context.Context, q Queries, actor datastore.Actor, fn func(datastore.InstanceTx) error) (uint64, error) {
+	rev, err := q.LockInstance(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx := &instanceTx{q: q}
+	if err := fn(tx); err != nil {
+		return 0, err
+	}
+	if tx.err != nil {
+		return 0, tx.err
+	}
+	return finish(ctx, q, instanceScope(q), rev, actor, tx.changes)
+}
+
+// saveJITSubject saves a just-in-time user without bumping or auditing.
+func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Subject) error {
+	if s.Type != engine.User || s.ID == "" {
+		return fmt.Errorf("%w: only users are saved just in time, got %v", datastore.ErrInvalid, s)
+	}
+	id, _, err := lockTenant(ctx, q, tenantID)
+	if err != nil {
+		return err
+	}
+	_, err = q.InsertSubject(ctx, id, datastore.Subject{
+		SubjectRecord: engine.SubjectRecord{Subject: s, Active: true},
+		Source:        datastore.SubjectJIT,
+	})
+	return err
+}
+
+// ensureTenant provisions a tenant, or returns its revision if it exists.
+func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor) (bool, uint64, error) {
+	id, ok := datastore.TenantID(tenantID)
+	if !ok {
+		return false, 0, fmt.Errorf("%w: tenant %q is not a UUID", datastore.ErrInvalid, tenantID)
+	}
+	if firstAdmin != nil {
+		if err := checkSubject(*firstAdmin); err != nil {
+			return false, 0, err
+		}
+	}
+	inserted, err := q.InsertTenant(ctx, id)
+	if err != nil {
+		return false, 0, err
+	}
+	if !inserted {
+		rev, _, err := q.LockTenant(ctx, id)
+		if err != nil {
+			return false, 0, err
+		}
+		return false, policy.Revision(rev), nil
+	}
+	tx := &tenantTx{q: q, tenant: id, actor: actor}
+	if err := tx.provision(ctx, firstAdmin); err != nil {
+		return false, 0, err
+	}
+	rev, err := finish(ctx, q, tenantScope(q, id), 0, actor, tx.changes)
+	if err != nil {
+		return false, 0, err
+	}
+	return true, rev, nil
+}
+
+func lockTenant(ctx context.Context, q Queries, tenantID string) (string, int64, error) {
+	id, ok := datastore.TenantID(tenantID)
+	if !ok {
+		return "", 0, fmt.Errorf("%w: %q is not a UUID", datastore.ErrTenantNotProvisioned, tenantID)
+	}
+	rev, found, err := q.LockTenant(ctx, id)
+	if err != nil {
+		return "", 0, err
+	}
+	if !found {
+		return "", 0, fmt.Errorf("%w: %s", datastore.ErrTenantNotProvisioned, id)
+	}
+	return id, rev, nil
+}
+
+// finish bumps the revision, writes the audit entries and notifies, when
+// anything changed.
+func finish(ctx context.Context, q Queries, s scope, rev int64, actor datastore.Actor, cs []change) (uint64, error) {
+	if len(cs) == 0 {
+		return policy.Revision(rev), nil
+	}
+	rev, err := s.bump(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range cs {
+		a := Audit{TenantID: s.tenant, Revision: rev, Actor: actor.ID, Impersonator: actor.Impersonator, Operation: c.op}
+		if a.Before, err = marshal(c.before); err != nil {
+			return 0, err
+		}
+		if a.After, err = marshal(c.after); err != nil {
+			return 0, err
+		}
+		if err := q.InsertAudit(ctx, a); err != nil {
+			return 0, err
+		}
+	}
+	if err := q.Notify(ctx, fmt.Sprintf("%s:%d", s.channel, rev)); err != nil {
+		return 0, err
+	}
+	return policy.Revision(rev), nil
+}
+
+func marshal(v any) ([]byte, error) {
+	if v == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("audit entry: %w", err)
+	}
+	return b, nil
+}
+
+// canonicalID returns a group or binding id in the form the store keys by,
+// or ErrNotFound when it is not a UUID, since no such row can exist.
+func canonicalID(what, id string) (string, error) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s %q", datastore.ErrNotFound, what, id)
+	}
+	return u.String(), nil
+}
