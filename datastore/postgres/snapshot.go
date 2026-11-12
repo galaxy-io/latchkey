@@ -92,16 +92,12 @@ func (s *Store) Revisions(ctx context.Context, tenantIDs []string) (datastore.Re
 // read runs fn in a read-only REPEATABLE READ transaction, so every query
 // in it sees the same committed state.
 func (s *Store) read(ctx context.Context, fn func(q *sqlcgen.Queries) error) error {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+		return fn(sqlcgen.New(tx))
+	})
 	if err != nil {
-		return fmt.Errorf("datastore/postgres: begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := fn(sqlcgen.New(tx)); err != nil {
 		return fmt.Errorf("datastore/postgres: read: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("datastore/postgres: commit: %w", err)
 	}
 	return nil
 }

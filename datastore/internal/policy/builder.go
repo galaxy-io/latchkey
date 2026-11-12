@@ -4,7 +4,7 @@
 package policy
 
 import (
-	"strings"
+	"github.com/google/uuid"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -118,31 +118,15 @@ func Revision(v int64) uint64 {
 	return uint64(v)
 }
 
-// TenantID returns id in the lowercase form both databases store, and
-// whether it is a UUID at all. Postgres compares uuids case-blind and SQLite
-// compares text exactly, so both backends normalize ids here first.
+// TenantID returns id in the canonical lowercase form both databases store,
+// and whether it is a UUID at all. Postgres compares uuids case-blind and
+// SQLite compares text exactly, so both backends normalize ids here first.
 func TenantID(id string) (string, bool) {
-	if len(id) != 36 {
+	u, err := uuid.Parse(id)
+	if err != nil {
 		return "", false
 	}
-	for i := range len(id) {
-		c := id[i]
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return "", false
-			}
-		default:
-			if !isHex(c) {
-				return "", false
-			}
-		}
-	}
-	return strings.ToLower(id), true
-}
-
-func isHex(c byte) bool {
-	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+	return u.String(), true
 }
 
 // TenantIDs normalizes ids with TenantID, dropping any that are not UUIDs.

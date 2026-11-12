@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -26,34 +28,21 @@ type Holder struct {
 	// turn runs loads and reloads one at a time, each from its read to its
 	// swap. Database revisions only go up, so each read is at least as new
 	// as the one before it, and an older read can never replace a newer one.
-	// It is a one-slot channel rather than a mutex so a caller waiting for
-	// its turn gives up when its context ends. Checks never take it.
-	turn chan struct{}
+	// It is a semaphore rather than a mutex so a caller waiting for its turn
+	// gives up when its context ends. Checks never take it.
+	turn *semaphore.Weighted
 }
 
 // New returns an empty Holder that reads from r.
-func New(r datastore.Reader) *Holder { return &Holder{r: r, turn: make(chan struct{}, 1)} }
-
-// wait takes the turn, or returns ctx's error if ctx ends first. The caller
-// gives the turn back with done.
-func (h *Holder) wait(ctx context.Context) error {
-	select {
-	case h.turn <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (h *Holder) done() { <-h.turn }
+func New(r datastore.Reader) *Holder { return &Holder{r: r, turn: semaphore.NewWeighted(1)} }
 
 // Load reads the full snapshot and replaces the current one. On error the
 // current snapshot stays.
 func (h *Holder) Load(ctx context.Context) error {
-	if err := h.wait(ctx); err != nil {
+	if err := h.turn.Acquire(ctx, 1); err != nil {
 		return err
 	}
-	defer h.done()
+	defer h.turn.Release(1)
 	snap, err := h.r.LoadSnapshot(ctx)
 	if err != nil {
 		return fmt.Errorf("snapshot: load: %w", err)
@@ -71,10 +60,10 @@ func (h *Holder) Current() *engine.Snapshot { return h.cur.Load() }
 // during Load waits for it, then reads again, unless ctx ends first. On
 // error the current snapshot stays.
 func (h *Holder) ReloadTenant(ctx context.Context, tenantID string) error {
-	if err := h.wait(ctx); err != nil {
+	if err := h.turn.Acquire(ctx, 1); err != nil {
 		return err
 	}
-	defer h.done()
+	defer h.turn.Release(1)
 	cur := h.Current()
 	if cur == nil {
 		return ErrNotLoaded
@@ -102,10 +91,10 @@ func (h *Holder) ReloadTenant(ctx context.Context, tenantID string) error {
 // ReloadKinds reads the shared kinds and the instance revision and swaps
 // them in. On error the current snapshot stays.
 func (h *Holder) ReloadKinds(ctx context.Context) error {
-	if err := h.wait(ctx); err != nil {
+	if err := h.turn.Acquire(ctx, 1); err != nil {
 		return err
 	}
-	defer h.done()
+	defer h.turn.Release(1)
 	cur := h.Current()
 	if cur == nil {
 		return ErrNotLoaded
