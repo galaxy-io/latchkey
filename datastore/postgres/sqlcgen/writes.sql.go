@@ -30,7 +30,7 @@ func (q *Queries) ActionInUse(ctx context.Context, arg ActionInUseParams) (bool,
 
 const addMember = `-- name: AddMember :execrows
 INSERT INTO group_members (tenant_id, group_id, subject_type, subject_id)
-VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT DO NOTHING
+VALUES ($1::text, $2::uuid, $3, $4) ON CONFLICT DO NOTHING
 `
 
 type AddMemberParams struct {
@@ -65,7 +65,7 @@ func (q *Queries) BumpInstance(ctx context.Context) (int64, error) {
 }
 
 const bumpTenant = `-- name: BumpTenant :one
-UPDATE access_revision SET revision = revision + 1 WHERE tenant_id = $1::uuid RETURNING revision
+UPDATE access_revision SET revision = revision + 1 WHERE tenant_id = $1::text RETURNING revision
 `
 
 func (q *Queries) BumpTenant(ctx context.Context, tenantID string) (int64, error) {
@@ -76,7 +76,7 @@ func (q *Queries) BumpTenant(ctx context.Context, tenantID string) (int64, error
 }
 
 const deleteBinding = `-- name: DeleteBinding :one
-DELETE FROM bindings WHERE tenant_id = $1::uuid AND id = $2::uuid RETURNING tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at
+DELETE FROM bindings WHERE tenant_id = $1::text AND id = $2::uuid RETURNING tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at
 `
 
 type DeleteBindingParams struct {
@@ -102,7 +102,7 @@ func (q *Queries) DeleteBinding(ctx context.Context, arg DeleteBindingParams) (*
 }
 
 const deleteGroup = `-- name: DeleteGroup :exec
-DELETE FROM groups WHERE tenant_id = $1::uuid AND id = $2::uuid
+DELETE FROM groups WHERE tenant_id = $1::text AND id = $2::uuid
 `
 
 type DeleteGroupParams struct {
@@ -117,7 +117,7 @@ func (q *Queries) DeleteGroup(ctx context.Context, arg DeleteGroupParams) error 
 }
 
 const deleteRole = `-- name: DeleteRole :execrows
-DELETE FROM roles WHERE tenant_id = $1::uuid AND id = $2::uuid
+DELETE FROM roles WHERE tenant_id = $1::text AND id = $2::uuid
 `
 
 type DeleteRoleParams struct {
@@ -144,7 +144,7 @@ func (q *Queries) DeleteRolePermissions(ctx context.Context, roleID string) erro
 
 const findBinding = `-- name: FindBinding :one
 SELECT tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at FROM bindings
- WHERE tenant_id = $1::uuid AND role_id = $2::uuid
+ WHERE tenant_id = $1::text AND role_id = $2::uuid
    AND member_type = $3 AND member_id = $4
    AND kind IS NOT DISTINCT FROM $5::text
    AND resource_id IS NOT DISTINCT FROM $6::text
@@ -203,7 +203,7 @@ func (q *Queries) GetDomain(ctx context.Context, name string) (*Domain, error) {
 
 const getGroup = `-- name: GetGroup :one
 SELECT tenant_id, id, name, source, external_id, source_version, deleted_at FROM groups
- WHERE tenant_id = $1::uuid AND id = $2::uuid AND deleted_at IS NULL
+ WHERE tenant_id = $1::text AND id = $2::uuid AND deleted_at IS NULL
 `
 
 type GetGroupParams struct {
@@ -247,7 +247,7 @@ func (q *Queries) GetKind(ctx context.Context, name string) (*Kind, error) {
 }
 
 const getRole = `-- name: GetRole :one
-SELECT id, tenant_id, name, builtin, description, created_by, created_at FROM roles WHERE name = $1 AND (tenant_id = $2::uuid OR tenant_id IS NULL)
+SELECT id, tenant_id, name, builtin, description, created_by, created_at FROM roles WHERE name = $1 AND (tenant_id = $2::text OR tenant_id IS NULL)
 `
 
 type GetRoleParams struct {
@@ -295,7 +295,7 @@ func (q *Queries) GetRolePermissions(ctx context.Context, roleID string) ([]*Rol
 }
 
 const getSubject = `-- name: GetSubject :one
-SELECT tenant_id, type, id, source, active, source_version, display_name, email FROM subjects WHERE tenant_id = $1::uuid AND type = $2 AND id = $3
+SELECT tenant_id, type, id, source, active, source_version, display_name, email FROM subjects WHERE tenant_id = $1::text AND type = $2 AND id = $3
 `
 
 type GetSubjectParams struct {
@@ -322,7 +322,7 @@ func (q *Queries) GetSubject(ctx context.Context, arg GetSubjectParams) (*Subjec
 
 const groupHasBindings = `-- name: GroupHasBindings :one
 SELECT (EXISTS (SELECT 1 FROM bindings
-                 WHERE tenant_id = $1::uuid AND member_type = 'group' AND member_id = $2))::bool
+                 WHERE tenant_id = $1::text AND member_type = 'group' AND member_id = $2))::bool
 `
 
 type GroupHasBindingsParams struct {
@@ -339,7 +339,7 @@ func (q *Queries) GroupHasBindings(ctx context.Context, arg GroupHasBindingsPara
 
 const insertAudit = `-- name: InsertAudit :exec
 INSERT INTO audit_log (tenant_id, revision, actor, impersonator, operation, before, after)
-VALUES ($1::uuid, $2, $3, $4::text, $5,
+VALUES ($1::text, $2, $3, $4::text, $5,
         $6::jsonb, $7::jsonb)
 `
 
@@ -368,7 +368,7 @@ func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error 
 
 const insertBinding = `-- name: InsertBinding :one
 INSERT INTO bindings (tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5,
+VALUES ($1::text, $2::uuid, $3::uuid, $4, $5,
         $6::text, $7::text, $8)
 RETURNING tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at
 `
@@ -411,7 +411,7 @@ func (q *Queries) InsertBinding(ctx context.Context, arg InsertBindingParams) (*
 }
 
 const insertGroup = `-- name: InsertGroup :exec
-INSERT INTO groups (tenant_id, id, name, source) VALUES ($1::uuid, $2::uuid, $3, $4)
+INSERT INTO groups (tenant_id, id, name, source) VALUES ($1::text, $2::uuid, $3, $4)
 `
 
 type InsertGroupParams struct {
@@ -433,7 +433,7 @@ func (q *Queries) InsertGroup(ctx context.Context, arg InsertGroupParams) error 
 
 const insertRole = `-- name: InsertRole :exec
 INSERT INTO roles (id, tenant_id, name, builtin, description, created_by)
-VALUES ($1::uuid, $2::uuid, $3, false, $4::text, $5::text)
+VALUES ($1::uuid, $2::text, $3, false, $4::text, $5::text)
 `
 
 type InsertRoleParams struct {
@@ -472,7 +472,7 @@ func (q *Queries) InsertRolePermission(ctx context.Context, arg InsertRolePermis
 
 const insertSubject = `-- name: InsertSubject :execrows
 INSERT INTO subjects (tenant_id, type, id, source, active, display_name, email)
-VALUES ($1::uuid, $2, $3, $4, $5,
+VALUES ($1::text, $2, $3, $4, $5,
         $6::text, $7::text)
 ON CONFLICT DO NOTHING
 `
@@ -504,7 +504,7 @@ func (q *Queries) InsertSubject(ctx context.Context, arg InsertSubjectParams) (i
 }
 
 const insertTenant = `-- name: InsertTenant :execrows
-INSERT INTO access_revision (tenant_id) VALUES ($1::uuid) ON CONFLICT DO NOTHING
+INSERT INTO access_revision (tenant_id) VALUES ($1::text) ON CONFLICT DO NOTHING
 `
 
 func (q *Queries) InsertTenant(ctx context.Context, tenantID string) (int64, error) {
@@ -551,7 +551,7 @@ func (q *Queries) LockInstance(ctx context.Context) (int64, error) {
 
 const lockTenant = `-- name: LockTenant :one
 
-SELECT revision FROM access_revision WHERE tenant_id = $1::uuid FOR UPDATE
+SELECT revision FROM access_revision WHERE tenant_id = $1::text FOR UPDATE
 `
 
 // Write queries behind datastore/internal/write. The rules live there; these
@@ -565,7 +565,7 @@ func (q *Queries) LockTenant(ctx context.Context, tenantID string) (int64, error
 
 const manualGroupNamed = `-- name: ManualGroupNamed :one
 SELECT (EXISTS (SELECT 1 FROM groups
-                 WHERE tenant_id = $1::uuid AND source = 'manual' AND name = $2))::bool
+                 WHERE tenant_id = $1::text AND source = 'manual' AND name = $2))::bool
 `
 
 type ManualGroupNamedParams struct {
@@ -591,7 +591,7 @@ func (q *Queries) Notify(ctx context.Context, payload string) error {
 }
 
 const purgeResource = `-- name: PurgeResource :execrows
-DELETE FROM bindings WHERE tenant_id = $1::uuid AND kind = $2::text AND resource_id = $3::text
+DELETE FROM bindings WHERE tenant_id = $1::text AND kind = $2::text AND resource_id = $3::text
 `
 
 type PurgeResourceParams struct {
@@ -610,7 +610,7 @@ func (q *Queries) PurgeResource(ctx context.Context, arg PurgeResourceParams) (i
 
 const removeMember = `-- name: RemoveMember :execrows
 DELETE FROM group_members
- WHERE tenant_id = $1::uuid AND group_id = $2::uuid
+ WHERE tenant_id = $1::text AND group_id = $2::uuid
    AND subject_type = $3 AND subject_id = $4
 `
 
@@ -635,7 +635,7 @@ func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int
 }
 
 const renameGroup = `-- name: RenameGroup :exec
-UPDATE groups SET name = $1 WHERE tenant_id = $2::uuid AND id = $3::uuid
+UPDATE groups SET name = $1 WHERE tenant_id = $2::text AND id = $3::uuid
 `
 
 type RenameGroupParams struct {
@@ -668,7 +668,7 @@ func (q *Queries) RetireKind(ctx context.Context, name string) error {
 }
 
 const roleHasBindings = `-- name: RoleHasBindings :one
-SELECT (EXISTS (SELECT 1 FROM bindings WHERE tenant_id = $1::uuid AND role_id = $2::uuid))::bool
+SELECT (EXISTS (SELECT 1 FROM bindings WHERE tenant_id = $1::text AND role_id = $2::uuid))::bool
 `
 
 type RoleHasBindingsParams struct {
@@ -698,7 +698,7 @@ func (q *Queries) SetDomainVersion(ctx context.Context, arg SetDomainVersionPara
 }
 
 const setSubjectActive = `-- name: SetSubjectActive :exec
-UPDATE subjects SET active = $1 WHERE tenant_id = $2::uuid AND type = $3 AND id = $4
+UPDATE subjects SET active = $1 WHERE tenant_id = $2::text AND type = $3 AND id = $4
 `
 
 type SetSubjectActiveParams struct {
@@ -719,7 +719,7 @@ func (q *Queries) SetSubjectActive(ctx context.Context, arg SetSubjectActivePara
 }
 
 const updateRoleDescription = `-- name: UpdateRoleDescription :execrows
-UPDATE roles SET description = $1::text WHERE tenant_id = $2::uuid AND id = $3::uuid
+UPDATE roles SET description = $1::text WHERE tenant_id = $2::text AND id = $3::uuid
 `
 
 type UpdateRoleDescriptionParams struct {

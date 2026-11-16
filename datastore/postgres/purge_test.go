@@ -9,7 +9,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/galaxy-io/latchkey/datastore"
@@ -27,7 +26,7 @@ func TestPurgeResourceFunction(t *testing.T) {
 	s := open(t, appDSN(db))
 	actor := datastore.Actor{ID: "user:tester"}
 
-	tenant := uuid.NewString()
+	tenant := "org_01HPURGE000000000000000000" // tenant ids are opaque text
 	if _, _, err := s.EnsureTenant(ctx, tenant, nil, actor); err != nil {
 		t.Fatal(err)
 	}

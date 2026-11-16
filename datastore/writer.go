@@ -29,7 +29,7 @@ var (
 type Writer interface {
 	// EnsureTenant provisions a tenant with All members -> Viewer, and Admin
 	// for firstAdmin when set. A no-op when the tenant exists. ErrInvalid for
-	// a tenant id that is not a UUID or a firstAdmin that is not a subject.
+	// a tenant id ValidTenantID refuses or a firstAdmin that is not a subject.
 	EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor Actor) (created bool, revision uint64, err error)
 	// WriteTenant returns ErrTenantNotProvisioned for a tenant EnsureTenant
 	// has not provisioned.

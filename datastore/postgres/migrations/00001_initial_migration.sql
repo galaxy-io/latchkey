@@ -9,9 +9,10 @@
 -- '<tenant>:<revision>'. Writes to domains and kinds do the same with
 -- instance_revision and 'instance:<revision>'.
 
--- One row per tenant.
+-- One row per tenant. A tenant id is the deployment's own: opaque text,
+-- compared exactly (datastore.ValidTenantID).
 CREATE TABLE access_revision (
-  tenant_id uuid PRIMARY KEY,
+  tenant_id text PRIMARY KEY,
   revision  bigint NOT NULL DEFAULT 0
 );
 
@@ -51,7 +52,7 @@ CREATE TABLE kinds (
 
 CREATE TABLE roles (
   id          uuid PRIMARY KEY,
-  tenant_id   uuid,                           -- NULL for built-in roles
+  tenant_id   text,                           -- NULL for built-in roles
   name        text NOT NULL,                  -- 'admin', 'creator', 'viewer', or custom
   builtin     bool NOT NULL,
   description text,
@@ -77,7 +78,7 @@ CREATE TABLE role_permissions (
 );
 
 CREATE TABLE subjects (
-  tenant_id      uuid NOT NULL,
+  tenant_id      text NOT NULL,
   type           text NOT NULL CHECK (type IN ('user','service')),
   id             text NOT NULL,               -- IdP immutable id
   source         text NOT NULL CHECK (source IN ('jit','manual','directory','scim','import')),
@@ -89,7 +90,7 @@ CREATE TABLE subjects (
 );
 
 CREATE TABLE groups (
-  tenant_id      uuid NOT NULL,
+  tenant_id      text NOT NULL,
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
   -- The All members group is a 'builtin' row; its membership is computed
@@ -106,7 +107,7 @@ CREATE TABLE groups (
 -- Flat: members are subjects only. The composite keys keep a member in its
 -- group's tenant.
 CREATE TABLE group_members (
-  tenant_id    uuid NOT NULL,
+  tenant_id    text NOT NULL,
   group_id     uuid NOT NULL,
   subject_type text NOT NULL,
   subject_id   text NOT NULL,
@@ -116,7 +117,7 @@ CREATE TABLE group_members (
 );
 
 CREATE TABLE bindings (
-  tenant_id   uuid NOT NULL,
+  tenant_id   text NOT NULL,
   id          uuid PRIMARY KEY,
   role_id     uuid NOT NULL REFERENCES roles,
   -- member_type folds the subject type in, so a binding names its member
@@ -144,7 +145,7 @@ CREATE INDEX bindings_role     ON bindings (role_id);
 -- latchkey_owner.
 CREATE TABLE audit_log (
   id           bigserial,
-  tenant_id    uuid,                          -- NULL for instance-level writes (domains, kinds)
+  tenant_id    text,                          -- NULL for instance-level writes (domains, kinds)
   revision     bigint NOT NULL,               -- the tenant's, or the instance's when tenant_id is NULL
   actor        text NOT NULL,                 -- subject, 'directory', 'import' or an operator
   impersonator text,                          -- the staff member, when acting as the subject
@@ -201,7 +202,7 @@ SELECT ensure_audit_partitions(2);
 -- products call it inside their own delete transaction. NOTIFY is delivered
 -- only on commit.
 -- +goose StatementBegin
-CREATE FUNCTION purge_resource(p_tenant uuid, p_kind text, p_id text) RETURNS bigint
+CREATE FUNCTION purge_resource(p_tenant text, p_kind text, p_id text) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = latchkey, pg_temp AS $$
 DECLARE new_rev bigint;
 BEGIN
@@ -220,12 +221,12 @@ BEGIN
   INSERT INTO audit_log (tenant_id, revision, actor, operation, after)
     VALUES (p_tenant, new_rev, session_user, 'resource.purge',
             jsonb_build_object('kind', p_kind, 'resource_id', p_id));
-  PERFORM pg_notify('latchkey', p_tenant::text || ':' || new_rev);
+  PERFORM pg_notify('latchkey', p_tenant || ':' || new_rev);
   RETURN new_rev;
 END $$;
 -- +goose StatementEnd
-REVOKE EXECUTE ON FUNCTION purge_resource(uuid, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION purge_resource(uuid, text, text) TO latchkey_purger;
+REVOKE EXECUTE ON FUNCTION purge_resource(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION purge_resource(text, text, text) TO latchkey_purger;
 
 -- goose creates goose_db_version as latchkey_owner before this runs, so the
 -- default grants let latchkey_app write it. The runtime only reads it, to
@@ -233,7 +234,7 @@ GRANT EXECUTE ON FUNCTION purge_resource(uuid, text, text) TO latchkey_purger;
 REVOKE INSERT, UPDATE, DELETE ON goose_db_version FROM latchkey_app;
 
 -- +goose Down
-DROP FUNCTION purge_resource(uuid, text, text);
+DROP FUNCTION purge_resource(text, text, text);
 DROP FUNCTION ensure_audit_partitions(int);
 DROP TABLE audit_log;
 DROP TABLE bindings;

@@ -48,9 +48,9 @@ INSERT INTO bindings (tenant_id, id, role_id, member_type, member_id, kind, reso
    'group', '99999999-0000-0000-0000-000000000003', NULL, NULL, 'test', '2026-01-03');
 
 -- globex: provisioned, no policy of its own
-INSERT INTO access_revision (tenant_id, revision) VALUES ('aaaaaaaa-0000-0000-0000-000000000002', 7);
+INSERT INTO access_revision (tenant_id, revision) VALUES ('org_01HGLOBEX0000000000000000', 7);
 INSERT INTO groups (tenant_id, id, name, source) VALUES
-  ('aaaaaaaa-0000-0000-0000-000000000002', '99999999-0000-0000-0000-000000000004', 'All members', 'builtin');
+  ('org_01HGLOBEX0000000000000000', '99999999-0000-0000-0000-000000000004', 'All members', 'builtin');
 
 -- acme: an inactive user, and two tenant-wide grants whose creation order
 -- differs from their id order, inserted out of order. Creation order wins.

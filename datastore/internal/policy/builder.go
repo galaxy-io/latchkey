@@ -117,13 +117,13 @@ func Revision(v int64) uint64 {
 	return uint64(v)
 }
 
-// TenantIDs normalizes ids with datastore.TenantID, dropping any that are
-// not UUIDs.
+// TenantIDs drops the ids that datastore.ValidTenantID refuses, which no
+// tenant can have.
 func TenantIDs(ids []string) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if c, ok := datastore.TenantID(id); ok {
-			out = append(out, c)
+		if datastore.ValidTenantID(id) {
+			out = append(out, id)
 		}
 	}
 	return out

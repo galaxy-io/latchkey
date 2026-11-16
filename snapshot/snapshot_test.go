@@ -11,10 +11,10 @@ import (
 	"github.com/galaxy-io/latchkey/engine"
 )
 
-// Tenant ids are UUIDs, as the store returns them in canonical form.
+// Tenant ids are opaque: a UUID and an identity provider's organization id.
 const (
 	acme   = "aaaaaaaa-0000-0000-0000-000000000001"
-	globex = "aaaaaaaa-0000-0000-0000-000000000002"
+	globex = "org_01HGLOBEX0000000000000000"
 )
 
 // fakeReader serves its tenants and kinds the way a store would. Setting
@@ -221,31 +221,6 @@ func TestReloadWaitHonorsContext(t *testing.T) {
 	close(r.block)
 	if err := <-loadDone; err != nil {
 		t.Fatal(err)
-	}
-}
-
-// A deprovisioned tenant is dropped whatever form of its id the caller
-// passes, because the holder keys by the canonical id.
-func TestReloadTenantDropsByCanonicalID(t *testing.T) {
-	for _, form := range []string{
-		"AAAAAAAA-0000-0000-0000-000000000001",
-		"{aaaaaaaa-0000-0000-0000-000000000001}",
-		"urn:uuid:aaaaaaaa-0000-0000-0000-000000000001",
-		"aaaaaaaa000000000000000000000001",
-	} {
-		r := newReader()
-		r.tenants[acme] = &engine.Tenant{ID: acme, Revision: 1}
-		h := New(r)
-		if err := h.Load(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		delete(r.tenants, acme)
-		if err := h.ReloadTenant(t.Context(), form); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := h.Current().Tenants[acme]; ok {
-			t.Errorf("ReloadTenant(%q) did not drop the deprovisioned tenant", form)
-		}
 	}
 }
 

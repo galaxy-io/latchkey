@@ -28,7 +28,7 @@ func (q *Queries) InstanceRevision(ctx context.Context) (int64, error) {
 
 const listBindings = `-- name: ListBindings :many
 SELECT tenant_id, id, role_id, member_type, member_id, kind, resource_id FROM bindings
- WHERE $1::uuid IS NULL OR tenant_id = $1
+ WHERE $1::text IS NULL OR tenant_id = $1
  ORDER BY created_at, id
 `
 
@@ -74,7 +74,7 @@ func (q *Queries) ListBindings(ctx context.Context, tenantID pgtype.Text) ([]*Li
 const listCustomRoles = `-- name: ListCustomRoles :many
 SELECT tenant_id, id, name FROM roles
  WHERE NOT builtin
-   AND ($1::uuid IS NULL OR tenant_id = $1)
+   AND ($1::text IS NULL OR tenant_id = $1)
 `
 
 type ListCustomRolesRow struct {
@@ -108,7 +108,7 @@ const listGroupMembers = `-- name: ListGroupMembers :many
 SELECT m.tenant_id, m.group_id, m.subject_type, m.subject_id
   FROM group_members m JOIN groups g ON g.id = m.group_id
  WHERE g.deleted_at IS NULL
-   AND ($1::uuid IS NULL OR m.tenant_id = $1)
+   AND ($1::text IS NULL OR m.tenant_id = $1)
  ORDER BY m.group_id, m.subject_type, m.subject_id
 `
 
@@ -140,7 +140,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, tenantID pgtype.Text) ([
 const listGroups = `-- name: ListGroups :many
 SELECT tenant_id, id, name, source = 'builtin' AS builtin FROM groups
  WHERE deleted_at IS NULL
-   AND ($1::uuid IS NULL OR tenant_id = $1)
+   AND ($1::text IS NULL OR tenant_id = $1)
 `
 
 type ListGroupsRow struct {
@@ -222,7 +222,7 @@ func (q *Queries) ListKinds(ctx context.Context) ([]*ListKindsRow, error) {
 const listRolePermissions = `-- name: ListRolePermissions :many
 SELECT r.id AS role_id, p.kind_pattern, p.action
   FROM role_permissions p JOIN roles r ON r.id = p.role_id
- WHERE $1::uuid IS NULL OR r.tenant_id = $1
+ WHERE $1::text IS NULL OR r.tenant_id = $1
  ORDER BY p.role_id, p.kind_pattern, p.action
 `
 
@@ -254,7 +254,7 @@ func (q *Queries) ListRolePermissions(ctx context.Context, tenantID pgtype.Text)
 
 const listSubjects = `-- name: ListSubjects :many
 SELECT tenant_id, type, id, active FROM subjects
- WHERE $1::uuid IS NULL OR tenant_id = $1
+ WHERE $1::text IS NULL OR tenant_id = $1
 `
 
 type ListSubjectsRow struct {
@@ -291,7 +291,7 @@ func (q *Queries) ListSubjects(ctx context.Context, tenantID pgtype.Text) ([]*Li
 
 const listTenantRevisions = `-- name: ListTenantRevisions :many
 SELECT tenant_id, revision FROM access_revision
- WHERE $1::uuid IS NULL OR tenant_id = $1
+ WHERE $1::text IS NULL OR tenant_id = $1
 `
 
 func (q *Queries) ListTenantRevisions(ctx context.Context, tenantID pgtype.Text) ([]*AccessRevision, error) {
@@ -316,7 +316,7 @@ func (q *Queries) ListTenantRevisions(ctx context.Context, tenantID pgtype.Text)
 
 const revisions = `-- name: Revisions :many
 SELECT tenant_id, revision FROM access_revision
- WHERE tenant_id = ANY($1::uuid[])
+ WHERE tenant_id = ANY($1::text[])
 `
 
 func (q *Queries) Revisions(ctx context.Context, tenantIds []string) ([]*AccessRevision, error) {
