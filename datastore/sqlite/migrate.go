@@ -17,13 +17,16 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/internal/write"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Store is the SQLite datastore.
+// Store is the SQLite datastore. The embedded Writer runs the shared write
+// rules over s.write.
 type Store struct {
+	write.Writer
 	db *sql.DB
 }
 
@@ -47,7 +50,9 @@ func Open(path string) (*Store, error) {
 	// One connection serializes every transaction and keeps an in-memory
 	// database from splitting across pool connections.
 	db.SetMaxOpenConns(1)
-	return &Store{db: db}, nil
+	s := &Store{db: db}
+	s.Writer = write.NewWriter(s.write)
+	return s, nil
 }
 
 // Migrate applies pending migrations.

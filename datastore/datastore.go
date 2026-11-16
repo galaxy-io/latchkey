@@ -27,6 +27,7 @@ var (
 type Store interface {
 	Lifecycle
 	Reader
+	Writer
 }
 
 // Lifecycle opens, upgrades and checks the database.

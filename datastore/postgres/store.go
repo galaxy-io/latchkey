@@ -14,11 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/internal/write"
 )
 
 // Store is the Postgres datastore. Runtime queries use the pgx pool; goose
-// needs database/sql, so migrations use a handle over the same pool.
+// needs database/sql, so migrations use a handle over the same pool. The
+// embedded Writer runs the shared write rules over s.write.
 type Store struct {
+	write.Writer
 	pool *pgxpool.Pool
 	db   *sql.DB
 }
@@ -38,7 +41,9 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool, db: stdlib.OpenDBFromPool(pool)}, nil
+	s := &Store{pool: pool, db: stdlib.OpenDBFromPool(pool)}
+	s.Writer = write.NewWriter(s.write)
+	return s, nil
 }
 
 // Migrate applies pending migrations.

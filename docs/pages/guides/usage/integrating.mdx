@@ -158,7 +158,8 @@ version.
   old pods restarting during a rollout cannot flip a kind back.
 - A push from the newest version can add kinds and actions and change a
   kind's attributes. Actions are removed only through `retired_actions`, and
-  never while a custom role or binding depends on them.
+  never while a custom role names them. A binding left granting nothing
+  denies.
 - An unchanged push writes nothing, so the push on every boot is free.
 - Latchkey needs only `kinds` and `retired_kinds`. The `rpcs` map is for
   information. It lets the admin UI show which calls a role unlocks and lets

@@ -132,6 +132,9 @@ CREATE TABLE bindings (
 );
 CREATE INDEX bindings_member   ON bindings (tenant_id, member_type, member_id);
 CREATE INDEX bindings_resource ON bindings (tenant_id, kind, resource_id);
+-- A role's bindings: refusing to delete a role in use, and the role foreign
+-- key check on delete, without scanning every binding.
+CREATE INDEX bindings_role     ON bindings (role_id);
 
 -- Append only; partitioned by month. The default partition catches any row
 -- whose month has no partition yet, so an audit write, including the one
@@ -206,6 +209,9 @@ BEGIN
                   WHERE k.name = p_kind AND d.db_role = session_user) THEN
     RAISE EXCEPTION 'kind % does not belong to role %', p_kind, session_user;
   END IF;
+  -- Lock the revision row before the bindings, as every write does, so a
+  -- purge and a management write cannot deadlock.
+  PERFORM 1 FROM access_revision WHERE tenant_id = p_tenant FOR UPDATE;
   DELETE FROM bindings
    WHERE tenant_id = p_tenant AND kind = p_kind AND resource_id = p_id;
   IF NOT FOUND THEN RETURN NULL; END IF;
