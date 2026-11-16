@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,8 +24,9 @@ const audience = "latchkey"
 // testIssuer is an OIDC issuer in this process: it serves a discovery
 // document and its public key, and mints tokens signed with the private one.
 type testIssuer struct {
-	url    string
-	signer jose.Signer
+	url        string
+	signer     jose.Signer
+	keyFetches atomic.Int32 // requests for the public key
 }
 
 func newIssuer(t *testing.T) *testIssuer {
@@ -43,6 +45,7 @@ func newIssuer(t *testing.T) *testIssuer {
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	iss := &testIssuer{url: srv.URL, signer: signer}
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"issuer":                                srv.URL,
@@ -53,11 +56,12 @@ func newIssuer(t *testing.T) *testIssuer {
 		})
 	})
 	mux.HandleFunc("/keys", func(w http.ResponseWriter, _ *http.Request) {
+		iss.keyFetches.Add(1)
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
 			{Key: &key.PublicKey, KeyID: "test", Algorithm: "RS256", Use: "sig"},
 		}})
 	})
-	return &testIssuer{url: srv.URL, signer: signer}
+	return iss
 }
 
 // token mints a token from this issuer for the test audience, valid for an
@@ -164,6 +168,23 @@ func TestAuthenticateRefuses(t *testing.T) {
 				t.Errorf("authenticated as %+v, want an error", got)
 			}
 		})
+	}
+}
+
+// A token is verified against the issuer it names and no other, so a slow
+// identity provider cannot hold up a product's calls.
+func TestAuthenticateAsksOnlyTheTokensIssuer(t *testing.T) {
+	idp, cluster := newIssuer(t), newIssuer(t)
+	a := authenticator(t, idp, cluster)
+	token := cluster.token(t, map[string]any{"sub": "system:serviceaccount:t-123:filament"})
+	if _, err := a.Authenticate(t.Context(), bearer(token)); err != nil {
+		t.Fatal(err)
+	}
+	if n := idp.keyFetches.Load(); n != 0 {
+		t.Errorf("a cluster token fetched the identity provider's keys %d times, want 0", n)
+	}
+	if n := cluster.keyFetches.Load(); n == 0 {
+		t.Error("the cluster token was not checked against the cluster's keys")
 	}
 }
 

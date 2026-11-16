@@ -10,8 +10,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity"
@@ -39,9 +42,21 @@ type Options struct {
 	ServiceIssuer string
 }
 
+// keyTimeout bounds each request for an issuer's discovery document or keys.
+const keyTimeout = 10 * time.Second
+
+// signingAlgorithms are the algorithms a token may be signed with, all
+// asymmetric. Each verifier narrows them to what its issuer advertises.
+var signingAlgorithms = []jose.SignatureAlgorithm{
+	jose.RS256, jose.RS384, jose.RS512,
+	jose.ES256, jose.ES384, jose.ES512,
+	jose.PS256, jose.PS384, jose.PS512,
+	jose.EdDSA,
+}
+
 // Authenticator verifies bearer tokens against the configured issuers.
 type Authenticator struct {
-	issuers []issuer
+	issuers map[string]issuer // by issuer URL
 }
 
 var _ identity.Authenticator = (*Authenticator)(nil)
@@ -65,7 +80,10 @@ func New(ctx context.Context, o Options) (*Authenticator, error) {
 	case o.Issuer == "" && o.ServiceRule != "":
 		return nil, errors.New("identity/oidc: the service rule needs an issuer")
 	}
-	a := &Authenticator{}
+	a := &Authenticator{issuers: map[string]issuer{}}
+	// Each provider keeps this client to refresh its keys. A refresh outlives
+	// the request that started it, so it needs a timeout of its own.
+	ctx = gooidc.ClientContext(ctx, &http.Client{Timeout: keyTimeout})
 	if o.Issuer != "" {
 		caller, err := userCaller(o)
 		if err != nil {
@@ -88,10 +106,10 @@ func (a *Authenticator) trust(ctx context.Context, url, audience string, caller 
 	if err != nil {
 		return fmt.Errorf("identity/oidc: discover %s: %w", url, err)
 	}
-	a.issuers = append(a.issuers, issuer{
+	a.issuers[url] = issuer{
 		verifier: provider.Verifier(&gooidc.Config{ClientID: audience}),
 		caller:   caller,
-	})
+	}
 	return nil
 }
 
@@ -102,18 +120,32 @@ func (a *Authenticator) Authenticate(ctx context.Context, header http.Header) (i
 	if !strings.EqualFold(scheme, "Bearer") || raw == "" {
 		return identity.Caller{}, errors.New("identity/oidc: no bearer token")
 	}
-	// A verifier checks the token's issuer before anything else, so one
-	// from another issuer is passed over without a key lookup.
-	var refused []error
-	for _, iss := range a.issuers {
-		token, err := iss.verifier.Verify(ctx, raw)
-		if err != nil {
-			refused = append(refused, err)
-			continue
-		}
-		return iss.caller(token)
+	// The issuer the token names only picks which verifier runs, so a token
+	// never waits on another issuer's keys. That verifier then checks
+	// everything, the issuer included.
+	iss, ok := a.issuers[unverifiedIssuer(raw)]
+	if !ok {
+		return identity.Caller{}, errors.New("identity/oidc: token is not from a configured issuer")
 	}
-	return identity.Caller{}, fmt.Errorf("identity/oidc: %w", errors.Join(refused...))
+	token, err := iss.verifier.Verify(ctx, raw)
+	if err != nil {
+		return identity.Caller{}, fmt.Errorf("identity/oidc: %w", err)
+	}
+	return iss.caller(token)
+}
+
+// unverifiedIssuer reads the issuer a token names, before anything about
+// the token is verified. It is empty when raw is not a signed token.
+func unverifiedIssuer(raw string) string {
+	token, err := jwt.ParseSigned(raw, signingAlgorithms)
+	if err != nil {
+		return ""
+	}
+	var claims jwt.Claims
+	if err := token.UnsafeClaimsWithoutVerification(&claims); err != nil {
+		return ""
+	}
+	return claims.Issuer
 }
 
 // userCaller maps a token from the users' identity provider to its caller,
