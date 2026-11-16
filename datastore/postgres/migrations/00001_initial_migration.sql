@@ -209,6 +209,9 @@ BEGIN
                   WHERE k.name = p_kind AND d.db_role = session_user) THEN
     RAISE EXCEPTION 'kind % does not belong to role %', p_kind, session_user;
   END IF;
+  -- Lock the revision row before the bindings, as every write does, so a
+  -- purge and a management write cannot deadlock.
+  PERFORM 1 FROM access_revision WHERE tenant_id = p_tenant FOR UPDATE;
   DELETE FROM bindings
    WHERE tenant_id = p_tenant AND kind = p_kind AND resource_id = p_id;
   IF NOT FOUND THEN RETURN NULL; END IF;

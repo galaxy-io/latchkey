@@ -108,6 +108,9 @@ func (t *instanceTx) upsertKinds(ctx context.Context, d datastore.DomainSpec) (b
 		if err := checkNotRetired(d, k); err != nil {
 			return false, err
 		}
+		if _, dup := pushed[k.Name]; dup {
+			return false, fmt.Errorf("%w: kind %q is pushed twice", datastore.ErrInvalid, k.Name)
+		}
 		pushed[k.Name] = k
 	}
 	order, err := t.parentsFirst(ctx, pushed)

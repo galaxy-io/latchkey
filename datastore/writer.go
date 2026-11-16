@@ -64,8 +64,8 @@ type TenantTx interface {
 	DeleteRole(ctx context.Context, name string) error
 
 	// CreateBinding returns the existing binding when it already exists. It
-	// returns ErrInvalid for a member that does not exist, or a scope the
-	// role can never grant on.
+	// returns ErrInvalid for a member that does not exist, or for a new
+	// binding whose scope the role can never grant on.
 	CreateBinding(ctx context.Context, b BindingSpec) (Binding, error)
 	DeleteBinding(ctx context.Context, bindingID string) error
 	// PurgeResource deletes a deleted resource's bindings and returns how

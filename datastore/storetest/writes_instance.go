@@ -45,6 +45,7 @@ func testDomains(t *testing.T, f *fixture) {
 		"an unowned domain":            {datastore.DomainSpec{Name: "unowned", Version: "v1.0.0"}, datastore.ErrNotFound},
 		"a bad version":                {datastore.DomainSpec{Version: "latest"}, datastore.ErrInvalid},
 		"a kind outside the domain":    {datastore.DomainSpec{Version: "v1.2.0", Kinds: []engine.Kind{{Name: "other.thing", Actions: rw}}}, datastore.ErrInvalid},
+		"a kind pushed twice":          {datastore.DomainSpec{Version: "v1.2.0", Kinds: []engine.Kind{queue, queue}}, datastore.ErrInvalid},
 		"a kind pushed and retired":    {datastore.DomainSpec{Version: "v1.2.0", Kinds: []engine.Kind{queue}, RetiredKinds: []string{queue.Name}}, datastore.ErrInvalid},
 		"an action pushed and retired": {datastore.DomainSpec{Version: "v1.2.0", Kinds: []engine.Kind{queue}, RetiredActions: map[string][]engine.Action{queue.Name: {engine.Update}}}, datastore.ErrInvalid},
 		"a failed retire":              {datastore.DomainSpec{Version: "v1.2.0", Kinds: []engine.Kind{newKind}, RetiredKinds: []string{"other.thing"}}, datastore.ErrInvalid},

@@ -216,9 +216,6 @@ func (t *tenantTx) CreateBinding(ctx context.Context, spec datastore.BindingSpec
 	if b.MemberID, err = t.checkMember(ctx, spec.MemberType, spec.MemberID); err != nil {
 		return datastore.Binding{}, err
 	}
-	if err := t.checkScope(ctx, role.Role, b); err != nil {
-		return datastore.Binding{}, err
-	}
 	existing, found, err := t.q.FindBinding(ctx, t.tenant, b)
 	if err != nil {
 		return datastore.Binding{}, err
@@ -226,6 +223,9 @@ func (t *tenantTx) CreateBinding(ctx context.Context, spec datastore.BindingSpec
 	if found {
 		existing.Role = role.Name
 		return existing, nil
+	}
+	if err := t.checkScope(ctx, role.Role, b); err != nil {
+		return datastore.Binding{}, err
 	}
 	b.ID = uuid.NewString()
 	stored, err := t.q.InsertBinding(ctx, t.tenant, b, t.actor.ID)

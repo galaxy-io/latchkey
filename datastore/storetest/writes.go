@@ -412,6 +412,8 @@ func testRoles(t *testing.T, f *fixture) {
 		"an admin-only kind":  {KindPattern: f.kind("host"), Action: engine.Read},
 		"an unsupported verb": {KindPattern: f.kind("pipeline"), Action: engine.Use},
 		"a retired kind":      {KindPattern: f.kind("run"), Action: engine.Read},
+		"a latchkey kind":     {KindPattern: "latchkey.binding", Action: engine.Read},
+		"a latchkey wildcard": {KindPattern: "latchkey.*", Action: engine.Read},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.wantErr(t, datastore.ErrInvalid, createRole(t, datastore.RoleSpec{Name: "r", Permissions: []engine.Permission{p}}))
@@ -454,15 +456,25 @@ func testRoleUpdates(t *testing.T, f *fixture) {
 	}
 	f.wantErr(t, datastore.ErrNotFound, update("nope", updated...))
 
-	// A role with bindings cannot be deleted.
+	// A role with bindings cannot be deleted. A binding its role stops
+	// granting on stays, and creating it again still returns it.
 	derek := f.addSubject(t, "derek")
+	onPipeline := datastore.BindingSpec{Role: editor.Name, MemberType: engine.MemberUser, MemberID: derek.ID, Kind: f.kind("pipeline"), ResourceID: "abc"}
 	var b datastore.Binding
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
 		var err error
-		b, err = tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: editor.Name, MemberType: engine.MemberUser, MemberID: derek.ID})
+		b, err = tx.CreateBinding(t.Context(), onPipeline)
 		return err
 	})
 	f.wantErr(t, datastore.ErrInUse, deleteRole(t, editor.Name))
+	f.mustWrite(t, 1, update(editor.Name, engine.Permission{KindPattern: f.kind("pipeline"), Action: engine.Read}))
+	f.mustWrite(t, 0, func(tx datastore.TenantTx) error {
+		again, err := tx.CreateBinding(t.Context(), onPipeline)
+		if err == nil && again.ID != b.ID {
+			t.Errorf("a repeated create returned binding %s, want %s", again.ID, b.ID)
+		}
+		return err
+	})
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
 		if err := tx.DeleteBinding(t.Context(), b.ID); err != nil {
 			return err
