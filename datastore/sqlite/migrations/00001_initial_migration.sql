@@ -136,6 +136,9 @@ CREATE TABLE bindings (
 CREATE UNIQUE INDEX bindings_unique   ON bindings (tenant_id, role_id, member_type, member_id, ifnull(kind, ''), ifnull(resource_id, ''));
 CREATE INDEX        bindings_member   ON bindings (tenant_id, member_type, member_id);
 CREATE INDEX        bindings_resource ON bindings (tenant_id, kind, resource_id);
+-- A role's bindings: refusing to delete a role in use, and the role foreign
+-- key check on delete, without scanning every binding.
+CREATE INDEX        bindings_role     ON bindings (role_id);
 
 -- Append only: updates are refused. With no partitions in SQLite, `latchkey
 -- audit prune` deletes rows older than the retention instead of dropping

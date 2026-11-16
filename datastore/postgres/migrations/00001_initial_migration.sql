@@ -132,6 +132,9 @@ CREATE TABLE bindings (
 );
 CREATE INDEX bindings_member   ON bindings (tenant_id, member_type, member_id);
 CREATE INDEX bindings_resource ON bindings (tenant_id, kind, resource_id);
+-- A role's bindings: refusing to delete a role in use, and the role foreign
+-- key check on delete, without scanning every binding.
+CREATE INDEX bindings_role     ON bindings (role_id);
 
 -- Append only; partitioned by month. The default partition catches any row
 -- whose month has no partition yet, so an audit write, including the one
