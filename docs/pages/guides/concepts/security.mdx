@@ -12,7 +12,8 @@ closed.
 
 ## Caller authentication
 
-A pluggable `CallerAuthenticator` turns each incoming request into a subject.
+A pluggable `identity.Authenticator` turns each incoming request into a
+caller, which is a subject and the tenant it belongs to.
 Two ship built in, and a deployment can supply its own.
 
 | Authenticator | Verifies | Subject from | Typical callers |
@@ -20,7 +21,7 @@ Two ship built in, and a deployment can supply its own.
 | OIDC token | Bearer JWT signature, issuer, audience and expiry, against the configured issuer's JWKS | The configured subject claim, `sub` by default. A token is a service token only when its issuer's service rule says so, never because it carries `client_id`. | Admin UI and CLI standalone, users asking about themselves, product services, Management |
 | Edge assertion | The caller assertion the Galaxy Cloud edge signs, against the edge's published keys | The platform user id in the assertion | Admin UI and users in Galaxy Cloud |
 | Mutual TLS, after V1 | Client certificate against a configured CA | SPIFFE ID or certificate SAN, mapped to a service subject | Product services where a mesh issues certificates |
-| Custom | Whatever the deployer implements as `Authenticate(ctx, *http.Request) (Subject, error)` | The deployer's choice | Galaxy Cloud, through `ResolveCaller` |
+| Custom | Whatever the deployer implements as `Authenticate(ctx, http.Header) (Caller, error)` | The deployer's choice | Galaxy Cloud, through `ResolveCaller` |
 
 - In V1, product services and Management authenticate with OIDC tokens from
   their platform, not mutual TLS. In Galaxy Cloud that is a projected
