@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
@@ -185,6 +186,48 @@ func TestAuthenticateAsksOnlyTheTokensIssuer(t *testing.T) {
 	}
 	if n := cluster.keyFetches.Load(); n == 0 {
 		t.Error("the cluster token was not checked against the cluster's keys")
+	}
+}
+
+// Google names itself with or without the scheme in its tokens, and the
+// verifier accepts both. Choosing a verifier must not get in its way.
+func TestGoogleIssuerForms(t *testing.T) {
+	const googleIssuer = "https://accounts.google.com"
+	google := newIssuer(t)
+	// Discover from the test issuer, but verify its tokens as Google's.
+	ctx := gooidc.InsecureIssuerURLContext(t.Context(), googleIssuer)
+	caller, err := userCaller(Options{TenantClaim: "hd"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := trust(ctx, google.url, audience, caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Authenticator{users: users}
+
+	want := identity.Caller{Subject: engine.Subject{Type: engine.User, ID: "1234"}, Tenant: "example.com"}
+	for _, name := range []string{googleIssuer, "accounts.google.com"} {
+		token := google.token(t, map[string]any{"iss": name, "sub": "1234", "hd": "example.com"})
+		got, err := a.Authenticate(t.Context(), bearer(token))
+		if err != nil || got != want {
+			t.Errorf("issuer %q: caller = %+v, %v; want %+v", name, got, err, want)
+		}
+	}
+}
+
+// With only a service issuer configured, no other token is accepted.
+func TestServiceIssuerOnly(t *testing.T) {
+	idp, cluster := newIssuer(t), newIssuer(t)
+	a, err := New(t.Context(), Options{ServiceIssuer: cluster.url, Audience: audience})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Authenticate(t.Context(), bearer(cluster.token(t, map[string]any{"sub": "filament"}))); err != nil {
+		t.Errorf("a service token was refused: %v", err)
+	}
+	if got, err := a.Authenticate(t.Context(), bearer(idp.token(t, map[string]any{"sub": "user_01H", "org_id": "org_01H"}))); err == nil {
+		t.Errorf("a token from another issuer authenticated as %+v", got)
 	}
 }
 

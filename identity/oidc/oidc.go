@@ -56,7 +56,9 @@ var signingAlgorithms = []jose.SignatureAlgorithm{
 
 // Authenticator verifies bearer tokens against the configured issuers.
 type Authenticator struct {
-	issuers map[string]issuer // by issuer URL
+	users         *issuer // the identity provider; nil when none is configured
+	services      *issuer // the service issuer; nil when none is configured
+	serviceIssuer string
 }
 
 var _ identity.Authenticator = (*Authenticator)(nil)
@@ -80,7 +82,7 @@ func New(ctx context.Context, o Options) (*Authenticator, error) {
 	case o.Issuer == "" && o.ServiceRule != "":
 		return nil, errors.New("identity/oidc: the service rule needs an issuer")
 	}
-	a := &Authenticator{issuers: map[string]issuer{}}
+	a := &Authenticator{serviceIssuer: o.ServiceIssuer}
 	// Each provider keeps this client to refresh its keys. A refresh outlives
 	// the request that started it, so it needs a timeout of its own.
 	ctx = gooidc.ClientContext(ctx, &http.Client{Timeout: keyTimeout})
@@ -89,28 +91,27 @@ func New(ctx context.Context, o Options) (*Authenticator, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := a.trust(ctx, o.Issuer, o.Audience, caller); err != nil {
+		if a.users, err = trust(ctx, o.Issuer, o.Audience, caller); err != nil {
 			return nil, err
 		}
 	}
 	if o.ServiceIssuer != "" {
-		if err := a.trust(ctx, o.ServiceIssuer, o.Audience, serviceCaller); err != nil {
+		services, err := trust(ctx, o.ServiceIssuer, o.Audience, serviceCaller)
+		if err != nil {
 			return nil, err
 		}
+		a.services = services
 	}
 	return a, nil
 }
 
-func (a *Authenticator) trust(ctx context.Context, url, audience string, caller func(*gooidc.IDToken) (identity.Caller, error)) error {
+// trust discovers the issuer at url and returns it with its verifier.
+func trust(ctx context.Context, url, audience string, caller func(*gooidc.IDToken) (identity.Caller, error)) (*issuer, error) {
 	provider, err := gooidc.NewProvider(ctx, url)
 	if err != nil {
-		return fmt.Errorf("identity/oidc: discover %s: %w", url, err)
+		return nil, fmt.Errorf("identity/oidc: discover %s: %w", url, err)
 	}
-	a.issuers[url] = issuer{
-		verifier: provider.Verifier(&gooidc.Config{ClientID: audience}),
-		caller:   caller,
-	}
-	return nil
+	return &issuer{verifier: provider.Verifier(&gooidc.Config{ClientID: audience}), caller: caller}, nil
 }
 
 // Authenticate verifies the request's bearer token: its signature, issuer,
@@ -120,12 +121,15 @@ func (a *Authenticator) Authenticate(ctx context.Context, header http.Header) (i
 	if !strings.EqualFold(scheme, "Bearer") || raw == "" {
 		return identity.Caller{}, errors.New("identity/oidc: no bearer token")
 	}
-	// The issuer the token names only picks which verifier runs, so a token
-	// never waits on another issuer's keys. That verifier then checks
-	// everything, the issuer included.
-	iss, ok := a.issuers[unverifiedIssuer(raw)]
-	if !ok {
-		return identity.Caller{}, errors.New("identity/oidc: token is not from a configured issuer")
+	// A token naming the service issuer is the service verifier's alone, so
+	// a product's call never waits on the identity provider's keys. Every
+	// other token is the identity provider's to verify, issuer included.
+	iss := a.users
+	if a.services != nil && unverifiedIssuer(raw) == a.serviceIssuer {
+		iss = a.services
+	}
+	if iss == nil {
+		return identity.Caller{}, errors.New("identity/oidc: token is not from the configured issuer")
 	}
 	token, err := iss.verifier.Verify(ctx, raw)
 	if err != nil {
