@@ -2,7 +2,8 @@ package engine
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 )
 
 // EffectiveBinding is a binding that reaches a subject, directly or through
@@ -44,10 +45,7 @@ func (s *Snapshot) Explain(tenantID string, subject Subject) (Explanation, error
 		InstanceRevision: s.InstanceRevision,
 	}
 	members := tenant.membersOf(subject)
-	for id := range members.groups {
-		e.GroupIDs = append(e.GroupIDs, id)
-	}
-	sort.Strings(e.GroupIDs)
+	e.GroupIDs = slices.Sorted(maps.Keys(members.groups))
 	for _, b := range tenant.Bindings {
 		if !members.has(b) {
 			continue

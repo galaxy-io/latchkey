@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
@@ -73,8 +74,16 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
-// Migrate applies pending migrations to db.
+// migrating runs one Migrate at a time in this process. SQLite has no
+// migration lock like Postgres's advisory lock, and one process owns the
+// file, so a process-wide lock is enough.
+var migrating sync.Mutex
+
+// Migrate applies pending migrations to db. Calls from one process run one
+// at a time; another process must not migrate the same file at once.
 func Migrate(ctx context.Context, db *sql.DB) error {
+	migrating.Lock()
+	defer migrating.Unlock()
 	p, err := provider(db)
 	if err != nil {
 		return err

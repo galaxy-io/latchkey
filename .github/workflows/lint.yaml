@@ -34,6 +34,8 @@ jobs:
               - "**/go.sum"
               - ".golangci.yaml"
               - "justfile"
+              - "**.sql"
+              - "**/sqlc.yaml"
               - ".github/workflows/lint.yaml"
             migrations:
               - "datastore/*/migrations/**"
@@ -63,6 +65,9 @@ jobs:
  
       - name: Format
         run: just go-format check
+
+      - name: Generated queries
+        run: just sqlc-check
  
   migrations:
     needs: changes

@@ -1,6 +1,9 @@
 package engine
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Action is the one fixed vocabulary every product shares.
 type Action string
@@ -63,14 +66,7 @@ func (k Kind) Domain() string {
 }
 
 // Supports reports whether the kind declares action a.
-func (k Kind) Supports(a Action) bool {
-	for _, x := range k.Actions {
-		if x == a {
-			return true
-		}
-	}
-	return false
-}
+func (k Kind) Supports(a Action) bool { return slices.Contains(k.Actions, a) }
 
 // restricted kinds are reachable only through Admin: admin-only kinds and
 // Latchkey's own latchkey.* kinds. No custom role, wildcard or not, ever
@@ -126,12 +122,9 @@ func (r Role) holds(kind Kind, action Action) bool {
 	if kind.restricted() {
 		return false
 	}
-	for _, p := range r.Permissions {
-		if p.Action == action && p.matches(kind.Name) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.Permissions, func(p Permission) bool {
+		return p.Action == action && p.matches(kind.Name)
+	})
 }
 
 // BuiltinRoles are the three roles every tenant shares.
