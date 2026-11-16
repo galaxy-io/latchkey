@@ -71,15 +71,13 @@ func (h *Holder) ReloadTenant(ctx context.Context, tenantID string) error {
 	if err != nil && !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 		return fmt.Errorf("snapshot: reload %s: %w", tenantID, err)
 	}
-	// Snapshot keys are canonical tenant ids, as the store returns them.
-	key, _ := datastore.TenantID(tenantID)
-	if _, had := cur.Tenants[key]; tenant == nil && !had {
-		return nil // nothing to drop; an id that is not a UUID drops nothing
+	if _, had := cur.Tenants[tenantID]; tenant == nil && !had {
+		return nil // nothing to drop
 	}
 	next := *cur
 	next.Tenants = maps.Clone(cur.Tenants)
 	if tenant == nil {
-		delete(next.Tenants, key)
+		delete(next.Tenants, tenantID)
 	} else {
 		next.Tenants[tenant.ID] = tenant
 	}

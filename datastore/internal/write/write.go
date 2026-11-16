@@ -200,18 +200,18 @@ func (w Writer) revision(ctx context.Context, fn func(Queries) (uint64, error)) 
 }
 
 func writeTenant(ctx context.Context, q Queries, tenantID string, actor datastore.Actor, fn func(datastore.TenantTx) error) (uint64, error) {
-	id, rev, err := lockTenant(ctx, q, tenantID)
+	rev, err := lockTenant(ctx, q, tenantID)
 	if err != nil {
 		return 0, err
 	}
-	tx := &tenantTx{q: q, tenant: id, actor: actor}
+	tx := &tenantTx{q: q, tenant: tenantID, actor: actor}
 	if err := fn(tx); err != nil {
 		return 0, err
 	}
 	if tx.err != nil {
 		return 0, tx.err
 	}
-	return finish(ctx, q, tenantScope(q, id), rev, actor, tx.changes)
+	return finish(ctx, q, tenantScope(q, tenantID), rev, actor, tx.changes)
 }
 
 func writeInstance(ctx context.Context, q Queries, actor datastore.Actor, fn func(datastore.InstanceTx) error) (uint64, error) {
@@ -234,11 +234,10 @@ func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Su
 	if s.Type != engine.User || s.ID == "" {
 		return fmt.Errorf("%w: only users are saved just in time, got %v", datastore.ErrInvalid, s)
 	}
-	id, _, err := lockTenant(ctx, q, tenantID)
-	if err != nil {
+	if _, err := lockTenant(ctx, q, tenantID); err != nil {
 		return err
 	}
-	_, err = q.InsertSubject(ctx, id, datastore.Subject{
+	_, err := q.InsertSubject(ctx, tenantID, datastore.Subject{
 		SubjectRecord: engine.SubjectRecord{Subject: s, Active: true},
 		Source:        datastore.SubjectJIT,
 	})
@@ -247,50 +246,51 @@ func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Su
 
 // ensureTenant provisions a tenant, or returns its revision if it exists.
 func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor) (bool, uint64, error) {
-	id, ok := datastore.TenantID(tenantID)
-	if !ok {
-		return false, 0, fmt.Errorf("%w: tenant %q is not a UUID", datastore.ErrInvalid, tenantID)
+	if !datastore.ValidTenantID(tenantID) {
+		return false, 0, fmt.Errorf("%w: tenant id %q", datastore.ErrInvalid, tenantID)
 	}
 	if firstAdmin != nil {
 		if err := checkSubject(*firstAdmin); err != nil {
 			return false, 0, err
 		}
 	}
-	inserted, err := q.InsertTenant(ctx, id)
+	inserted, err := q.InsertTenant(ctx, tenantID)
 	if err != nil {
 		return false, 0, err
 	}
 	if !inserted {
-		rev, _, err := q.LockTenant(ctx, id)
+		rev, _, err := q.LockTenant(ctx, tenantID)
 		if err != nil {
 			return false, 0, err
 		}
 		return false, policy.Revision(rev), nil
 	}
-	tx := &tenantTx{q: q, tenant: id, actor: actor}
+	tx := &tenantTx{q: q, tenant: tenantID, actor: actor}
 	if err := tx.provision(ctx, firstAdmin); err != nil {
 		return false, 0, err
 	}
-	rev, err := finish(ctx, q, tenantScope(q, id), 0, actor, tx.changes)
+	rev, err := finish(ctx, q, tenantScope(q, tenantID), 0, actor, tx.changes)
 	if err != nil {
 		return false, 0, err
 	}
 	return true, rev, nil
 }
 
-func lockTenant(ctx context.Context, q Queries, tenantID string) (string, int64, error) {
-	id, ok := datastore.TenantID(tenantID)
-	if !ok {
-		return "", 0, fmt.Errorf("%w: %q is not a UUID", datastore.ErrTenantNotProvisioned, tenantID)
+// lockTenant locks a provisioned tenant's revision row and returns the
+// revision. An id that could never be provisioned does not reach the
+// database.
+func lockTenant(ctx context.Context, q Queries, tenantID string) (int64, error) {
+	if !datastore.ValidTenantID(tenantID) {
+		return 0, fmt.Errorf("%w: %q", datastore.ErrTenantNotProvisioned, tenantID)
 	}
-	rev, found, err := q.LockTenant(ctx, id)
+	rev, found, err := q.LockTenant(ctx, tenantID)
 	if err != nil {
-		return "", 0, err
+		return 0, err
 	}
 	if !found {
-		return "", 0, fmt.Errorf("%w: %s", datastore.ErrTenantNotProvisioned, id)
+		return 0, fmt.Errorf("%w: %s", datastore.ErrTenantNotProvisioned, tenantID)
 	}
-	return id, rev, nil
+	return rev, nil
 }
 
 // finish bumps the revision, writes the audit entries and notifies, when

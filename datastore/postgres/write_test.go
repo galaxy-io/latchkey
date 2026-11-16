@@ -28,7 +28,7 @@ func audits(s *Store) storetest.AuditFunc {
 		}
 		rows, err := s.pool.Query(t.Context(), `
 			SELECT operation, revision, actor, coalesce(impersonator, '') FROM audit_log
-			 WHERE tenant_id IS NOT DISTINCT FROM $1::uuid ORDER BY id`, id)
+			 WHERE tenant_id IS NOT DISTINCT FROM $1::text ORDER BY id`, id)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -67,7 +67,7 @@ type fixture struct {
 
 func newFixture(t *testing.T, s datastore.Store, audits AuditFunc) *fixture {
 	t.Helper()
-	f := &fixture{s: s, audits: audits, tenant: uuid.NewString(), domain: "d" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]}
+	f := &fixture{s: s, audits: audits, tenant: newTenantID(), domain: "d" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]}
 	all := []engine.Action{engine.Read, engine.Create, engine.Update, engine.Delete, engine.Invoke}
 	f.mustInstance(t, 1, func(tx datastore.InstanceTx) error {
 		if err := tx.SetDomainOwners(t.Context(), map[string]engine.Subject{f.domain: {Type: engine.Service, ID: f.domain}}); err != nil {
@@ -88,6 +88,12 @@ func newFixture(t *testing.T, s datastore.Store, audits AuditFunc) *fixture {
 }
 
 func (f *fixture) kind(name string) string { return f.domain + "." + name }
+
+// newTenantID returns a fresh tenant id shaped like an identity provider's
+// organization id, upper case included, since tenant ids are opaque.
+func newTenantID() string {
+	return "org_" + strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", ""))
+}
 
 // mustWrite runs fn as a tenant write and checks it as checkChange does.
 func (f *fixture) mustWrite(t *testing.T, want uint64, fn func(datastore.TenantTx) error) {
@@ -245,7 +251,7 @@ func createBinding(t *testing.T, spec datastore.BindingSpec) func(datastore.Tena
 
 func testEnsureTenant(t *testing.T, f *fixture) {
 	admin := user("first-admin")
-	tenant := uuid.NewString()
+	tenant := newTenantID()
 	created, rev, err := f.s.EnsureTenant(t.Context(), tenant, &admin, actor)
 	if err != nil || !created {
 		t.Fatalf("EnsureTenant = %v, %v", created, err)
@@ -258,11 +264,15 @@ func testEnsureTenant(t *testing.T, f *fixture) {
 		t.Errorf("provisioning audit entries = %v", ops)
 	}
 	other := user("someone-else")
-	created, again, err := f.s.EnsureTenant(t.Context(), strings.ToUpper(tenant), &other, actor)
+	created, again, err := f.s.EnsureTenant(t.Context(), tenant, &other, actor)
 	if err != nil || created || again != rev {
 		t.Fatalf("second EnsureTenant = %v, %d, %v; want a no-op at %d", created, again, err, rev)
 	}
-	for _, id := range []string{"acme", ""} {
+	// Ids are compared exactly: the same letters in lower case are a new tenant.
+	if created, _, err := f.s.EnsureTenant(t.Context(), strings.ToLower(tenant), nil, actor); err != nil || !created {
+		t.Errorf("EnsureTenant with the id in lower case = %v, %v; want a new tenant", created, err)
+	}
+	for _, id := range []string{"", "not valid", "a:b", "instance", strings.Repeat("x", 65)} {
 		if _, _, err := f.s.EnsureTenant(t.Context(), id, nil, actor); !errors.Is(err, datastore.ErrInvalid) {
 			t.Errorf("EnsureTenant(%q) = %v, want ErrInvalid", id, err)
 		}
@@ -371,7 +381,7 @@ func testConcurrentWrites(t *testing.T, f *fixture) {
 		t.Errorf("revision after %d concurrent writes = %d, want %d", n, got, f.rev+n)
 	}
 
-	tenant := uuid.NewString()
+	tenant := newTenantID()
 	var (
 		mu      sync.Mutex
 		created int
@@ -731,7 +741,7 @@ func testTenantIsolation(t *testing.T, f *fixture) {
 }
 
 func testUnprovisioned(t *testing.T, f *fixture) {
-	for _, id := range []string{uuid.NewString(), "acme"} {
+	for _, id := range []string{newTenantID(), "acme", "not valid"} {
 		_, err := f.s.WriteTenant(t.Context(), id, actor, func(datastore.TenantTx) error { return nil })
 		if !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 			t.Errorf("WriteTenant(%q) = %v, want ErrTenantNotProvisioned", id, err)

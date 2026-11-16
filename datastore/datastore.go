@@ -7,8 +7,7 @@ package datastore
 import (
 	"context"
 	"errors"
-
-	"github.com/google/uuid"
+	"regexp"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -17,8 +16,8 @@ var (
 	// ErrSchemaBehind means the database is missing migrations this build
 	// needs. Run `server -migrate` first, or Migrate from an embedding product.
 	ErrSchemaBehind = errors.New("datastore: schema is behind this build; run server -migrate")
-	// ErrTenantNotProvisioned means the tenant has no revision row, or its id
-	// is not a UUID.
+	// ErrTenantNotProvisioned means the tenant has no revision row. An id
+	// ValidTenantID refuses can never have one.
 	ErrTenantNotProvisioned = errors.New("datastore: tenant not provisioned")
 )
 
@@ -49,9 +48,9 @@ type Lifecycle interface {
 // Reader reads policy for the snapshot.
 //
 // Every method reads in one consistent transaction, so the revisions it
-// returns match the rows it returns. Tenant ids are UUIDs in any form
-// TenantID accepts, and results use its canonical form. What a method returns
-// belongs to the caller; the store keeps no reference to it.
+// returns match the rows it returns. Tenant ids are opaque and compared
+// exactly; see ValidTenantID. What a method returns belongs to the caller;
+// the store keeps no reference to it.
 //
 // The rules every backend applies:
 //   - A tenant is provisioned when it has a revision row. Rows of any other
@@ -74,23 +73,24 @@ type Reader interface {
 	LoadKinds(ctx context.Context) (kinds map[string]engine.Kind, instanceRevision uint64, err error)
 	// Revisions reads the current revisions of the given tenants and of the
 	// instance, for read-your-writes and the polling backstop. A tenant that
-	// is not provisioned, or whose id is not a UUID, is left out of the map.
+	// is not provisioned is left out of the map.
 	Revisions(ctx context.Context, tenantIDs []string) (Revisions, error)
 }
 
-// Revisions are the current revision counters, keyed by canonical tenant id.
+// Revisions are the current revision counters, keyed by tenant id.
 type Revisions struct {
 	Tenants  map[string]uint64
 	Instance uint64
 }
 
-// TenantID parses id as a UUID and returns its canonical lowercase form.
-// It reports false when id is not a UUID. Normalize tenant ids with it
-// wherever they enter, so every map and query uses the same key.
-func TenantID(id string) (string, bool) {
-	u, err := uuid.Parse(id)
-	if err != nil {
-		return "", false
-	}
-	return u.String(), true
+var tenantIDRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// ValidTenantID reports whether id can name a tenant. A tenant id is an
+// opaque string the deployment chooses: the platform's tenant id, an identity
+// provider's organization id, or a product's own. It is 1 to 64 characters
+// from A-Z, a-z, 0-9, '.', '_' and '-', and not "instance", which names the
+// instance in change notifications. Ids are compared exactly, with no case
+// folding or trimming.
+func ValidTenantID(id string) bool {
+	return tenantIDRE.MatchString(id) && id != "instance"
 }

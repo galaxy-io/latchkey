@@ -18,7 +18,7 @@ import (
 // contract.
 const (
 	Acme          = "aaaaaaaa-0000-0000-0000-000000000001"
-	Globex        = "aaaaaaaa-0000-0000-0000-000000000002"
+	Globex        = "org_01HGLOBEX0000000000000000"        // tenant ids are opaque, not only UUIDs
 	Unprovisioned = "aaaaaaaa-0000-0000-0000-000000000003" // rows, but no revision row
 	Unknown       = "aaaaaaaa-0000-0000-0000-00000000ffff" // no rows at all
 
@@ -134,13 +134,8 @@ func checkLoadTenant(t *testing.T, r datastore.Reader, fromSnapshot *engine.Tena
 	if got := tenant.Roles[editorRole].Permissions; !reflect.DeepEqual(got, wantPerms) {
 		t.Errorf("editor permissions = %v, want %v", got, wantPerms)
 	}
-	for _, form := range []string{strings.ToUpper(Acme), "{" + Acme + "}"} {
-		got, err := r.LoadTenant(ctx, form)
-		if err != nil || got.ID != Acme {
-			t.Errorf("LoadTenant(%q) = %v, %v; want acme by its canonical id", form, got, err)
-		}
-	}
-	for _, id := range []string{Unprovisioned, Unknown, "acme", ""} {
+	// Ids are compared exactly, so another spelling is another tenant.
+	for _, id := range []string{Unprovisioned, Unknown, strings.ToUpper(Acme), strings.ToLower(Globex), "acme", "", "not valid"} {
 		if _, err := r.LoadTenant(ctx, id); !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 			t.Errorf("LoadTenant(%q) = %v, want ErrTenantNotProvisioned", id, err)
 		}
@@ -149,7 +144,7 @@ func checkLoadTenant(t *testing.T, r datastore.Reader, fromSnapshot *engine.Tena
 
 func checkRevisions(t *testing.T, r datastore.Reader) {
 	ctx := t.Context()
-	revs, err := r.Revisions(ctx, []string{strings.ToUpper(Acme), Globex, Unprovisioned, Unknown, "acme"})
+	revs, err := r.Revisions(ctx, []string{Acme, Globex, strings.ToUpper(Acme), Unprovisioned, Unknown, "acme", "", "not valid"})
 	if err != nil {
 		t.Fatal(err)
 	}

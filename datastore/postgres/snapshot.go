@@ -33,10 +33,9 @@ func (s *Store) LoadSnapshot(ctx context.Context) (*engine.Snapshot, error) {
 }
 
 // LoadTenant reads one tenant in one consistent transaction.
-func (s *Store) LoadTenant(ctx context.Context, tenantID string) (*engine.Tenant, error) {
-	id, ok := datastore.TenantID(tenantID)
-	if !ok {
-		return nil, fmt.Errorf("%w: %q is not a UUID", datastore.ErrTenantNotProvisioned, tenantID)
+func (s *Store) LoadTenant(ctx context.Context, id string) (*engine.Tenant, error) {
+	if !datastore.ValidTenantID(id) {
+		return nil, fmt.Errorf("%w: %q", datastore.ErrTenantNotProvisioned, id)
 	}
 	var tenant *engine.Tenant
 	err := s.read(ctx, func(q *sqlcgen.Queries) error {
