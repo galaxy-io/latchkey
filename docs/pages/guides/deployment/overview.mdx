@@ -37,9 +37,10 @@ schema to dump, and there is no tool yet to move it into a service.
   that assertion the same way products do. The edge never calls Latchkey.
 - Network policy lets only the tenant's product pods and the Management
   Service reach the instance.
-- Management puts the tenant creator's platform id in the deployment intent,
-  and Latchkey binds it to Admin on first boot with `--bootstrap-admin`. No
-  provisioning step waits for Latchkey to come up.
+- Management puts the tenant id and the tenant creator's platform id in the
+  deployment intent. Latchkey reads them from `LATCHKEY_BOOTSTRAP_TENANT` and
+  `LATCHKEY_BOOTSTRAP_ADMIN`, and on first boot provisions the tenant and binds
+  the creator to Admin. No provisioning step waits for Latchkey to come up.
 - Identity, tenants and provisioning are specified in the Management Service
   proposal. Latchkey replaces that proposal's Permissions section, so
   Management stores no roles or grants and its Caller carries no grants.

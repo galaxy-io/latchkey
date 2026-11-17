@@ -1,5 +1,6 @@
-# Local infrastructure only: Postgres. `just infra` starts it and installs
-# Latchkey's schema and roles from datastore/postgres/install.sql.
+# Local infrastructure only: Postgres and a token issuer. `just infra` starts
+# both and installs Latchkey's schema and roles from
+# datastore/postgres/install.sql.
 name: latchkey
 
 services:
@@ -19,6 +20,33 @@ services:
       interval: 2s
       timeout: 2s
       retries: 15
+
+  # A mock OIDC issuer for local tokens. `just token <service>` mints a token
+  # whose subject is the service's name, and `just serve` trusts it as the
+  # service issuer.
+  issuer:
+    image: ${ISSUER_IMAGE:-ghcr.io/navikt/mock-oauth2-server:2.1.10}
+    # Override the host port with LATCHKEY_ISSUER_PORT if 8089 is taken.
+    ports:
+      - "127.0.0.1:${LATCHKEY_ISSUER_PORT:-8089}:8080"
+    environment:
+      # $$ stops Compose from reading ${clientId} as a variable of its own.
+      JSON_CONFIG: |
+        {
+          "tokenCallbacks": [
+            {
+              "issuerId": "dev",
+              "tokenExpiry": 3600,
+              "requestMappings": [
+                {
+                  "requestParam": "grant_type",
+                  "match": "client_credentials",
+                  "claims": {"sub": "$${clientId}", "aud": ["latchkey"]}
+                }
+              ]
+            }
+          ]
+        }
 
 volumes:
   postgres-data:

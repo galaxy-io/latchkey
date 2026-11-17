@@ -3,7 +3,6 @@ syntax = "proto3";
 package latchkey.v1;
 
 import "google/protobuf/empty.proto";
-import "google/protobuf/timestamp.proto";
 
 // Action is the one fixed vocabulary every product shares.
 enum Action {
@@ -79,8 +78,8 @@ message Kind {
   bool resource_scoped = 4;
   // For child kinds, e.g. "filament.pipeline" for "filament.run".
   string parent_kind = 5;
-  // Output only. Set while the kind is retired.
-  google.protobuf.Timestamp retired_at = 6;
+  // Output only. True while the kind is retired.
+  bool retired = 6;
 }
 
 // Requirement is one check an RPC needs before its handler runs. Products
@@ -100,8 +99,4 @@ message Requirement {
   string if_set = 5;
   // Apply only when this field is empty.
   string unless_set = 6;
-}
-
-message RequirementList {
-  repeated Requirement requirements = 1;
 }

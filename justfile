@@ -3,7 +3,7 @@ set dotenv-load
 default:
     @just --list
 
-# start local Postgres and install Latchkey's schema and roles; `just infra down [volumes]` stops it (CONTAINER_ENGINE=podman for Podman)
+# start local Postgres and the token issuer, and install Latchkey's schema and roles; `just infra down [volumes]` stops it (CONTAINER_ENGINE=podman for Podman)
 infra mode="up" scope="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -17,11 +17,34 @@ infra mode="up" scope="":
     if [ -z "$(compose exec -T postgres psql -U latchkey -d latchkey -tAc "select 1 from pg_roles where rolname = 'latchkey_owner'")" ]; then
       compose exec -T postgres psql -q -U latchkey -d latchkey -v owner_pw=latchkey -v app_pw=latchkey -f - < datastore/postgres/install.sql
     fi
+    # the issuer's image has no shell for a healthcheck, so wait for it from here
+    for _ in $(seq 1 60); do
+      curl -sf "http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/isalive" > /dev/null && exit 0
+      sleep 0.5
+    done
+    echo "the token issuer did not start; see: bash scripts/container.sh compose logs issuer" >&2
+    exit 1
 
 # apply migrations to the local database as latchkey_owner, the way `server -migrate` does in a deploy
 migrate:
     LATCHKEY_POSTGRES_DSN="postgresql://latchkey_owner:latchkey@localhost:${LATCHKEY_POSTGRES_PORT:-5436}/latchkey?sslmode=disable" \
       go run ./cmd/server -migrate
+
+# run the server on SQLite (.local/latchkey.db), trusting tokens from the issuer `just infra` starts
+serve:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export LATCHKEY_DATASTORE=sqlite LATCHKEY_SQLITE_PATH=.local/latchkey.db
+    export LATCHKEY_SERVICE_ISSUER="http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/dev" LATCHKEY_OIDC_AUDIENCE=latchkey
+    export LATCHKEY_DOMAINS="${LATCHKEY_DOMAINS:-filament=service:filament}"
+    export LATCHKEY_OPERATORS="${LATCHKEY_OPERATORS:-service:operator}"
+    go run ./cmd/server -migrate
+    go run ./cmd/server
+
+# print a token from the local issuer for a service, such as `just token operator`
+token service="filament":
+    @curl -sf -d grant_type=client_credentials -d client_id={{ service }} -d client_secret=dev \
+      "http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/dev/token" | jq -r .access_token
 
 # regenerate all checked-in generated code
 gen: proto sqlc

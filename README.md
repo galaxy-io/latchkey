@@ -6,7 +6,7 @@ Before any product RPC reaches its handler, Latchkey answers one question. May t
 
 Run Latchkey as a service that several products share, or embed it in a single Go product with nothing extra to deploy.
 
-> Latchkey is private and pre-V1. The design is written and the code is not.
+> Latchkey is private and pre-V1. The design is written and the code is underway.
 
 ## Getting started
 
@@ -16,11 +16,23 @@ To work on Latchkey locally, install Go, Docker, `just`, buf and Node.js. On mac
 brew bundle
 ```
 
-Start PostgreSQL and read the docs site locally:
+Start PostgreSQL and a local token issuer, and read the docs site locally:
 
 ```sh
 just infra
 just docs
+```
+
+Run the server and call it as a product would. `just serve` uses SQLite and makes `service:filament` the owner of the `filament` domain and `service:operator` an operator. `just token` prints a token for either:
+
+```sh
+just serve
+
+# in another terminal
+buf curl --schema . --protocol connect \
+  -H "Authorization: Bearer $(just token filament)" \
+  -d '{"domain": "filament", "version": "0.1.0", "kinds": [{"name": "filament.pipeline", "actions": ["ACTION_READ", "ACTION_UPDATE"], "resource_scoped": true}]}' \
+  http://localhost:8080/latchkey.v1.DomainService/RegisterDomain
 ```
 
 ## Integrating a product

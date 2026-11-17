@@ -34,11 +34,8 @@ type RegisterDomainRequest struct {
 	// Kind name to the actions it no longer supports. Refused while a custom
 	// role names them.
 	RetiredActions map[string]*ActionList `protobuf:"bytes,5,rep,name=retired_actions,json=retiredActions,proto3" json:"retired_actions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Informational: RPC name to its requirements, for the admin UI and
-	// ExplainAccess.
-	Rpcs          map[string]*RequirementList `protobuf:"bytes,6,rep,name=rpcs,proto3" json:"rpcs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RegisterDomainRequest) Reset() {
@@ -102,13 +99,6 @@ func (x *RegisterDomainRequest) GetRetiredKinds() []string {
 func (x *RegisterDomainRequest) GetRetiredActions() map[string]*ActionList {
 	if x != nil {
 		return x.RetiredActions
-	}
-	return nil
-}
-
-func (x *RegisterDomainRequest) GetRpcs() map[string]*RequirementList {
-	if x != nil {
-		return x.Rpcs
 	}
 	return nil
 }
@@ -476,20 +466,16 @@ var File_latchkey_v1_domain_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_domain_proto_rawDesc = "" +
 	"\n" +
-	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\x1a\x1clatchkey/v1/pagination.proto\"\xed\x03\n" +
+	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\x1a\x1clatchkey/v1/pagination.proto\"\xd4\x02\n" +
 	"\x15RegisterDomainRequest\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12'\n" +
 	"\x05kinds\x18\x02 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\tR\aversion\x12#\n" +
 	"\rretired_kinds\x18\x04 \x03(\tR\fretiredKinds\x12_\n" +
-	"\x0fretired_actions\x18\x05 \x03(\v26.latchkey.v1.RegisterDomainRequest.RetiredActionsEntryR\x0eretiredActions\x12@\n" +
-	"\x04rpcs\x18\x06 \x03(\v2,.latchkey.v1.RegisterDomainRequest.RpcsEntryR\x04rpcs\x1aZ\n" +
+	"\x0fretired_actions\x18\x05 \x03(\v26.latchkey.v1.RegisterDomainRequest.RetiredActionsEntryR\x0eretiredActions\x1aZ\n" +
 	"\x13RetiredActionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.latchkey.v1.ActionListR\x05value:\x028\x01\x1aU\n" +
-	"\tRpcsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.latchkey.v1.RequirementListR\x05value:\x028\x01\"\x86\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.latchkey.v1.ActionListR\x05value:\x028\x01\"\x86\x01\n" +
 	"\x16RegisterDomainResponse\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\x12%\n" +
 	"\x0enewest_version\x18\x02 \x01(\tR\rnewestVersion\x12+\n" +
@@ -528,7 +514,7 @@ func file_latchkey_v1_domain_proto_rawDescGZIP() []byte {
 	return file_latchkey_v1_domain_proto_rawDescData
 }
 
-var file_latchkey_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_latchkey_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_latchkey_v1_domain_proto_goTypes = []any{
 	(*RegisterDomainRequest)(nil),  // 0: latchkey.v1.RegisterDomainRequest
 	(*RegisterDomainResponse)(nil), // 1: latchkey.v1.RegisterDomainResponse
@@ -539,27 +525,23 @@ var file_latchkey_v1_domain_proto_goTypes = []any{
 	(*RestoreKindRequest)(nil),     // 6: latchkey.v1.RestoreKindRequest
 	(*RestoreKindResponse)(nil),    // 7: latchkey.v1.RestoreKindResponse
 	nil,                            // 8: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
-	nil,                            // 9: latchkey.v1.RegisterDomainRequest.RpcsEntry
-	(*Kind)(nil),                   // 10: latchkey.v1.Kind
-	(*PaginationRequest)(nil),      // 11: latchkey.v1.PaginationRequest
-	(*PaginationResponse)(nil),     // 12: latchkey.v1.PaginationResponse
-	(*ActionList)(nil),             // 13: latchkey.v1.ActionList
-	(*RequirementList)(nil),        // 14: latchkey.v1.RequirementList
+	(*Kind)(nil),                   // 9: latchkey.v1.Kind
+	(*PaginationRequest)(nil),      // 10: latchkey.v1.PaginationRequest
+	(*PaginationResponse)(nil),     // 11: latchkey.v1.PaginationResponse
+	(*ActionList)(nil),             // 12: latchkey.v1.ActionList
 }
 var file_latchkey_v1_domain_proto_depIdxs = []int32{
-	10, // 0: latchkey.v1.RegisterDomainRequest.kinds:type_name -> latchkey.v1.Kind
+	9,  // 0: latchkey.v1.RegisterDomainRequest.kinds:type_name -> latchkey.v1.Kind
 	8,  // 1: latchkey.v1.RegisterDomainRequest.retired_actions:type_name -> latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
-	9,  // 2: latchkey.v1.RegisterDomainRequest.rpcs:type_name -> latchkey.v1.RegisterDomainRequest.RpcsEntry
-	11, // 3: latchkey.v1.ListKindsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
-	10, // 4: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
-	12, // 5: latchkey.v1.ListKindsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
-	13, // 6: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
-	14, // 7: latchkey.v1.RegisterDomainRequest.RpcsEntry.value:type_name -> latchkey.v1.RequirementList
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 2: latchkey.v1.ListKindsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
+	9,  // 3: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
+	11, // 4: latchkey.v1.ListKindsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
+	12, // 5: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_domain_proto_init() }
@@ -575,7 +557,7 @@ func file_latchkey_v1_domain_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_latchkey_v1_domain_proto_rawDesc), len(file_latchkey_v1_domain_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
