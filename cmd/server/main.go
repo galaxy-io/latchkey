@@ -82,6 +82,18 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
+	// Keep the snapshot current. The poll stops, and is waited for, before
+	// the store closes.
+	pollCtx, stopPolling := context.WithCancel(ctx)
+	polled := make(chan struct{})
+	go func() {
+		defer close(polled)
+		api.Run(pollCtx)
+	}()
+	defer func() {
+		stopPolling()
+		<-polled
+	}()
 
 	var probes health.State
 	mux := http.NewServeMux()
