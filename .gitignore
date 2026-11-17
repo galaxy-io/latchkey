@@ -34,3 +34,6 @@ go.work.sum
 # .vscode/
 
 design/
+
+# Local server state from `just serve`
+.local/

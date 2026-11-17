@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -48,6 +49,22 @@ type Subject struct {
 
 // String formats the subject as type:id, e.g. user:derek.
 func (s Subject) String() string { return string(s.Type) + ":" + s.ID }
+
+// ParseSubject reads a subject written as type:id, the form String prints.
+// The id is everything after the first colon, so it may hold colons itself,
+// as in service:system:serviceaccount:t-123:filament. Space around the
+// subject is refused, so a stray space never becomes part of the id.
+func ParseSubject(s string) (Subject, error) {
+	if strings.TrimSpace(s) != s {
+		return Subject{}, fmt.Errorf("subject %q has space around it", s)
+	}
+	typ, id, _ := strings.Cut(s, ":")
+	subject := Subject{Type: SubjectType(typ), ID: id}
+	if (subject.Type != User && subject.Type != Service) || id == "" {
+		return Subject{}, fmt.Errorf("subject %q is not user:<id> or service:<id>", s)
+	}
+	return subject, nil
+}
 
 // Kind is a domain's resource type, named domain.type.
 type Kind struct {

@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
-	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -476,8 +475,8 @@ type Kind struct {
 	ResourceScoped bool `protobuf:"varint,4,opt,name=resource_scoped,json=resourceScoped,proto3" json:"resource_scoped,omitempty"`
 	// For child kinds, e.g. "filament.pipeline" for "filament.run".
 	ParentKind string `protobuf:"bytes,5,opt,name=parent_kind,json=parentKind,proto3" json:"parent_kind,omitempty"`
-	// Output only. Set while the kind is retired.
-	RetiredAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=retired_at,json=retiredAt,proto3" json:"retired_at,omitempty"`
+	// Output only. True while the kind is retired.
+	Retired       bool `protobuf:"varint,6,opt,name=retired,proto3" json:"retired,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -547,11 +546,11 @@ func (x *Kind) GetParentKind() string {
 	return ""
 }
 
-func (x *Kind) GetRetiredAt() *timestamppb.Timestamp {
+func (x *Kind) GetRetired() bool {
 	if x != nil {
-		return x.RetiredAt
+		return x.Retired
 	}
-	return nil
+	return false
 }
 
 // Requirement is one check an RPC needs before its handler runs. Products
@@ -648,55 +647,11 @@ func (x *Requirement) GetUnlessSet() string {
 	return ""
 }
 
-type RequirementList struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Requirements  []*Requirement         `protobuf:"bytes,1,rep,name=requirements,proto3" json:"requirements,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RequirementList) Reset() {
-	*x = RequirementList{}
-	mi := &file_latchkey_v1_common_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RequirementList) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RequirementList) ProtoMessage() {}
-
-func (x *RequirementList) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_common_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RequirementList.ProtoReflect.Descriptor instead.
-func (*RequirementList) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *RequirementList) GetRequirements() []*Requirement {
-	if x != nil {
-		return x.Requirements
-	}
-	return nil
-}
-
 var File_latchkey_v1_common_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\n" +
-	"\x18latchkey/v1/common.proto\x12\vlatchkey.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\";\n" +
+	"\x18latchkey/v1/common.proto\x12\vlatchkey.v1\x1a\x1bgoogle/protobuf/empty.proto\";\n" +
 	"\n" +
 	"ActionList\x12-\n" +
 	"\aactions\x18\x01 \x03(\x0e2\x13.latchkey.v1.ActionR\aactions\"G\n" +
@@ -713,7 +668,7 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\x06Member\x120\n" +
 	"\asubject\x18\x01 \x01(\v2\x14.latchkey.v1.SubjectH\x00R\asubject\x12\x1b\n" +
 	"\bgroup_id\x18\x02 \x01(\tH\x00R\agroupIdB\b\n" +
-	"\x06member\"\xed\x01\n" +
+	"\x06member\"\xcc\x01\n" +
 	"\x04Kind\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12-\n" +
 	"\aactions\x18\x02 \x03(\x0e2\x13.latchkey.v1.ActionR\aactions\x12\x1d\n" +
@@ -721,9 +676,8 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"admin_only\x18\x03 \x01(\bR\tadminOnly\x12'\n" +
 	"\x0fresource_scoped\x18\x04 \x01(\bR\x0eresourceScoped\x12\x1f\n" +
 	"\vparent_kind\x18\x05 \x01(\tR\n" +
-	"parentKind\x129\n" +
-	"\n" +
-	"retired_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tretiredAt\"\xc6\x01\n" +
+	"parentKind\x12\x18\n" +
+	"\aretired\x18\x06 \x01(\bR\aretired\"\xc6\x01\n" +
 	"\vRequirement\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12+\n" +
 	"\x06action\x18\x02 \x01(\x0e2\x13.latchkey.v1.ActionR\x06action\x12\x19\n" +
@@ -731,9 +685,7 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\x0eresolve_parent\x18\x04 \x01(\tR\rresolveParent\x12\x15\n" +
 	"\x06if_set\x18\x05 \x01(\tR\x05ifSet\x12\x1d\n" +
 	"\n" +
-	"unless_set\x18\x06 \x01(\tR\tunlessSet\"O\n" +
-	"\x0fRequirementList\x12<\n" +
-	"\frequirements\x18\x01 \x03(\v2\x18.latchkey.v1.RequirementR\frequirements*\x8d\x01\n" +
+	"unless_set\x18\x06 \x01(\tR\tunlessSet*\x8d\x01\n" +
 	"\x06Action\x12\x16\n" +
 	"\x12ACTION_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vACTION_READ\x10\x01\x12\x11\n" +
@@ -762,36 +714,32 @@ func file_latchkey_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_latchkey_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_latchkey_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_latchkey_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_latchkey_v1_common_proto_goTypes = []any{
-	(Action)(0),                   // 0: latchkey.v1.Action
-	(SubjectType)(0),              // 1: latchkey.v1.SubjectType
-	(*ActionList)(nil),            // 2: latchkey.v1.ActionList
-	(*Subject)(nil),               // 3: latchkey.v1.Subject
-	(*ResourceRef)(nil),           // 4: latchkey.v1.ResourceRef
-	(*Scope)(nil),                 // 5: latchkey.v1.Scope
-	(*Member)(nil),                // 6: latchkey.v1.Member
-	(*Kind)(nil),                  // 7: latchkey.v1.Kind
-	(*Requirement)(nil),           // 8: latchkey.v1.Requirement
-	(*RequirementList)(nil),       // 9: latchkey.v1.RequirementList
-	(*emptypb.Empty)(nil),         // 10: google.protobuf.Empty
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(Action)(0),           // 0: latchkey.v1.Action
+	(SubjectType)(0),      // 1: latchkey.v1.SubjectType
+	(*ActionList)(nil),    // 2: latchkey.v1.ActionList
+	(*Subject)(nil),       // 3: latchkey.v1.Subject
+	(*ResourceRef)(nil),   // 4: latchkey.v1.ResourceRef
+	(*Scope)(nil),         // 5: latchkey.v1.Scope
+	(*Member)(nil),        // 6: latchkey.v1.Member
+	(*Kind)(nil),          // 7: latchkey.v1.Kind
+	(*Requirement)(nil),   // 8: latchkey.v1.Requirement
+	(*emptypb.Empty)(nil), // 9: google.protobuf.Empty
 }
 var file_latchkey_v1_common_proto_depIdxs = []int32{
-	0,  // 0: latchkey.v1.ActionList.actions:type_name -> latchkey.v1.Action
-	1,  // 1: latchkey.v1.Subject.type:type_name -> latchkey.v1.SubjectType
-	10, // 2: latchkey.v1.Scope.tenant:type_name -> google.protobuf.Empty
-	4,  // 3: latchkey.v1.Scope.resource:type_name -> latchkey.v1.ResourceRef
-	3,  // 4: latchkey.v1.Member.subject:type_name -> latchkey.v1.Subject
-	0,  // 5: latchkey.v1.Kind.actions:type_name -> latchkey.v1.Action
-	11, // 6: latchkey.v1.Kind.retired_at:type_name -> google.protobuf.Timestamp
-	0,  // 7: latchkey.v1.Requirement.action:type_name -> latchkey.v1.Action
-	8,  // 8: latchkey.v1.RequirementList.requirements:type_name -> latchkey.v1.Requirement
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0, // 0: latchkey.v1.ActionList.actions:type_name -> latchkey.v1.Action
+	1, // 1: latchkey.v1.Subject.type:type_name -> latchkey.v1.SubjectType
+	9, // 2: latchkey.v1.Scope.tenant:type_name -> google.protobuf.Empty
+	4, // 3: latchkey.v1.Scope.resource:type_name -> latchkey.v1.ResourceRef
+	3, // 4: latchkey.v1.Member.subject:type_name -> latchkey.v1.Subject
+	0, // 5: latchkey.v1.Kind.actions:type_name -> latchkey.v1.Action
+	0, // 6: latchkey.v1.Requirement.action:type_name -> latchkey.v1.Action
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_common_proto_init() }
@@ -813,7 +761,7 @@ func file_latchkey_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_latchkey_v1_common_proto_rawDesc), len(file_latchkey_v1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   8,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

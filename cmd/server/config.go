@@ -1,0 +1,190 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/postgres"
+	"github.com/galaxy-io/latchkey/datastore/sqlite"
+	"github.com/galaxy-io/latchkey/engine"
+	"github.com/galaxy-io/latchkey/identity/oidc"
+	"github.com/galaxy-io/latchkey/server"
+)
+
+// Config is everything the server reads from the environment. Load reads
+// and checks it in one place, and nothing else in the server reads the
+// environment. docs/pages/guides/deployment/configuration.mdx lists the
+// same variables.
+type Config struct {
+	Addr      string           // LATCHKEY_SERVER_ADDR, ":8080" by default
+	Datastore Datastore        // LATCHKEY_DATASTORE and the backend's own settings
+	Identity  oidc.Options     // LATCHKEY_OIDC_*, LATCHKEY_SERVICE_ISSUER
+	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS
+	Bootstrap *Bootstrap       // LATCHKEY_BOOTSTRAP_*; nil when neither is set
+}
+
+// Datastore opens the backend LATCHKEY_DATASTORE chose. Load picks the
+// implementation once, so nothing downstream checks the backend name again.
+type Datastore interface {
+	Open(ctx context.Context) (datastore.Store, error)
+}
+
+// postgresStore connects with LATCHKEY_POSTGRES_DSN: as latchkey_owner to
+// migrate, and as latchkey_app at runtime.
+type postgresStore struct{ dsn string }
+
+func (p postgresStore) Open(ctx context.Context) (datastore.Store, error) {
+	return postgres.Open(ctx, p.dsn)
+}
+
+// sqliteStore opens the file at LATCHKEY_SQLITE_PATH.
+type sqliteStore struct{ path string }
+
+func (s sqliteStore) Open(context.Context) (datastore.Store, error) {
+	return sqlite.Open(s.path)
+}
+
+// Bootstrap is the tenant to provision at startup and its first Admin,
+// bound only when the tenant is created.
+type Bootstrap struct {
+	Tenant string
+	Admin  engine.Subject
+}
+
+// Load reads the environment and reports every problem at once, each naming
+// its variable, so a bad deploy shows the full list on its first failure.
+// It only parses: the packages that use a value check what it means.
+func Load() (Config, error) {
+	var problems []string
+	fail := func(variable string, err error) { problems = append(problems, variable+": "+err.Error()) }
+
+	cfg := Config{
+		Addr: cmp.Or(os.Getenv("LATCHKEY_SERVER_ADDR"), ":8080"),
+		Identity: oidc.Options{
+			Issuer:        os.Getenv("LATCHKEY_OIDC_ISSUER"),
+			Audience:      os.Getenv("LATCHKEY_OIDC_AUDIENCE"),
+			SubjectClaim:  os.Getenv("LATCHKEY_OIDC_SUBJECT_CLAIM"),
+			TenantClaim:   os.Getenv("LATCHKEY_OIDC_TENANT_CLAIM"),
+			ServiceRule:   os.Getenv("LATCHKEY_OIDC_SERVICE_RULE"),
+			ServiceIssuer: os.Getenv("LATCHKEY_SERVICE_ISSUER"),
+		},
+	}
+
+	var (
+		err  error
+		errs []error
+	)
+	if cfg.Datastore, err = loadDatastore(); err != nil {
+		fail("LATCHKEY_DATASTORE", err)
+	}
+	cfg.Authority.Owners, errs = loadOwners(os.Getenv("LATCHKEY_DOMAINS"))
+	for _, err := range errs {
+		fail("LATCHKEY_DOMAINS", err)
+	}
+	cfg.Authority.Operators, errs = loadSubjects(os.Getenv("LATCHKEY_OPERATORS"))
+	for _, err := range errs {
+		fail("LATCHKEY_OPERATORS", err)
+	}
+	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
+		fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
+	}
+	if len(problems) > 0 {
+		return Config{}, errors.New(strings.Join(problems, "; "))
+	}
+	return cfg, nil
+}
+
+// loadDatastore picks the backend: postgres, the default, or sqlite.
+func loadDatastore() (Datastore, error) {
+	switch backend := os.Getenv("LATCHKEY_DATASTORE"); backend {
+	case "", "postgres":
+		dsn := os.Getenv("LATCHKEY_POSTGRES_DSN")
+		if dsn == "" {
+			return nil, errors.New("postgres needs LATCHKEY_POSTGRES_DSN")
+		}
+		return postgresStore{dsn: dsn}, nil
+	case "sqlite":
+		path := os.Getenv("LATCHKEY_SQLITE_PATH")
+		if path == "" {
+			return nil, errors.New("sqlite needs LATCHKEY_SQLITE_PATH")
+		}
+		return sqliteStore{path: path}, nil
+	default:
+		return nil, fmt.Errorf("unknown backend %q (postgres, sqlite)", backend)
+	}
+}
+
+// loadOwners reads comma-separated domain=type:id pairs. It returns a
+// problem for every bad entry, not just the first.
+func loadOwners(value string) (map[string]engine.Subject, []error) {
+	owners := map[string]engine.Subject{}
+	var errs []error
+	for _, pair := range list(value) {
+		domain, owner, ok := strings.Cut(pair, "=")
+		if !ok {
+			errs = append(errs, fmt.Errorf("%q is not domain=type:id", pair))
+			continue
+		}
+		subject, err := engine.ParseSubject(owner)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", domain, err))
+			continue
+		}
+		if _, twice := owners[domain]; twice {
+			errs = append(errs, fmt.Errorf("%s is listed twice", domain))
+			continue
+		}
+		owners[domain] = subject
+	}
+	return owners, errs
+}
+
+// loadSubjects reads comma-separated type:id subjects. It returns a problem
+// for every bad entry, not just the first.
+func loadSubjects(value string) ([]engine.Subject, []error) {
+	entries := list(value)
+	subjects := make([]engine.Subject, 0, len(entries))
+	var errs []error
+	for _, entry := range entries {
+		subject, err := engine.ParseSubject(entry)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		subjects = append(subjects, subject)
+	}
+	return subjects, errs
+}
+
+// loadBootstrap reads LATCHKEY_BOOTSTRAP_TENANT and LATCHKEY_BOOTSTRAP_ADMIN,
+// which are set together or not at all.
+func loadBootstrap() (*Bootstrap, error) {
+	tenant, admin := os.Getenv("LATCHKEY_BOOTSTRAP_TENANT"), os.Getenv("LATCHKEY_BOOTSTRAP_ADMIN")
+	if tenant == "" && admin == "" {
+		return nil, nil
+	}
+	if tenant == "" || admin == "" {
+		return nil, errors.New("set together with LATCHKEY_BOOTSTRAP_TENANT")
+	}
+	subject, err := engine.ParseSubject(admin)
+	if err != nil {
+		return nil, err
+	}
+	return &Bootstrap{Tenant: tenant, Admin: subject}, nil
+}
+
+// list splits a comma-separated value and drops the space around each entry.
+func list(value string) []string {
+	var entries []string
+	for entry := range strings.SplitSeq(value, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}

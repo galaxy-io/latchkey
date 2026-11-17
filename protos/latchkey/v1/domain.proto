@@ -17,9 +17,6 @@ message RegisterDomainRequest {
   // Kind name to the actions it no longer supports. Refused while a custom
   // role names them.
   map<string, ActionList> retired_actions = 5;
-  // Informational: RPC name to its requirements, for the admin UI and
-  // ExplainAccess.
-  map<string, RequirementList> rpcs = 6;
 }
 
 message RegisterDomainResponse {

@@ -1,21 +1,47 @@
+// Command server runs the Latchkey API. With -migrate it applies datastore
+// migrations and exits. config.go lists what it reads from the environment.
 package main
 
 import (
 	"context"
-	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"github.com/galaxy-io/latchkey/cmd/internal/persistence"
+	"github.com/galaxy-io/latchkey/cmd/internal/health"
+	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/identity/oidc"
+	"github.com/galaxy-io/latchkey/server"
+)
+
+const (
+	// drainDelay is how long a stopping server keeps serving after failing
+	// readiness, so Kubernetes can take it out of the Service first.
+	drainDelay = 5 * time.Second
+	// shutdownTimeout bounds the wait for requests still in flight.
+	shutdownTimeout = 10 * time.Second
+	// readTimeout bounds reading a whole request, body included, so a client
+	// that withholds its body cannot hold a connection open.
+	readTimeout = 30 * time.Second
+	// idleTimeout closes keep-alive connections nobody is using.
+	idleTimeout = 2 * time.Minute
 )
 
 func main() {
 	migrateOnly := flag.Bool("migrate", false, "apply datastore migrations and exit")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// After the first signal, a second one exits at once.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 	err := run(ctx, *migrateOnly)
 	stop()
 	if err != nil {
@@ -25,7 +51,11 @@ func main() {
 }
 
 func run(ctx context.Context, migrateOnly bool) error {
-	store, err := persistence.FromEnv(ctx)
+	cfg, err := Load()
+	if err != nil {
+		return fmt.Errorf("configuration: %w", err)
+	}
+	store, err := cfg.Datastore.Open(ctx)
 	if err != nil {
 		return err
 	}
@@ -40,5 +70,73 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err := store.CheckSchema(ctx); err != nil {
 		return err
 	}
-	return errors.New("coming soon ™")
+
+	authenticator, err := oidc.New(ctx, cfg.Identity)
+	if err != nil {
+		return err
+	}
+	if err := bootstrap(ctx, store, cfg.Bootstrap); err != nil {
+		return err
+	}
+	api, err := server.New(ctx, store, authenticator, cfg.Authority)
+	if err != nil {
+		return err
+	}
+
+	var probes health.State
+	mux := http.NewServeMux()
+	probes.Mount(mux)
+	api.Mount(mux)
+
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       readTimeout,
+		IdleTimeout:       idleTimeout,
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Serve(ln) }()
+	probes.MarkStarted()
+	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators))
+
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("server listener: %w", err)
+	case <-ctx.Done():
+	}
+	// Fail readiness, keep serving while Kubernetes stops routing here, then
+	// wait for the requests still in flight.
+	slog.Info("server stopping", "drain", drainDelay)
+	probes.MarkStopping()
+	time.Sleep(drainDelay)
+	shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	slog.Info("server stopped")
+	return nil
+}
+
+// bootstrap provisions the bootstrap tenant with its first Admin. The Admin
+// is bound only when the tenant is created, so an Admin's later changes
+// survive every restart. A nil b does nothing.
+func bootstrap(ctx context.Context, store datastore.Writer, b *Bootstrap) error {
+	if b == nil {
+		return nil
+	}
+	created, _, err := store.EnsureTenant(ctx, b.Tenant, &b.Admin, datastore.Actor{ID: "bootstrap"})
+	if err != nil {
+		return fmt.Errorf("bootstrap tenant %s: %w", b.Tenant, err)
+	}
+	if created {
+		slog.InfoContext(ctx, "tenant bootstrapped", "tenant", b.Tenant, "admin", b.Admin.String())
+	} else {
+		slog.InfoContext(ctx, "bootstrap tenant exists; LATCHKEY_BOOTSTRAP_ADMIN applies only when it is created", "tenant", b.Tenant)
+	}
+	return nil
 }

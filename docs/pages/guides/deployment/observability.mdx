@@ -20,6 +20,25 @@ months with owner credentials. On SQLite it deletes old rows and needs write
 access to `latchkey.db`. Retention is a Helm value, 400 days by
 default.
 
+## Health probes
+
+The server answers the Kubernetes probes on its API port.
+
+| Path | Answers 200 when |
+| --- | --- |
+| `/livez` | The process is running |
+| `/startupz` | The snapshot is loaded and the listener is open |
+| `/readyz` | Started, and not shutting down |
+
+Readiness does not check the database. Replicas answer from their snapshot,
+so a database outage would otherwise pull every replica out of service at
+once. The [revision rule](/pages/guides/concepts/architecture) handles an
+outage instead.
+
+On `SIGTERM` the server fails readiness, keeps serving for 5 seconds while
+Kubernetes stops routing to it, then waits up to 10 seconds for requests in
+flight. A second signal exits at once.
+
 ## Metrics and traces
 
 The server exports check latency, allow and deny counts by kind and action,

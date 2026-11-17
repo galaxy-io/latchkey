@@ -1,0 +1,137 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+
+	"connectrpc.com/connect"
+
+	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
+	"github.com/galaxy-io/latchkey/api/latchkey/v1/latchkeyv1connect"
+	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/engine"
+)
+
+// domainService implements DomainService: the domains and kinds every
+// tenant shares.
+type domainService struct{ *Server }
+
+var _ latchkeyv1connect.DomainServiceHandler = domainService{}
+
+func (d domainService) RegisterDomain(ctx context.Context, req *connect.Request[latchkeyv1.RegisterDomainRequest]) (*connect.Response[latchkeyv1.RegisterDomainResponse], error) {
+	spec, err := domainSpec(req.Msg)
+	if err != nil {
+		return nil, invalid(err)
+	}
+	var (
+		changed bool
+		newest  string
+	)
+	rev, err := d.writeInstance(ctx, func(tx datastore.InstanceTx) error {
+		var err error
+		changed, newest, err = tx.RegisterDomain(ctx, spec)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&latchkeyv1.RegisterDomainResponse{
+		Changed:          changed,
+		NewestVersion:    newest,
+		InstanceRevision: rev,
+	}), nil
+}
+
+// ListKinds answers from the snapshot, in name order.
+func (d domainService) ListKinds(_ context.Context, req *connect.Request[latchkeyv1.ListKindsRequest]) (*connect.Response[latchkeyv1.ListKindsResponse], error) {
+	snap := d.snap.Current()
+	kinds := make([]engine.Kind, 0, len(snap.Kinds))
+	for _, k := range snap.Kinds {
+		if domain := req.Msg.GetDomain(); domain != "" && k.Domain() != domain {
+			continue
+		}
+		if k.Retired && !req.Msg.GetIncludeRetired() {
+			continue
+		}
+		kinds = append(kinds, k)
+	}
+	slices.SortFunc(kinds, func(a, b engine.Kind) int { return cmp.Compare(a.Name, b.Name) })
+	page, pagination, err := paginate(kinds, req.Msg.GetPagination())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	resp := &latchkeyv1.ListKindsResponse{
+		Kinds:            make([]*latchkeyv1.Kind, len(page)),
+		Pagination:       pagination,
+		InstanceRevision: snap.InstanceRevision,
+	}
+	for i, k := range page {
+		resp.Kinds[i] = protoKind(k)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (d domainService) RetireKind(ctx context.Context, req *connect.Request[latchkeyv1.RetireKindRequest]) (*connect.Response[latchkeyv1.RetireKindResponse], error) {
+	rev, err := d.writeInstance(ctx, func(tx datastore.InstanceTx) error {
+		return tx.RetireKind(ctx, req.Msg.GetKind())
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&latchkeyv1.RetireKindResponse{InstanceRevision: rev}), nil
+}
+
+func (d domainService) RestoreKind(ctx context.Context, req *connect.Request[latchkeyv1.RestoreKindRequest]) (*connect.Response[latchkeyv1.RestoreKindResponse], error) {
+	rev, err := d.writeInstance(ctx, func(tx datastore.InstanceTx) error {
+		return tx.RestoreKind(ctx, req.Msg.GetKind())
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&latchkeyv1.RestoreKindResponse{InstanceRevision: rev}), nil
+}
+
+// writeInstance runs one write to the shared domains and kinds as the
+// caller, then brings the snapshot up to it. Its error is ready to return.
+func (d domainService) writeInstance(ctx context.Context, fn func(datastore.InstanceTx) error) (uint64, error) {
+	rev, err := d.store.WriteInstance(ctx, actor(ctx), fn)
+	if err != nil {
+		return 0, apiError(ctx, err)
+	}
+	d.reloadKinds(ctx, rev)
+	return rev, nil
+}
+
+// domainSpec reads a push. The store checks names, parents and versions.
+func domainSpec(req *latchkeyv1.RegisterDomainRequest) (datastore.DomainSpec, error) {
+	spec := datastore.DomainSpec{
+		Name:           req.GetDomain(),
+		Version:        req.GetVersion(),
+		Kinds:          make([]engine.Kind, len(req.GetKinds())),
+		RetiredKinds:   req.GetRetiredKinds(),
+		RetiredActions: make(map[string][]engine.Action, len(req.GetRetiredActions())),
+	}
+	for i, k := range req.GetKinds() {
+		actions, err := actionsOf(k.GetActions())
+		if err != nil {
+			return datastore.DomainSpec{}, fmt.Errorf("kind %q: %w", k.GetName(), err)
+		}
+		spec.Kinds[i] = engine.Kind{
+			Name:           k.GetName(),
+			Actions:        actions,
+			AdminOnly:      k.GetAdminOnly(),
+			ResourceScoped: k.GetResourceScoped(),
+			ParentKind:     k.GetParentKind(),
+		}
+	}
+	for kind, list := range req.GetRetiredActions() {
+		actions, err := actionsOf(list.GetActions())
+		if err != nil {
+			return datastore.DomainSpec{}, fmt.Errorf("retired actions of %q: %w", kind, err)
+		}
+		spec.RetiredActions[kind] = actions
+	}
+	return spec, nil
+}
