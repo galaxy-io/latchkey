@@ -32,6 +32,11 @@ const (
 	drainDelay = 5 * time.Second
 	// shutdownTimeout bounds the wait for requests still in flight.
 	shutdownTimeout = 10 * time.Second
+	// readTimeout bounds reading a whole request, body included, so a client
+	// that withholds its body cannot hold a connection open.
+	readTimeout = 30 * time.Second
+	// idleTimeout closes keep-alive connections nobody is using.
+	idleTimeout = 2 * time.Minute
 )
 
 func main() {
@@ -94,7 +99,12 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       readTimeout,
+		IdleTimeout:       idleTimeout,
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	probes.MarkStarted()

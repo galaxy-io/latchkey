@@ -52,8 +52,14 @@ type Server struct {
 	snap      *snapshot.Holder
 }
 
-// reloadTimeout bounds the snapshot reload that follows a write.
-const reloadTimeout = 5 * time.Second
+const (
+	// reloadTimeout bounds the snapshot reload that follows a write.
+	reloadTimeout = 5 * time.Second
+	// maxRequestBytes caps a request message. Connect reads the message
+	// before the guard runs, so the cap protects against unauthenticated
+	// callers too. The largest request, a domain push, is far smaller.
+	maxRequestBytes = 4 << 20
+)
 
 // New records the configured domain owners in the datastore, loads the
 // policy snapshot and returns the server. A changed owner is audited with
@@ -95,9 +101,9 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 
 // Mount registers the API on mux, every service behind the guard.
 func (s *Server) Mount(mux *http.ServeMux) {
-	guarded := connect.WithInterceptors(guard{s})
-	mux.Handle(latchkeyv1connect.NewDomainServiceHandler(domainService{s}, guarded))
-	mux.Handle(latchkeyv1connect.NewTenantServiceHandler(tenantService{s}, guarded))
+	opts := connect.WithHandlerOptions(connect.WithInterceptors(guard{s}), connect.WithReadMaxBytes(maxRequestBytes))
+	mux.Handle(latchkeyv1connect.NewDomainServiceHandler(domainService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewTenantServiceHandler(tenantService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

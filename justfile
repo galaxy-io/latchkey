@@ -43,8 +43,10 @@ serve:
 
 # print a token from the local issuer for a service, such as `just token operator`
 token service="filament":
-    @curl -sf -d grant_type=client_credentials -d client_id={{ service }} -d client_secret=dev \
-      "http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/dev/token" | jq -r .access_token
+    #!/usr/bin/env bash
+    set -euo pipefail
+    curl -sf -d grant_type=client_credentials -d client_id={{ service }} -d client_secret=dev \
+      "http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/dev/token" | jq -er .access_token
 
 # regenerate all checked-in generated code
 gen: proto sqlc

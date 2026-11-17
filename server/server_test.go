@@ -449,6 +449,18 @@ func TestInvalidRequests(t *testing.T) {
 	}
 }
 
+// An oversized request is refused before the guard reads its token.
+func TestRequestSizeCap(t *testing.T) {
+	a := start(t)
+	huge := &latchkeyv1.RegisterDomainRequest{Domain: "filament", Version: "1.0.0", Kinds: []*latchkeyv1.Kind{
+		{Name: strings.Repeat("x", 5<<20)},
+	}}
+	_, err := a.domains.RegisterDomain(t.Context(), as("", huge))
+	if codeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("code = %v, want resource_exhausted", codeOf(err))
+	}
+}
+
 func TestNewRefusesBadConfig(t *testing.T) {
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
 	if err != nil {
