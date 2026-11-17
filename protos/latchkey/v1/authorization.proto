@@ -13,16 +13,17 @@ message CheckRequest {
   Action action = 4;
   // Required for update, delete, invoke and use. Ignored for read and create.
   string resource_id = 5;
-  // Optional read-your-writes for a tenant write: wait (bounded) until the
-  // tenant's snapshot reaches this access revision, and deny on timeout.
+  // Optional read-your-writes for a tenant write: the access revision the
+  // write returned. A replica behind it reads the database at once, and
+  // denies with REVISION_TIMEOUT if the database has not reached it either.
   uint64 min_revision = 6;
   // Set when staff act as the subject (impersonation). Until capabilities
   // are designed, a check with an actor allows only read, and management
   // writes are denied.
   Subject actor = 7;
-  // Optional read-your-writes for a domain or kind write: wait (bounded)
-  // until the snapshot reaches this instance revision, and deny on timeout.
-  // The two revisions are separate counters, so each has its own field.
+  // Optional read-your-writes for a domain or kind write: the instance
+  // revision it returned, read the same way as min_revision. The two
+  // revisions are separate counters, so each has its own field.
   uint64 min_instance_revision = 8;
 }
 
@@ -49,7 +50,7 @@ message CheckResponse {
 }
 
 message CheckBatchRequest {
-  // Every check names the same tenant. At most 1,000 checks. The batch waits
+  // Every check names the same tenant. At most 1,000 checks. The batch reads
   // for the highest min_revision and min_instance_revision among them.
   repeated CheckRequest checks = 1;
 }

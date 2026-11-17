@@ -116,7 +116,6 @@ func (a acme) check(t *testing.T, token string, req *latchkeyv1.CheckRequest) *l
 
 func TestCheck(t *testing.T) {
 	a := seedAcme(t)
-	robot := engine.Subject{Type: engine.Service, ID: "robot"}
 	for _, tc := range []struct {
 		name    string
 		req     *latchkeyv1.CheckRequest
@@ -150,10 +149,16 @@ func TestCheck(t *testing.T) {
 	}
 
 	// Impersonation allows only read.
+	staff := subject(engine.Subject{Type: engine.User, ID: "support-staff"})
 	req := a.on(derek, pipeline, update, "p1")
-	req.Actor = subject(engine.Subject{Type: engine.User, ID: "support-staff"})
+	req.Actor = staff
 	if d := a.check(t, "filament", req); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_IMPERSONATION_NOT_ALLOWED {
 		t.Errorf("impersonated update = %v, want impersonation denied", d)
+	}
+	req = a.on(derek, pipeline, read, "")
+	req.Actor = staff
+	if d := a.check(t, "filament", req); !d.GetAllowed() {
+		t.Errorf("impersonated read = %v, want allowed", d)
 	}
 }
 
@@ -164,6 +169,10 @@ func TestCheckErrors(t *testing.T) {
 	untyped.Subject.Type = latchkeyv1.SubjectType_SUBJECT_TYPE_UNSPECIFIED
 	elsewhere := a.on(alice, pipeline, read, "")
 	elsewhere.Tenant = "initech"
+	anonymous := a.on(alice, pipeline, read, "")
+	anonymous.Subject.Id = ""
+	anonymousActor := a.on(alice, pipeline, read, "")
+	anonymousActor.Actor = &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER}
 	for _, tc := range []struct {
 		name string
 		req  *latchkeyv1.CheckRequest
@@ -175,6 +184,8 @@ func TestCheckErrors(t *testing.T) {
 		{"no resource id", a.on(alice, pipeline, update, ""), connect.CodeInvalidArgument},
 		{"no action", a.on(alice, pipeline, latchkeyv1.Action_ACTION_UNSPECIFIED, ""), connect.CodeInvalidArgument},
 		{"subject with no type", untyped, connect.CodeInvalidArgument},
+		{"subject with no id", anonymous, connect.CodeInvalidArgument},
+		{"actor with no id", anonymousActor, connect.CodeInvalidArgument},
 		{"tenant not provisioned", elsewhere, connect.CodeFailedPrecondition},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,16 +223,22 @@ func TestCheckReadsYourWrites(t *testing.T) {
 		t.Errorf("with min_revision = %v, want allowed at %d", d, rev)
 	}
 
-	// A revision that never comes denies once the wait ends.
+	// A revision the database never reached denies after one read, without
+	// waiting: a caller cannot make the server poll for one.
 	never := a.on(bob, pipeline, update, "p9")
 	never.MinRevision = rev + 100
 	start := time.Now()
 	d := a.check(t, "filament", never)
-	if d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_REVISION_TIMEOUT || d.GetRevision() != rev {
-		t.Errorf("decision = %v, want a revision timeout at %d", d, rev)
+	if d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_REVISION_TIMEOUT || d.GetRevision() != rev || d.GetInstanceRevision() == 0 {
+		t.Errorf("decision = %v, want a revision timeout at %d with the instance revision", d, rev)
 	}
-	if waited := time.Since(start); waited < time.Second || waited > 5*time.Second {
-		t.Errorf("waited %v, want about 2s", waited)
+	if waited := time.Since(start); waited > 500*time.Millisecond {
+		t.Errorf("waited %v for a revision that cannot arrive", waited)
+	}
+	neverKind := a.on(bob, pipeline, read, "")
+	neverKind.MinRevision, neverKind.MinInstanceRevision = 0, 1<<40
+	if d := a.check(t, "filament", neverKind); d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_REVISION_TIMEOUT {
+		t.Errorf("unreached instance revision = %v, want a revision timeout", d)
 	}
 
 	// So is a kind, by its instance revision.
@@ -304,6 +321,28 @@ func TestCheckBatch(t *testing.T) {
 	if resp.GetRevision() != a.rev || resp.GetInstanceRevision() == 0 {
 		t.Errorf("batch revisions = %d and %d", resp.GetRevision(), resp.GetInstanceRevision())
 	}
+	for i, r := range resp.GetResults() {
+		if r.GetRevision() != resp.GetRevision() || r.GetInstanceRevision() != resp.GetInstanceRevision() {
+			t.Errorf("result %d at %d and %d, not the batch's revisions", i, r.GetRevision(), r.GetInstanceRevision())
+		}
+	}
+
+	// The batch waits for the highest revision any check asks for.
+	rev, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		_, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{
+			Role: "creator", MemberType: engine.MemberUser, MemberID: "bob", Kind: pipeline, ResourceID: "p7",
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := a.on(bob, pipeline, update, "p7")
+	later.MinRevision = rev
+	resp, err = batch(a.on(bob, pipeline, read, ""), later)
+	if err != nil || !resp.GetResults()[1].GetAllowed() || resp.GetRevision() != rev {
+		t.Errorf("batch = %v, %v; want p7 allowed at %d", resp, err, rev)
+	}
 
 	elsewhere := a.on(bob, pipeline, read, "")
 	elsewhere.Tenant = "globex"
@@ -362,11 +401,13 @@ func TestAuthorizationRules(t *testing.T) {
 		{"a user checks another", check(a.on(bob, pipeline, read, "")), "alice", connect.CodePermissionDenied},
 		{"a user checks itself in another tenant", check(inGlobex), "alice", connect.CodePermissionDenied},
 		{"a deactivated user checks itself", check(a.on(eve, pipeline, read, "")), "eve", connect.CodePermissionDenied},
+		{"an unknown service checks itself", check(a.on(robot, pipeline, read, "")), "robot", connect.CodePermissionDenied},
 		{"an operator checks", check(a.on(bob, pipeline, read, "")), "ops", connect.CodePermissionDenied},
 		{"an owner's id from a tenant checks", check(a.on(bob, pipeline, read, "")), "tenant-filament", connect.CodePermissionDenied},
 
 		{"a user batches on itself", batch(a.on(alice, pipeline, read, ""), a.on(alice, pipeline, update, "p1")), "alice", 0},
 		{"a user batches on another", batch(a.on(alice, pipeline, read, ""), a.on(bob, pipeline, read, "")), "alice", connect.CodePermissionDenied},
+		{"an owner's id from a tenant batches", batch(a.on(bob, pipeline, read, "")), "tenant-filament", connect.CodePermissionDenied},
 
 		{"a user explains itself", explain("acme", alice), "alice", 0},
 		{"a user explains another", explain("acme", derek), "alice", connect.CodePermissionDenied},
@@ -430,7 +471,16 @@ func TestExplainAccess(t *testing.T) {
 	if e.GetSubjectKnown() || len(e.GetBindings()) != 1 || e.GetDecision() != nil {
 		t.Errorf("unseen user = known %v, %d bindings, decision %v", e.GetSubjectKnown(), len(e.GetBindings()), e.GetDecision())
 	}
+	time.Sleep(100 * time.Millisecond) // long enough for a save, were one queued
+	if tenant, err := a.store.LoadTenant(t.Context(), "acme"); err != nil {
+		t.Fatal(err)
+	} else if _, saved := tenant.Subjects[carol]; saved {
+		t.Error("explaining an unseen user saved it")
+	}
 
+	if _, err := explain(&latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER}}); codeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("subject with no id: code = %v, want invalid_argument", codeOf(err))
+	}
 	if _, err := explain(&latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(bob), Kind: pipeline}); codeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("kind with no action: code = %v, want invalid_argument", codeOf(err))
 	}
@@ -447,5 +497,62 @@ func TestStaleSnapshotIsUnavailable(t *testing.T) {
 	_, err = a.authz.ExplainAccess(t.Context(), as("alice", &latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(alice)}))
 	if codeOf(err) != connect.CodeUnavailable {
 		t.Errorf("explain: code = %v, want unavailable", codeOf(err))
+	}
+	_, err = a.authz.CheckBatch(t.Context(), as("filament", &latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{a.on(alice, pipeline, read, "")}}))
+	if codeOf(err) != connect.CodeUnavailable {
+		t.Errorf("batch: code = %v, want unavailable", codeOf(err))
+	}
+}
+
+// A replica that goes stale answers again once a read confirms its policy.
+func TestStaleSnapshotRecovers(t *testing.T) {
+	a := seedAcme(t, server.WithMaxStaleness(300*time.Millisecond))
+	a.check(t, "filament", a.on(alice, pipeline, read, "")) // reads, so confirms
+	time.Sleep(400 * time.Millisecond)
+	stale := a.on(alice, pipeline, read, "")
+	stale.MinRevision = 0
+	if _, err := a.authz.Check(t.Context(), as("filament", stale)); codeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("code = %v, want unavailable once stale", codeOf(err))
+	}
+	// Asking for a revision past the snapshot makes the server read, which
+	// confirms the tenant, as the poll would.
+	ahead := a.on(alice, pipeline, read, "")
+	ahead.MinRevision = a.rev + 1
+	if _, err := a.authz.Check(t.Context(), as("filament", ahead)); err != nil {
+		t.Fatalf("after a read: %v, want an answer", err)
+	}
+	if d := a.check(t, "filament", stale); !d.GetAllowed() {
+		t.Errorf("decision = %v, want allowed once confirmed", d)
+	}
+}
+
+// The permission and the decision come from the same snapshot: a caller
+// whose state changed in a revision it asks for is judged on that revision.
+func TestCallerJudgedOnTheAnsweringSnapshot(t *testing.T) {
+	a := seedAcme(t)
+	a.check(t, "filament", a.on(alice, pipeline, read, "")) // caught up to the seed
+
+	// Eve is reactivated around this server, and asks with that revision.
+	rev, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		_, err := tx.SetSubjectActive(t.Context(), eve, true)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := a.on(eve, pipeline, read, "")
+	req.MinRevision = rev
+	if d := a.check(t, "eve", req); !d.GetAllowed() {
+		t.Errorf("reactivated eve = %v, want allowed", d)
+	}
+
+	// Ivan's tenant was provisioned through another replica, and this one
+	// has not loaded it yet.
+	if _, _, err := a.store.EnsureTenant(t.Context(), "initech", nil, datastore.Actor{ID: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	mine := &latchkeyv1.CheckRequest{Tenant: "initech", Subject: subject(ivan), Kind: pipeline, Action: read}
+	if d := a.check(t, "ivan", mine); !d.GetAllowed() {
+		t.Errorf("ivan in a tenant loaded on demand = %v, want allowed", d)
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/hashicorp/golang-lru/v2/expirable"
+	lru "github.com/hashicorp/golang-lru/v2"
 
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
@@ -33,33 +33,35 @@ type jitUser struct {
 	subject engine.Subject
 }
 
-// jitSaver saves just-in-time users off the request path. It remembers the
-// users it has queued for a while, within a fixed size, so a busy user is
-// saved about once per jitForget rather than on every check. A failed save
-// forgets the user, so its next check queues it again and users are saved
-// once the database is back.
+// jitSaver saves just-in-time users off the request path. It remembers when
+// it queued each user, for at most jitRemembered users and jitForget each,
+// so a busy user is saved about once per jitForget rather than on every
+// check. A failed save forgets the user, so its next check queues it again
+// and users are saved once the database is back. Nothing runs in the
+// background but run, which stops with its context.
 type jitSaver struct {
-	store datastore.Writer
-	queue chan jitUser
-	seen  *expirable.LRU[jitUser, struct{}]
+	store  datastore.Writer
+	queue  chan jitUser
+	seen   *lru.Cache[jitUser, time.Time] // when each user was queued
+	forget time.Duration
 }
 
 func newJITSaver(store datastore.Writer, remembered int, forget time.Duration) *jitSaver {
-	return &jitSaver{
-		store: store,
-		queue: make(chan jitUser, jitQueue),
-		seen:  expirable.NewLRU[jitUser, struct{}](remembered, nil, forget),
+	seen, err := lru.New[jitUser, time.Time](remembered)
+	if err != nil {
+		panic(err) // only for a size below 1, which is a programming error
 	}
+	return &jitSaver{store: store, queue: make(chan jitUser, jitQueue), seen: seen, forget: forget}
 }
 
-// add queues u unless it was queued recently. It never blocks. Two checks
-// racing for the same user may both queue it, and saving twice is harmless.
+// add queues u unless it was queued within forget. It never blocks. Two
+// checks racing for the same user may both queue it, and saving twice is
+// harmless.
 func (j *jitSaver) add(u jitUser) {
-	// Peek, unlike Contains, treats an expired entry as gone.
-	if _, recent := j.seen.Peek(u); recent {
+	if at, ok := j.seen.Peek(u); ok && time.Since(at) < j.forget {
 		return
 	}
-	j.seen.Add(u, struct{}{})
+	j.seen.Add(u, time.Now())
 	select {
 	case j.queue <- u:
 	default:

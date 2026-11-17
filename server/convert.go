@@ -92,8 +92,12 @@ func protoKind(k engine.Kind) *latchkeyv1.Kind {
 	}
 }
 
-// subjectOf reads a subject's type. The store checks the rest of it.
+// subjectOf reads a subject. It needs a type and an id: an empty id would
+// match no binding of its own but still read through All members.
 func subjectOf(s *latchkeyv1.Subject) (engine.Subject, error) {
+	if s.GetId() == "" {
+		return engine.Subject{}, errors.New("subject needs an id")
+	}
 	switch s.GetType() {
 	case latchkeyv1.SubjectType_SUBJECT_TYPE_USER:
 		return engine.Subject{Type: engine.User, ID: s.GetId()}, nil

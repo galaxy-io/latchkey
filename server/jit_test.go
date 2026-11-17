@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -51,6 +52,18 @@ func drain(j *jitSaver) {
 	time.Sleep(10 * time.Millisecond) // the last save in flight
 	cancel()
 	<-done
+}
+
+// A saver starts no goroutine of its own: only run does work, and it stops
+// with its context.
+func TestJITSaverStartsNothing(t *testing.T) {
+	before := runtime.NumGoroutine()
+	for range 50 {
+		newJITSaver(&countingStore{saves: map[jitUser]int{}}, 10, time.Hour)
+	}
+	if after := runtime.NumGoroutine(); after > before+5 {
+		t.Errorf("goroutines went from %d to %d making 50 savers", before, after)
+	}
 }
 
 func TestJITSaver(t *testing.T) {

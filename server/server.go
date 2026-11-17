@@ -54,6 +54,9 @@ type Server struct {
 	jit       *jitSaver
 	// pollInterval is how often Run brings the snapshot up to the database.
 	pollInterval time.Duration
+	// refreshTimeout bounds one poll, so a hung query cannot stop
+	// confirmations, and with them every check, for good.
+	refreshTimeout time.Duration
 	// maxStaleness is how long the snapshot may go unconfirmed before
 	// AuthorizationService answers Unavailable.
 	maxStaleness time.Duration
@@ -76,6 +79,8 @@ const (
 	// pollInterval is how often Run checks the database for changes made
 	// through other replicas, or missed here.
 	pollInterval = 5 * time.Second
+	// refreshTimeout is a Server's default refreshTimeout.
+	refreshTimeout = 30 * time.Second
 	// maxRequestBytes caps a request message. The largest request, a domain
 	// push, is far smaller.
 	maxRequestBytes = 4 << 20
@@ -107,10 +112,11 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			Owners:    maps.Clone(authority.Owners),
 			Operators: slices.Clone(authority.Operators),
 		},
-		snap:         snapshot.New(store),
-		jit:          newJITSaver(store, jitRemembered, jitForget),
-		pollInterval: pollInterval,
-		maxStaleness: defaultMaxStaleness,
+		snap:           snapshot.New(store),
+		jit:            newJITSaver(store, jitRemembered, jitForget),
+		pollInterval:   pollInterval,
+		refreshTimeout: refreshTimeout,
+		maxStaleness:   defaultMaxStaleness,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -149,8 +155,11 @@ func (s *Server) poll(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := s.snap.Refresh(ctx); err != nil && ctx.Err() == nil {
-				slog.WarnContext(ctx, "snapshot refresh failed", "error", err, "confirmed", s.snap.Confirmed())
+			refreshCtx, cancel := context.WithTimeout(ctx, s.refreshTimeout)
+			err := s.snap.Refresh(refreshCtx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "snapshot refresh failed", "error", err)
 			}
 		}
 	}

@@ -37,6 +37,9 @@ func (a authorizationService) Check(ctx context.Context, req *connect.Request[la
 	if err != nil {
 		return nil, err
 	}
+	if err := a.mayAsk(ctx, snap, check.Tenant, check.Subject); err != nil {
+		return nil, err
+	}
 	if timedOut {
 		return connect.NewResponse(revisionTimeout(snap, check.Tenant)), nil
 	}
@@ -59,6 +62,11 @@ func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Reque
 	snap, timedOut, err := a.snapshotFor(ctx, tenant, minRev, minInstanceRev)
 	if err != nil {
 		return nil, err
+	}
+	for _, check := range checks {
+		if err := a.mayAsk(ctx, snap, tenant, check.Subject); err != nil {
+			return nil, err
+		}
 	}
 	resp := &latchkeyv1.CheckBatchResponse{Results: make([]*latchkeyv1.CheckResponse, len(checks))}
 	for i, check := range checks {
@@ -100,6 +108,9 @@ func (a authorizationService) ExplainAccess(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, err
 	}
+	if err := a.mayAsk(ctx, snap, req.Msg.GetTenant(), subject); err != nil {
+		return nil, err
+	}
 	e, err := snap.Explain(req.Msg.GetTenant(), subject)
 	if err != nil {
 		return nil, checkError(err)
@@ -115,23 +126,32 @@ func (a authorizationService) ExplainAccess(ctx context.Context, req *connect.Re
 	return connect.NewResponse(resp), nil
 }
 
-// snapshotFor returns the snapshot to answer from. It refuses with
-// Unavailable when the snapshot has gone unconfirmed past the limit. It
-// looks up a tenant the snapshot lacks, and waits up to revisionWait for
-// the revisions a caller asked for, reporting timedOut if they never came.
+// snapshotFor returns the snapshot to answer about tenant from. When the
+// snapshot lacks the tenant, or is behind a revision the caller asked for,
+// it reads the database once, retrying only failed reads for up to
+// revisionWait, and reports timedOut if the database had not reached the
+// revisions either. If no read succeeded it refuses with Unavailable: the
+// answer is unknown, not a deny, and the caller may retry. It also refuses
+// with Unavailable when the tenant's policy has gone unconfirmed past the
+// limit; a successful read here counts as confirming.
 func (a authorizationService) snapshotFor(ctx context.Context, tenant string, rev, instanceRev uint64) (_ *engine.Snapshot, timedOut bool, _ error) {
-	if since := time.Since(a.snap.Confirmed()); since > a.maxStaleness {
+	snap := a.snap.Current()
+	if t, held := snap.Tenants[tenant]; !held || t.Revision < rev || snap.InstanceRevision < instanceRev {
+		waitCtx, cancel := context.WithTimeout(ctx, revisionWait)
+		var err error
+		snap, err = a.snap.AtLeast(waitCtx, tenant, rev, instanceRev)
+		cancel()
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err() // Connect maps it to Canceled or DeadlineExceeded
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "reading revisions for a check failed", "tenant", tenant, "error", err)
+			return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("policy could not be read from the database"))
+		}
+	}
+	if since := time.Since(a.snap.Confirmed(tenant)); since > a.maxStaleness {
 		return nil, false, connect.NewError(connect.CodeUnavailable,
 			fmt.Errorf("policy not confirmed against the database for %s", since.Round(time.Second)))
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, revisionWait)
-	defer cancel()
-	snap, err := a.snap.AtLeast(waitCtx, tenant, rev, instanceRev)
-	if err != nil && ctx.Err() == nil && !errors.Is(err, context.DeadlineExceeded) {
-		slog.WarnContext(ctx, "catching up for a check failed", "tenant", tenant, "error", err)
-	}
-	if ctx.Err() != nil {
-		return nil, false, ctx.Err() // Connect maps it to Canceled or DeadlineExceeded
 	}
 	// A tenant the snapshot lacks is not provisioned: the engine says so.
 	t, held := snap.Tenants[tenant]

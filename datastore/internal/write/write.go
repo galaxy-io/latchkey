@@ -234,6 +234,14 @@ func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Su
 	if s.Type != engine.User || s.ID == "" {
 		return fmt.Errorf("%w: only users are saved just in time, got %v", datastore.ErrInvalid, s)
 	}
+	// A user already saved needs nothing, and must not take the tenant's
+	// lock: a saved user stays unseen in the snapshot until the tenant next
+	// reloads, so callers save it again from time to time.
+	if datastore.ValidTenantID(tenantID) {
+		if _, found, err := q.GetSubject(ctx, tenantID, s); err != nil || found {
+			return err
+		}
+	}
 	if _, err := lockTenant(ctx, q, tenantID); err != nil {
 		return err
 	}

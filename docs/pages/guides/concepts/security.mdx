@@ -32,7 +32,10 @@ Two ship built in, and a deployment can supply its own.
 - Unauthenticated calls are rejected, except health checks and the SCIM
   endpoint that comes after V1 with its own bearer token.
 - A caller acting inside a tenant, such as an Admin or a user asking about
-  itself, must be a known and active subject of that tenant. Instance-level
+  itself, must be an active subject of that tenant. That is a known subject
+  or a user signing in for the first time, whom checks treat as known. A
+  deactivated subject is refused even while its token is still valid. An
+  Admin must also be known. Instance-level
   callers, which are domain owners, the directory owner and operators, are
   identified by their authenticated service identity and are not tenant
   subjects.
@@ -117,8 +120,9 @@ most one reload.
   errors are counted separately in metrics.
 - An unannotated RPC stops the product from starting, and anything the
   startup check missed is denied at request time.
-- A replica that cannot confirm its revision for 5 minutes answers
-  `UNAVAILABLE`, so revoked access cannot outlive a database outage.
+- A replica that cannot confirm a tenant's revision for 5 minutes answers
+  `UNAVAILABLE` for that tenant, so revoked access cannot outlive a database
+  outage.
 - `LATCHKEY_MODE` must be explicit once an identity provider is configured. A
   typo stops the product from starting instead of turning enforcement off.
 
