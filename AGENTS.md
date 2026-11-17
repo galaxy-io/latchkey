@@ -34,7 +34,7 @@ Embedded mode is the same Go packages called in process by a product. Products i
 
 ## Runtime configuration
 
-Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. Do not add a config file format. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with the code. `LATCHKEY_DOMAINS` is the only source of domain owners.
+Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`. `LATCHKEY_DOMAINS` is the only source of domain owners.
 
 ## Repository
 

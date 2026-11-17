@@ -1,12 +1,9 @@
 // Command server runs the Latchkey API. With -migrate it applies datastore
-// migrations and exits. LATCHKEY_BOOTSTRAP_TENANT and LATCHKEY_BOOTSTRAP_ADMIN
-// provision the first tenant and its first Admin at startup.
+// migrations and exits. config.go lists what it reads from the environment.
 package main
 
 import (
-	"cmp"
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -17,12 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/galaxy-io/latchkey/cmd/internal/authority"
 	"github.com/galaxy-io/latchkey/cmd/internal/health"
-	"github.com/galaxy-io/latchkey/cmd/internal/identity"
-	"github.com/galaxy-io/latchkey/cmd/internal/persistence"
 	"github.com/galaxy-io/latchkey/datastore"
-	"github.com/galaxy-io/latchkey/engine"
+	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
 )
 
@@ -57,7 +51,11 @@ func main() {
 }
 
 func run(ctx context.Context, migrateOnly bool) error {
-	store, err := persistence.FromEnv(ctx)
+	cfg, err := Load()
+	if err != nil {
+		return fmt.Errorf("configuration: %w", err)
+	}
+	store, err := cfg.Datastore.Open(ctx)
 	if err != nil {
 		return err
 	}
@@ -73,18 +71,14 @@ func run(ctx context.Context, migrateOnly bool) error {
 		return err
 	}
 
-	authenticator, err := identity.FromEnv(ctx)
+	authenticator, err := oidc.New(ctx, cfg.Identity)
 	if err != nil {
 		return err
 	}
-	who, err := authority.FromEnv()
-	if err != nil {
+	if err := bootstrap(ctx, store, cfg.Bootstrap); err != nil {
 		return err
 	}
-	if err := bootstrap(ctx, store); err != nil {
-		return err
-	}
-	api, err := server.New(ctx, store, authenticator, who)
+	api, err := server.New(ctx, store, authenticator, cfg.Authority)
 	if err != nil {
 		return err
 	}
@@ -94,8 +88,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	probes.Mount(mux)
 	api.Mount(mux)
 
-	addr := cmp.Or(os.Getenv("LATCHKEY_SERVER_ADDR"), ":8080")
-	ln, err := net.Listen("tcp", addr)
+	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return err
 	}
@@ -108,7 +101,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	probes.MarkStarted()
-	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(who.Owners), "operators", len(who.Operators))
+	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators))
 
 	select {
 	case err := <-errCh:
@@ -129,29 +122,21 @@ func run(ctx context.Context, migrateOnly bool) error {
 	return nil
 }
 
-// bootstrap provisions the tenant LATCHKEY_BOOTSTRAP_TENANT names, with
-// LATCHKEY_BOOTSTRAP_ADMIN as its first Admin. The Admin is bound only when
-// the tenant is created, so an Admin's later changes survive every restart.
-func bootstrap(ctx context.Context, store datastore.Writer) error {
-	tenant, adminID := os.Getenv("LATCHKEY_BOOTSTRAP_TENANT"), os.Getenv("LATCHKEY_BOOTSTRAP_ADMIN")
-	if tenant == "" && adminID == "" {
+// bootstrap provisions the bootstrap tenant with its first Admin. The Admin
+// is bound only when the tenant is created, so an Admin's later changes
+// survive every restart. A nil b does nothing.
+func bootstrap(ctx context.Context, store datastore.Writer, b *Bootstrap) error {
+	if b == nil {
 		return nil
 	}
-	if tenant == "" || adminID == "" {
-		return errors.New("LATCHKEY_BOOTSTRAP_TENANT and LATCHKEY_BOOTSTRAP_ADMIN must be set together")
-	}
-	admin, err := engine.ParseSubject(adminID)
+	created, _, err := store.EnsureTenant(ctx, b.Tenant, &b.Admin, datastore.Actor{ID: "bootstrap"})
 	if err != nil {
-		return fmt.Errorf("LATCHKEY_BOOTSTRAP_ADMIN: %w", err)
-	}
-	created, _, err := store.EnsureTenant(ctx, tenant, &admin, datastore.Actor{ID: "bootstrap"})
-	if err != nil {
-		return fmt.Errorf("bootstrap tenant %s: %w", tenant, err)
+		return fmt.Errorf("bootstrap tenant %s: %w", b.Tenant, err)
 	}
 	if created {
-		slog.InfoContext(ctx, "tenant bootstrapped", "tenant", tenant, "admin", admin.String())
+		slog.InfoContext(ctx, "tenant bootstrapped", "tenant", b.Tenant, "admin", b.Admin.String())
 	} else {
-		slog.InfoContext(ctx, "bootstrap tenant exists; LATCHKEY_BOOTSTRAP_ADMIN applies only when it is created", "tenant", tenant)
+		slog.InfoContext(ctx, "bootstrap tenant exists; LATCHKEY_BOOTSTRAP_ADMIN applies only when it is created", "tenant", b.Tenant)
 	}
 	return nil
 }
