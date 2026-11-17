@@ -44,6 +44,7 @@ var (
 	alice    = engine.Subject{Type: engine.User, ID: "alice"}
 	derek    = engine.Subject{Type: engine.User, ID: "derek"}
 	bob      = engine.Subject{Type: engine.User, ID: "bob"}
+	eve      = engine.Subject{Type: engine.User, ID: "eve"}
 
 	known = callers{
 		"filament": {Subject: filament},
@@ -52,6 +53,7 @@ var (
 		"alice":    {Subject: alice, Tenant: "acme"},
 		"derek":    {Subject: derek, Tenant: "acme"},
 		"bob":      {Subject: bob, Tenant: "acme"},
+		"eve":      {Subject: eve, Tenant: "acme"},
 
 		"tenant-filament": {Subject: filament, Tenant: "acme"},
 		"tenant-ops":      {Subject: ops, Tenant: "acme"},

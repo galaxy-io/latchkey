@@ -79,3 +79,19 @@ func (s *Snapshot) IsAdmin(tenantID string, subject Subject) bool {
 	}
 	return false
 }
+
+// Admits reports whether a check would evaluate subject in tenant rather
+// than deny it outright: a known, active subject, or an unseen user, whom a
+// check treats as both. An inactive subject, an unknown service and a tenant
+// the snapshot lacks are not admitted.
+func (s *Snapshot) Admits(tenantID string, subject Subject) bool {
+	tenant, ok := s.Tenants[tenantID]
+	if !ok {
+		return false
+	}
+	rec, known := tenant.Subjects[subject]
+	if !known {
+		return subject.Type == User
+	}
+	return rec.Active
+}

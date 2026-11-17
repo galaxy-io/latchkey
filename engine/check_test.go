@@ -376,3 +376,24 @@ func TestIsAdmin(t *testing.T) {
 		t.Error("an unseen user is an Admin through All members")
 	}
 }
+
+func TestAdmits(t *testing.T) {
+	s := fixture()
+	s.Tenants[acme].Subjects[rickastley] = SubjectRecord{Subject: rickastley, Active: false}
+	for _, tc := range []struct {
+		name    string
+		tenant  string
+		subject Subject
+		want    bool
+	}{
+		{"known and active", acme, derek, true},
+		{"known and inactive", acme, rickastley, false},
+		{"an unseen user", acme, newcomer, true},
+		{"an unknown service", acme, Subject{Type: Service, ID: "robot"}, false},
+		{"a tenant the snapshot lacks", "initech", derek, false},
+	} {
+		if got := s.Admits(tc.tenant, tc.subject); got != tc.want {
+			t.Errorf("%s: Admits = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

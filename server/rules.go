@@ -83,10 +83,13 @@ func isOwner(s *Server, c call) bool {
 }
 
 // isSelf reports whether a request names the caller in the caller's own
-// tenant. It reveals only the caller's own access.
-func isSelf(c call, tenant string, subject *latchkeyv1.Subject) bool {
-	s, err := subjectOf(subject)
-	return err == nil && c.caller.Tenant != "" && c.caller.Tenant == tenant && c.caller.Subject == s
+// tenant, and the caller is one a check would evaluate there. A deactivated
+// subject may no longer ask about its access, even with a token that has not
+// expired yet.
+func isSelf(s *Server, c call, tenant string, subject *latchkeyv1.Subject) bool {
+	named, err := subjectOf(subject)
+	return err == nil && c.caller.Tenant != "" && c.caller.Tenant == tenant && c.caller.Subject == named &&
+		s.snap.Current().Admits(tenant, named)
 }
 
 // ownerOrSelfCheck allows a domain owner any check, and anyone else checks
@@ -97,10 +100,10 @@ func ownerOrSelfCheck(s *Server, c call) bool {
 	}
 	switch req := c.msg.(type) {
 	case *latchkeyv1.CheckRequest:
-		return isSelf(c, req.GetTenant(), req.GetSubject())
+		return isSelf(s, c, req.GetTenant(), req.GetSubject())
 	case *latchkeyv1.CheckBatchRequest:
 		for _, check := range req.GetChecks() {
-			if !isSelf(c, check.GetTenant(), check.GetSubject()) {
+			if !isSelf(s, c, check.GetTenant(), check.GetSubject()) {
 				return false
 			}
 		}
@@ -116,7 +119,7 @@ func adminOrSelfExplain(s *Server, c call) bool {
 	if !ok {
 		return false
 	}
-	if isSelf(c, req.GetTenant(), req.GetSubject()) {
+	if isSelf(s, c, req.GetTenant(), req.GetSubject()) {
 		return true
 	}
 	return c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant() &&

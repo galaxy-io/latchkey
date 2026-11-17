@@ -108,7 +108,7 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			Operators: slices.Clone(authority.Operators),
 		},
 		snap:         snapshot.New(store),
-		jit:          newJITSaver(store),
+		jit:          newJITSaver(store, jitRemembered, jitForget),
 		pollInterval: pollInterval,
 		maxStaleness: defaultMaxStaleness,
 	}

@@ -29,7 +29,8 @@ var (
 // acme is the tenant the authorization tests share. Filament has
 // registered pipelines and their runs, and retired filament.legacy. Derek is
 // acme's first Admin, every user reads through All members -> viewer, and
-// Bob is a creator on pipeline p1 only. Alice has never been seen.
+// Bob is a creator on pipeline p1 only. Eve has been deactivated, though her
+// token still works. Alice has never been seen.
 type acme struct {
 	api
 	rev        uint64 // acme's access revision once seeded
@@ -58,6 +59,12 @@ func seedAcme(t *testing.T, opts ...server.Option) acme {
 	// replica's would.
 	rev, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
 		if _, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: bob}); err != nil {
+			return err
+		}
+		if _, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: eve}); err != nil {
+			return err
+		}
+		if _, err := tx.SetSubjectActive(t.Context(), eve, false); err != nil {
 			return err
 		}
 		b, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{
@@ -123,6 +130,7 @@ func TestCheck(t *testing.T) {
 		{"creator on p1 cannot update p2", a.on(bob, pipeline, update, "p2"), false, "", latchkeyv1.DenyReason_DENY_REASON_NO_BINDING},
 		{"admin deletes anything", a.on(derek, pipeline, del, "p2"), true, "", 0},
 		{"an unknown service", a.on(robot, pipeline, read, ""), false, "", latchkeyv1.DenyReason_DENY_REASON_SUBJECT_UNKNOWN},
+		{"a deactivated user", a.on(eve, pipeline, read, ""), false, "", latchkeyv1.DenyReason_DENY_REASON_SUBJECT_INACTIVE},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := a.check(t, "filament", tc.req)
@@ -353,6 +361,7 @@ func TestAuthorizationRules(t *testing.T) {
 		{"a user checks itself", check(a.on(alice, pipeline, read, "")), "alice", 0},
 		{"a user checks another", check(a.on(bob, pipeline, read, "")), "alice", connect.CodePermissionDenied},
 		{"a user checks itself in another tenant", check(inGlobex), "alice", connect.CodePermissionDenied},
+		{"a deactivated user checks itself", check(a.on(eve, pipeline, read, "")), "eve", connect.CodePermissionDenied},
 		{"an operator checks", check(a.on(bob, pipeline, read, "")), "ops", connect.CodePermissionDenied},
 		{"an owner's id from a tenant checks", check(a.on(bob, pipeline, read, "")), "tenant-filament", connect.CodePermissionDenied},
 
@@ -361,6 +370,8 @@ func TestAuthorizationRules(t *testing.T) {
 
 		{"a user explains itself", explain("acme", alice), "alice", 0},
 		{"a user explains another", explain("acme", derek), "alice", connect.CodePermissionDenied},
+		{"a deactivated user explains itself", explain("acme", eve), "eve", connect.CodePermissionDenied},
+		{"a deactivated user batches on itself", batch(a.on(eve, pipeline, read, "")), "eve", connect.CodePermissionDenied},
 		{"an admin explains anyone in its tenant", explain("acme", bob), "derek", 0},
 		{"an admin explains in another tenant", explain("globex", bob), "derek", connect.CodePermissionDenied},
 		{"an owner explains", explain("acme", bob), "filament", connect.CodePermissionDenied},
