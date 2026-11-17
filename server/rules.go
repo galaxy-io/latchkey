@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 
 	"connectrpc.com/connect"
@@ -71,25 +72,37 @@ func operatorOrOwner(s *Server, c call) bool {
 	return operator(s, c)
 }
 
-// guard is the interceptor in front of every handler. It authenticates the
-// request, applies the RPC's rule, and hands the caller to the handler.
+// authenticate is the request gate. It runs once the headers arrive and
+// before the message is read, so an unauthenticated caller costs no decoding.
+// It puts the caller in the context for the guard.
+func (s *Server) authenticate(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
+	caller, err := s.auth.Authenticate(ctx, header)
+	if err != nil {
+		// The reason stays in the log: it can name the issuer expected.
+		slog.InfoContext(ctx, "request unauthenticated", "procedure", spec.Procedure, "error", err)
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
+	}
+	return context.WithValue(ctx, callerKey{}, caller), nil
+}
+
+// guard is the interceptor in front of every handler. It applies the RPC's
+// rule to the caller the gate authenticated. A request with no caller is
+// refused, so a handler mounted without the gate still fails closed.
 type guard struct{ s *Server }
 
 func (g guard) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		procedure := req.Spec().Procedure
-		caller, err := g.s.auth.Authenticate(ctx, req.Header())
-		if err != nil {
-			// The reason stays in the log: it can name the issuer expected.
-			slog.InfoContext(ctx, "request unauthenticated", "procedure", procedure, "error", err)
+		caller, ok := ctx.Value(callerKey{}).(identity.Caller)
+		if !ok {
 			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
 		}
+		procedure := req.Spec().Procedure
 		allowed, ok := rules[procedure]
 		if !ok || !allowed(g.s, call{caller: caller, msg: req.Any()}) {
 			return nil, connect.NewError(connect.CodePermissionDenied,
 				fmt.Errorf("%s may not call %s", caller.Subject, procedure))
 		}
-		return next(context.WithValue(ctx, callerKey{}, caller), req)
+		return next(ctx, req)
 	}
 }
 
@@ -107,7 +120,7 @@ func (guard) WrapStreamingHandler(connect.StreamingHandlerFunc) connect.Streamin
 
 type callerKey struct{}
 
-// actor is the request's caller as the audit log records it. The guard put
+// actor is the request's caller as the audit log records it. The gate put
 // the caller in ctx before the handler ran.
 func actor(ctx context.Context) datastore.Actor {
 	caller, _ := ctx.Value(callerKey{}).(identity.Caller)

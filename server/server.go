@@ -55,9 +55,8 @@ type Server struct {
 const (
 	// reloadTimeout bounds the snapshot reload that follows a write.
 	reloadTimeout = 5 * time.Second
-	// maxRequestBytes caps a request message. Connect reads the message
-	// before the guard runs, so the cap protects against unauthenticated
-	// callers too. The largest request, a domain push, is far smaller.
+	// maxRequestBytes caps a request message. The largest request, a domain
+	// push, is far smaller.
 	maxRequestBytes = 4 << 20
 )
 
@@ -99,9 +98,14 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 	return s, nil
 }
 
-// Mount registers the API on mux, every service behind the guard.
+// Mount registers the API on mux. Every call is authenticated before its
+// message is read, then checked against its rule.
 func (s *Server) Mount(mux *http.ServeMux) {
-	opts := connect.WithHandlerOptions(connect.WithInterceptors(guard{s}), connect.WithReadMaxBytes(maxRequestBytes))
+	opts := connect.WithHandlerOptions(
+		connect.WithRequestGate(s.authenticate),
+		connect.WithInterceptors(guard{s}),
+		connect.WithReadMaxBytes(maxRequestBytes),
+	)
 	mux.Handle(latchkeyv1connect.NewDomainServiceHandler(domainService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewTenantServiceHandler(tenantService{s}, opts))
 }

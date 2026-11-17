@@ -59,6 +59,7 @@ var (
 )
 
 type api struct {
+	url     string
 	domains latchkeyv1connect.DomainServiceClient
 	tenants latchkeyv1connect.TenantServiceClient
 	store   *sqlite.Store
@@ -84,6 +85,7 @@ func start(t *testing.T) api {
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return api{
+		url:     ts.URL,
 		domains: latchkeyv1connect.NewDomainServiceClient(ts.Client(), ts.URL),
 		tenants: latchkeyv1connect.NewTenantServiceClient(ts.Client(), ts.URL),
 		store:   store,
@@ -449,15 +451,40 @@ func TestInvalidRequests(t *testing.T) {
 	}
 }
 
-// An oversized request is refused before the guard reads its token.
+// An oversized request is refused, even from a known caller.
 func TestRequestSizeCap(t *testing.T) {
 	a := start(t)
 	huge := &latchkeyv1.RegisterDomainRequest{Domain: "filament", Version: "1.0.0", Kinds: []*latchkeyv1.Kind{
 		{Name: strings.Repeat("x", 5<<20)},
 	}}
-	_, err := a.domains.RegisterDomain(t.Context(), as("", huge))
+	_, err := a.domains.RegisterDomain(t.Context(), as("filament", huge))
 	if codeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("code = %v, want resource_exhausted", codeOf(err))
+	}
+}
+
+// A caller with no valid token is refused before its message is read: a
+// body that cannot be decoded gets unauthenticated, not invalid_argument.
+func TestAuthenticatesBeforeReading(t *testing.T) {
+	a := start(t)
+	for token, want := range map[string]int{"": http.StatusUnauthorized, "filament": http.StatusBadRequest} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+			a.url+latchkeyv1connect.DomainServiceRegisterDomainProcedure, strings.NewReader("not json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("token %q: status = %d, want %d", token, resp.StatusCode, want)
+		}
 	}
 }
 
