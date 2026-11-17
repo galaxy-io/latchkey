@@ -34,9 +34,10 @@ const retryInterval = 100 * time.Millisecond
 type Holder struct {
 	r   datastore.Reader
 	cur atomic.Pointer[engine.Snapshot]
-	// confirmed is when the whole snapshot was last known current, in Unix
-	// nanoseconds. It only moves forward.
-	confirmed atomic.Int64
+	// confirmed is when the whole snapshot was last known current. It keeps
+	// time.Now's monotonic reading, so its age ignores wall-clock changes,
+	// and it only moves forward. Nil before the first Load.
+	confirmed atomic.Pointer[time.Time]
 	// turn runs loads and reloads one at a time, each from its read to its
 	// swap. Database revisions only go up, so each read is at least as new
 	// as the one before it, and an older read can never replace a newer one.
@@ -143,11 +144,10 @@ func (h *Holder) Refresh(ctx context.Context) error {
 // Confirmed is when the whole snapshot was last known current: the start of
 // the last successful Load or Refresh. It is zero before the first Load.
 func (h *Holder) Confirmed() time.Time {
-	n := h.confirmed.Load()
-	if n == 0 {
-		return time.Time{}
+	if t := h.confirmed.Load(); t != nil {
+		return *t
 	}
-	return time.Unix(0, n)
+	return time.Time{}
 }
 
 // AtLeast returns a snapshot in which tenant is at revision rev or later
@@ -176,7 +176,11 @@ func (h *Holder) AtLeast(ctx context.Context, tenant string, rev, instanceRev ui
 		if err != nil {
 			return cur, err
 		}
-		if _, provisioned := revs.Tenants[tenant]; !provisioned && cur.InstanceRevision >= instanceRev {
+		// The database lacks the tenant, so waiting cannot help. Another
+		// request may have provisioned and loaded it since the read, so the
+		// snapshot must lack it too.
+		_, provisioned := revs.Tenants[tenant]
+		if _, held := cur.Tenants[tenant]; !provisioned && !held && cur.InstanceRevision >= instanceRev {
 			return cur, nil
 		}
 		if caughtUp(cur) {
@@ -184,7 +188,8 @@ func (h *Holder) AtLeast(ctx context.Context, tenant string, rev, instanceRev ui
 		}
 		select {
 		case <-ctx.Done():
-			return cur, ctx.Err()
+			// Another request may have caught the snapshot up meanwhile.
+			return h.Current(), ctx.Err()
 		case <-time.After(retryInterval):
 		}
 	}
@@ -218,12 +223,12 @@ func (h *Holder) catchUp(ctx context.Context, tenants []string) (datastore.Revis
 	return revs, nil
 }
 
-// confirm moves Confirmed to t, unless it is already later.
+// confirm moves Confirmed to t, unless it is already later. Both come from
+// time.Now, so the comparison uses their monotonic readings.
 func (h *Holder) confirm(t time.Time) {
-	n := t.UnixNano()
 	for {
 		old := h.confirmed.Load()
-		if old >= n || h.confirmed.CompareAndSwap(old, n) {
+		if (old != nil && !t.After(*old)) || h.confirmed.CompareAndSwap(old, &t) {
 			return
 		}
 	}

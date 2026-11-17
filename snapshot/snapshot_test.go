@@ -3,6 +3,7 @@ package snapshot
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -338,6 +339,11 @@ func TestConfirmed(t *testing.T) {
 	loadedAt := h.Confirmed()
 	if loadedAt.Before(start) {
 		t.Errorf("Confirmed = %v, before the load began at %v", loadedAt, start)
+	}
+	// The monotonic reading survives, so the staleness limit ignores
+	// wall-clock jumps. Time.String prints it as m=.
+	if !strings.Contains(loadedAt.String(), "m=") {
+		t.Errorf("Confirmed = %v lost its monotonic reading", loadedAt)
 	}
 
 	time.Sleep(time.Millisecond)
