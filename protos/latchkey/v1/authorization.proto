@@ -49,6 +49,8 @@ message CheckResponse {
 }
 
 message CheckBatchRequest {
+  // Every check names the same tenant. At most 1,000 checks. The batch waits
+  // for the highest min_revision and min_instance_revision among them.
   repeated CheckRequest checks = 1;
 }
 

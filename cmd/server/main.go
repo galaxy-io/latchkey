@@ -78,7 +78,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err := bootstrap(ctx, store, cfg.Bootstrap); err != nil {
 		return err
 	}
-	api, err := server.New(ctx, store, authenticator, cfg.Authority)
+	api, err := server.New(ctx, store, authenticator, cfg.Authority, server.WithMaxStaleness(cfg.MaxStaleness))
 	if err != nil {
 		return err
 	}

@@ -47,7 +47,7 @@ Two ship built in, and a deployment can supply its own.
 | Caller | May |
 | --- | --- |
 | Tenant Admin | Manage roles, bindings, manual groups and subjects in the tenant, explain access for any subject in it, and read its audit log |
-| Any tenant subject | Explain its own access |
+| Any tenant subject | Check and explain its own access |
 | Domain owner, from `LATCHKEY_DOMAINS` | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
 | Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller |
 | Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, create tenants by hand, and read the instance-level audit log. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |

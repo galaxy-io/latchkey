@@ -159,7 +159,8 @@ func (h *Holder) Confirmed() time.Time {
 // what moved, every retryInterval, until it is caught up or ctx ends. It
 // always returns the newest snapshot it has, with ctx's error if the wait
 // ended first or the read's if the database failed. A tenant the database
-// does not hold either is not an error: the snapshot comes back without it.
+// does not hold either ends the wait at once, whatever rev asked for: the
+// snapshot comes back without it, and no error.
 func (h *Holder) AtLeast(ctx context.Context, tenant string, rev, instanceRev uint64) (*engine.Snapshot, error) {
 	cur := h.Current()
 	if cur == nil {
@@ -175,7 +176,7 @@ func (h *Holder) AtLeast(ctx context.Context, tenant string, rev, instanceRev ui
 		if err != nil {
 			return cur, err
 		}
-		if _, provisioned := revs.Tenants[tenant]; !provisioned && rev == 0 && cur.InstanceRevision >= instanceRev {
+		if _, provisioned := revs.Tenants[tenant]; !provisioned && cur.InstanceRevision >= instanceRev {
 			return cur, nil
 		}
 		if caughtUp(cur) {

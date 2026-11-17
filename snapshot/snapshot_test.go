@@ -456,6 +456,17 @@ func TestAtLeast(t *testing.T) {
 		}
 	})
 
+	t.Run("an unknown tenant ends a revision wait", func(t *testing.T) {
+		h, _ := loaded(t)
+		start := time.Now()
+		if _, err := h.AtLeast(t.Context(), "nobody", 5, 0); err != nil {
+			t.Fatal(err)
+		}
+		if waited := time.Since(start); waited >= retryInterval {
+			t.Errorf("waited %v for a tenant the database lacks", waited)
+		}
+	})
+
 	t.Run("a database error ends the wait", func(t *testing.T) {
 		h, r := loaded(t)
 		r.failWith(errors.New("database down"))

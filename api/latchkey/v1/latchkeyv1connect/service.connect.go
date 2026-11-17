@@ -140,7 +140,7 @@ const (
 type AuthorizationServiceClient interface {
 	Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error)
 	// All-must-pass requirements and UI button state, evaluated against one
-	// snapshot.
+	// snapshot of one tenant.
 	CheckBatch(context.Context, *connect.Request[v1.CheckBatchRequest]) (*connect.Response[v1.CheckBatchResponse], error)
 	// Effective access for a subject, and why one check allows or denies.
 	// About another subject, Admin only.
@@ -205,7 +205,7 @@ func (c *authorizationServiceClient) ExplainAccess(ctx context.Context, req *con
 type AuthorizationServiceHandler interface {
 	Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error)
 	// All-must-pass requirements and UI button state, evaluated against one
-	// snapshot.
+	// snapshot of one tenant.
 	CheckBatch(context.Context, *connect.Request[v1.CheckBatchRequest]) (*connect.Response[v1.CheckBatchResponse], error)
 	// Effective access for a subject, and why one check allows or denies.
 	// About another subject, Admin only.

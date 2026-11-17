@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -50,8 +51,23 @@ type Server struct {
 	auth      identity.Authenticator
 	authority Authority
 	snap      *snapshot.Holder
+	jit       *jitSaver
 	// pollInterval is how often Run brings the snapshot up to the database.
 	pollInterval time.Duration
+	// maxStaleness is how long the snapshot may go unconfirmed before
+	// AuthorizationService answers Unavailable.
+	maxStaleness time.Duration
+}
+
+// Option configures a Server.
+type Option func(*Server)
+
+// WithMaxStaleness sets how long the snapshot may go without being
+// confirmed against the database before every check answers Unavailable,
+// so a replica cut off from the database stops serving revoked access. The
+// default is 5 minutes.
+func WithMaxStaleness(d time.Duration) Option {
+	return func(s *Server) { s.maxStaleness = d }
 }
 
 const (
@@ -63,12 +79,14 @@ const (
 	// maxRequestBytes caps a request message. The largest request, a domain
 	// push, is far smaller.
 	maxRequestBytes = 4 << 20
+	// defaultMaxStaleness is WithMaxStaleness's default.
+	defaultMaxStaleness = 5 * time.Minute
 )
 
 // New records the configured domain owners in the datastore, loads the
 // policy snapshot and returns the server. A changed owner is audited with
 // the actor "config". Every owner and operator must be a service.
-func New(ctx context.Context, store Store, auth identity.Authenticator, authority Authority) (*Server, error) {
+func New(ctx context.Context, store Store, auth identity.Authenticator, authority Authority, opts ...Option) (*Server, error) {
 	if auth == nil {
 		return nil, errors.New("server: an authenticator is required")
 	}
@@ -90,7 +108,12 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			Operators: slices.Clone(authority.Operators),
 		},
 		snap:         snapshot.New(store),
+		jit:          newJITSaver(store),
 		pollInterval: pollInterval,
+		maxStaleness: defaultMaxStaleness,
+	}
+	for _, opt := range opts {
+		opt(s)
 	}
 	_, err := store.WriteInstance(ctx, configActor, func(tx datastore.InstanceTx) error {
 		return tx.SetDomainOwners(ctx, s.authority.Owners)
@@ -104,11 +127,21 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 	return s, nil
 }
 
-// Run keeps the snapshot current until ctx ends. Every pollInterval it
-// reads every revision in one query and reloads what moved, which catches
-// writes made through other replicas and any reload that failed here. A
-// failed poll is logged and retried on the next tick.
+// Run does the server's background work until ctx ends: it keeps the
+// snapshot current and saves just-in-time users. It returns once both have
+// stopped.
 func (s *Server) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	wg.Go(func() { s.poll(ctx) })
+	wg.Go(func() { s.jit.run(ctx) })
+	wg.Wait()
+}
+
+// poll keeps the snapshot current. Every pollInterval it reads every
+// revision in one query and reloads what moved, which catches writes made
+// through other replicas and any reload that failed here. A failed poll is
+// logged and retried on the next tick.
+func (s *Server) poll(ctx context.Context) {
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 	for {
@@ -133,6 +166,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	)
 	mux.Handle(latchkeyv1connect.NewDomainServiceHandler(domainService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewTenantServiceHandler(tenantService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewAuthorizationServiceHandler(authorizationService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

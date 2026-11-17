@@ -1,6 +1,6 @@
 # Latchkey: agent guide
 
-Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService` and `TenantService` so far. The rest of the API, the SDK and the React admin UI (`ui/`) are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
+Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService` and `AuthorizationService` so far. The rest of the API, the SDK and the React admin UI (`ui/`) are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
 
 ## Skills
 

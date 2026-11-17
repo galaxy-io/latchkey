@@ -57,8 +57,9 @@ product replica.
    behind reads the revision at once rather than waiting for `NOTIFY`, then
    waits up to 2 seconds before denying.
 6. A replica that cannot confirm its revision against Postgres for 5 minutes,
-   which is configurable, answers `UNAVAILABLE`. Callers treat that as a deny,
-   so a replica cut off from the database cannot keep serving revoked access.
+   which `LATCHKEY_MAX_STALENESS` configures, answers `UNAVAILABLE`. Callers
+   treat that as a deny, so a replica cut off from the database cannot keep
+   serving revoked access.
 
 ## Failure behavior
 

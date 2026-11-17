@@ -338,3 +338,41 @@ func TestGrantsOnResource(t *testing.T) {
 		}
 	}
 }
+
+func TestIsAdmin(t *testing.T) {
+	s := fixture()
+	acmeTenant := s.Tenants[acme]
+	acmeTenant.Bindings = append(acmeTenant.Bindings,
+		Binding{ID: "b-derek-admin", RoleID: AdminRoleID, MemberType: MemberUser, MemberID: "derek"},
+		Binding{ID: "b-data-eng-admin", RoleID: AdminRoleID, MemberType: MemberGroup, MemberID: dataEngID},
+		Binding{ID: "b-ci-admin-one", RoleID: AdminRoleID, MemberType: MemberService, MemberID: ci.ID, Kind: "filament.pipeline", ResourceID: "abc123"},
+	)
+	for _, tc := range []struct {
+		name    string
+		tenant  string
+		subject Subject
+		want    bool
+	}{
+		{"direct binding", acme, derek, true},
+		{"through a group", acme, rickastley, true},
+		{"admin on one resource only", acme, ci, false},
+		{"unseen user", acme, newcomer, false},
+		{"another tenant", "globex", derek, false},
+		{"unknown tenant", "initech", derek, false},
+	} {
+		if got := s.IsAdmin(tc.tenant, tc.subject); got != tc.want {
+			t.Errorf("%s: IsAdmin = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// Inactive subjects lose Admin, and All members holding Admin does not
+	// make an unseen user an Admin.
+	acmeTenant.Subjects[derek] = SubjectRecord{Subject: derek, Active: false}
+	acmeTenant.Bindings = append(acmeTenant.Bindings, Binding{ID: "b-all-admin", RoleID: AdminRoleID, MemberType: MemberGroup, MemberID: allMembersID})
+	if s.IsAdmin(acme, derek) {
+		t.Error("an inactive subject is an Admin")
+	}
+	if s.IsAdmin(acme, newcomer) {
+		t.Error("an unseen user is an Admin through All members")
+	}
+}

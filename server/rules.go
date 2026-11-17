@@ -34,6 +34,10 @@ var rules = map[string]rule{
 	latchkeyv1connect.DomainServiceRetireKindProcedure:     operator,
 	latchkeyv1connect.DomainServiceRestoreKindProcedure:    operator,
 	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   operatorOrOwner,
+
+	latchkeyv1connect.AuthorizationServiceCheckProcedure:         ownerOrSelfCheck,
+	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    ownerOrSelfCheck,
+	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: adminOrSelfExplain,
 }
 
 // anyCaller allows every authenticated caller.
@@ -61,6 +65,12 @@ func ownsRequestedDomain(s *Server, c call) bool {
 
 // operatorOrOwner allows an operator or the owner of any domain.
 func operatorOrOwner(s *Server, c call) bool {
+	return isOwner(s, c) || operator(s, c)
+}
+
+// isOwner reports whether the caller owns any domain. Products check on
+// behalf of their users, in any tenant.
+func isOwner(s *Server, c call) bool {
 	if c.caller.Tenant != "" {
 		return false
 	}
@@ -69,7 +79,48 @@ func operatorOrOwner(s *Server, c call) bool {
 			return true
 		}
 	}
-	return operator(s, c)
+	return false
+}
+
+// isSelf reports whether a request names the caller in the caller's own
+// tenant. It reveals only the caller's own access.
+func isSelf(c call, tenant string, subject *latchkeyv1.Subject) bool {
+	s, err := subjectOf(subject)
+	return err == nil && c.caller.Tenant != "" && c.caller.Tenant == tenant && c.caller.Subject == s
+}
+
+// ownerOrSelfCheck allows a domain owner any check, and anyone else checks
+// on themselves only, every one of them in a batch.
+func ownerOrSelfCheck(s *Server, c call) bool {
+	if isOwner(s, c) {
+		return true
+	}
+	switch req := c.msg.(type) {
+	case *latchkeyv1.CheckRequest:
+		return isSelf(c, req.GetTenant(), req.GetSubject())
+	case *latchkeyv1.CheckBatchRequest:
+		for _, check := range req.GetChecks() {
+			if !isSelf(c, check.GetTenant(), check.GetSubject()) {
+				return false
+			}
+		}
+		return len(req.GetChecks()) > 0
+	}
+	return false
+}
+
+// adminOrSelfExplain allows anyone to explain their own access, and a
+// tenant Admin to explain anyone's in their tenant.
+func adminOrSelfExplain(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.ExplainAccessRequest)
+	if !ok {
+		return false
+	}
+	if isSelf(c, req.GetTenant(), req.GetSubject()) {
+		return true
+	}
+	return c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant() &&
+		s.snap.Current().IsAdmin(req.GetTenant(), c.caller.Subject)
 }
 
 // authenticate is the request gate. It runs once the headers arrive and
