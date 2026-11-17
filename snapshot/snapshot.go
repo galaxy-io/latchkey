@@ -2,6 +2,10 @@
 // read the current snapshot without locking. A reload builds a new snapshot
 // and swaps it in whole, so a check never sees half a reload, and a
 // published snapshot is never changed.
+//
+// The snapshot keeps up with the database through revisions. Refresh
+// compares every revision in one read and reloads what is behind, and
+// AtLeast waits for one tenant to reach a revision a caller wrote.
 package snapshot
 
 import (
@@ -9,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sync/semaphore"
 
@@ -20,10 +26,17 @@ import (
 // ErrNotLoaded means Load has not succeeded yet. The replica is not ready.
 var ErrNotLoaded = errors.New("snapshot: not loaded")
 
+// retryInterval paces AtLeast while the database is still behind the
+// revision it waits for.
+const retryInterval = 100 * time.Millisecond
+
 // Holder keeps the current snapshot.
 type Holder struct {
 	r   datastore.Reader
 	cur atomic.Pointer[engine.Snapshot]
+	// confirmed is when the whole snapshot was last known current, in Unix
+	// nanoseconds. It only moves forward.
+	confirmed atomic.Int64
 	// turn runs loads and reloads one at a time, each from its read to its
 	// swap. Database revisions only go up, so each read is at least as new
 	// as the one before it, and an older read can never replace a newer one.
@@ -42,11 +55,13 @@ func (h *Holder) Load(ctx context.Context) error {
 		return err
 	}
 	defer h.turn.Release(1)
+	started := time.Now()
 	snap, err := h.r.LoadSnapshot(ctx)
 	if err != nil {
 		return fmt.Errorf("snapshot: load: %w", err)
 	}
 	h.cur.Store(snap)
+	h.confirm(started)
 	return nil
 }
 
@@ -105,4 +120,110 @@ func (h *Holder) ReloadKinds(ctx context.Context) error {
 	next.InstanceRevision = rev
 	h.cur.Store(&next)
 	return nil
+}
+
+// Refresh brings the whole snapshot up to the database. One read gets the
+// revision of every tenant the snapshot holds and of the instance, and only
+// what is behind is reloaded. On success Confirmed moves to when the read
+// began. A failed Refresh leaves Confirmed alone, so a replica cut off from
+// the database can tell how long it has been.
+func (h *Holder) Refresh(ctx context.Context) error {
+	cur := h.Current()
+	if cur == nil {
+		return ErrNotLoaded
+	}
+	started := time.Now()
+	if _, err := h.catchUp(ctx, slices.Collect(maps.Keys(cur.Tenants))); err != nil {
+		return err
+	}
+	h.confirm(started)
+	return nil
+}
+
+// Confirmed is when the whole snapshot was last known current: the start of
+// the last successful Load or Refresh. It is zero before the first Load.
+func (h *Holder) Confirmed() time.Time {
+	n := h.confirmed.Load()
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n)
+}
+
+// AtLeast returns a snapshot in which tenant is at revision rev or later
+// and the instance at instanceRev or later, for a caller that needs to read
+// its own write. A zero revision asks for nothing. A tenant the snapshot
+// lacks is looked up, so one provisioned through another replica is found.
+//
+// While the snapshot is behind, AtLeast reads the revisions and reloads
+// what moved, every retryInterval, until it is caught up or ctx ends. It
+// always returns the newest snapshot it has, with ctx's error if the wait
+// ended first or the read's if the database failed. A tenant the database
+// does not hold either is not an error: the snapshot comes back without it.
+func (h *Holder) AtLeast(ctx context.Context, tenant string, rev, instanceRev uint64) (*engine.Snapshot, error) {
+	cur := h.Current()
+	if cur == nil {
+		return nil, ErrNotLoaded
+	}
+	caughtUp := func(s *engine.Snapshot) bool {
+		t, held := s.Tenants[tenant]
+		return held && t.Revision >= rev && s.InstanceRevision >= instanceRev
+	}
+	for !caughtUp(cur) {
+		revs, err := h.catchUp(ctx, []string{tenant})
+		cur = h.Current()
+		if err != nil {
+			return cur, err
+		}
+		if _, provisioned := revs.Tenants[tenant]; !provisioned && rev == 0 && cur.InstanceRevision >= instanceRev {
+			return cur, nil
+		}
+		if caughtUp(cur) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return cur, ctx.Err()
+		case <-time.After(retryInterval):
+		}
+	}
+	return cur, nil
+}
+
+// catchUp reads the revisions of tenants and of the instance, and reloads
+// each one the snapshot is behind on or holds wrongly: a tenant newly
+// provisioned, or one no longer provisioned. It returns what it read.
+func (h *Holder) catchUp(ctx context.Context, tenants []string) (datastore.Revisions, error) {
+	revs, err := h.r.Revisions(ctx, tenants)
+	if err != nil {
+		return datastore.Revisions{}, fmt.Errorf("snapshot: read revisions: %w", err)
+	}
+	cur := h.Current()
+	if revs.Instance > cur.InstanceRevision {
+		if err := h.ReloadKinds(ctx); err != nil {
+			return datastore.Revisions{}, err
+		}
+	}
+	for _, id := range tenants {
+		held, inSnapshot := cur.Tenants[id]
+		rev, inDatabase := revs.Tenants[id]
+		if inSnapshot == inDatabase && (!inDatabase || rev <= held.Revision) {
+			continue
+		}
+		if err := h.ReloadTenant(ctx, id); err != nil {
+			return datastore.Revisions{}, err
+		}
+	}
+	return revs, nil
+}
+
+// confirm moves Confirmed to t, unless it is already later.
+func (h *Holder) confirm(t time.Time) {
+	n := t.UnixNano()
+	for {
+		old := h.confirmed.Load()
+		if old >= n || h.confirmed.CompareAndSwap(old, n) {
+			return
+		}
+	}
 }

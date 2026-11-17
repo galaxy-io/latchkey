@@ -21,13 +21,15 @@ const (
 // fail makes every read fail; setting block makes LoadSnapshot read its
 // copy, then wait for the channel to close before returning it.
 type fakeReader struct {
-	mu      sync.Mutex
-	tenants map[string]*engine.Tenant
-	kinds   map[string]engine.Kind
-	inst    uint64
-	fail    error
-	block   chan struct{}
-	reading chan struct{} // closed once a blocked LoadSnapshot has read
+	mu        sync.Mutex
+	tenants   map[string]*engine.Tenant
+	kinds     map[string]engine.Kind
+	inst      uint64
+	fail      error
+	block     chan struct{}
+	reading   chan struct{} // closed once a blocked LoadSnapshot has read
+	revReads  int           // calls to Revisions
+	tenantGet int           // calls to LoadTenant
 }
 
 func (f *fakeReader) LoadSnapshot(context.Context) (*engine.Snapshot, error) {
@@ -49,6 +51,7 @@ func (f *fakeReader) LoadSnapshot(context.Context) (*engine.Snapshot, error) {
 func (f *fakeReader) LoadTenant(_ context.Context, id string) (*engine.Tenant, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.tenantGet++
 	if f.fail != nil {
 		return nil, f.fail
 	}
@@ -66,8 +69,45 @@ func (f *fakeReader) LoadKinds(context.Context) (map[string]engine.Kind, uint64,
 	return f.kinds, f.inst, f.fail
 }
 
-func (f *fakeReader) Revisions(context.Context, []string) (datastore.Revisions, error) {
-	return datastore.Revisions{}, nil
+func (f *fakeReader) Revisions(_ context.Context, ids []string) (datastore.Revisions, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.revReads++
+	if f.fail != nil {
+		return datastore.Revisions{}, f.fail
+	}
+	revs := datastore.Revisions{Tenants: map[string]uint64{}, Instance: f.inst}
+	for _, id := range ids {
+		if t, ok := f.tenants[id]; ok {
+			revs.Tenants[id] = t.Revision
+		}
+	}
+	return revs, nil
+}
+
+// calls reports how often the holder has read revisions and tenants.
+func (f *fakeReader) calls() (revisions, tenants int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.revReads, f.tenantGet
+}
+
+func (f *fakeReader) setInstance(rev uint64, kinds map[string]engine.Kind) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.inst, f.kinds = rev, kinds
+}
+
+func (f *fakeReader) failWith(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fail = err
+}
+
+func (f *fakeReader) drop(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.tenants, id)
 }
 
 func (f *fakeReader) set(id string, rev uint64) {
@@ -243,4 +283,185 @@ func TestConcurrentReloads(t *testing.T) {
 	if cur.Tenants[acme].Revision != 10 || cur.Tenants[globex].Revision != 20 {
 		t.Errorf("revisions = acme %d, globex %d; want 10 and 20", cur.Tenants[acme].Revision, cur.Tenants[globex].Revision)
 	}
+}
+
+// Refresh reloads only what moved, and shares the rest.
+func TestRefresh(t *testing.T) {
+	h, r := loaded(t)
+	before := h.Current()
+	r.set(acme, 4)
+	r.drop(globex)
+	r.setInstance(3, map[string]engine.Kind{"filament.run": {Name: "filament.run"}})
+
+	if err := h.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	cur := h.Current()
+	if cur.Tenants[acme].Revision != 4 {
+		t.Errorf("acme revision = %d, want 4", cur.Tenants[acme].Revision)
+	}
+	if _, ok := cur.Tenants[globex]; ok {
+		t.Error("a tenant no longer provisioned is still served")
+	}
+	if _, ok := cur.Kinds["filament.run"]; !ok || cur.InstanceRevision != 3 {
+		t.Errorf("kinds = %v at %d, want filament.run at 3", cur.Kinds, cur.InstanceRevision)
+	}
+	if before.Tenants[acme].Revision != 3 {
+		t.Error("the published snapshot changed")
+	}
+
+	// Nothing moved, so nothing is reloaded and nothing is published.
+	_, loadsBefore := r.calls()
+	same := h.Current()
+	if err := h.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, loads := r.calls(); loads != loadsBefore || h.Current() != same {
+		t.Error("a refresh with nothing to do reloaded a tenant")
+	}
+}
+
+// Confirmed advances on every successful Load and Refresh, and only then.
+func TestConfirmed(t *testing.T) {
+	r := newReader()
+	h := New(r)
+	if !h.Confirmed().IsZero() {
+		t.Error("confirmed before the first load")
+	}
+	if err := h.Refresh(t.Context()); !errors.Is(err, ErrNotLoaded) {
+		t.Errorf("Refresh before Load = %v, want ErrNotLoaded", err)
+	}
+	start := time.Now()
+	if err := h.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	loadedAt := h.Confirmed()
+	if loadedAt.Before(start) {
+		t.Errorf("Confirmed = %v, before the load began at %v", loadedAt, start)
+	}
+
+	time.Sleep(time.Millisecond)
+	if err := h.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	refreshed := h.Confirmed()
+	if !refreshed.After(loadedAt) {
+		t.Errorf("Confirmed = %v after a refresh, not past %v", refreshed, loadedAt)
+	}
+
+	r.failWith(errors.New("database down"))
+	if err := h.Refresh(t.Context()); err == nil {
+		t.Error("Refresh hid a read error")
+	}
+	if h.Confirmed() != refreshed {
+		t.Error("a failed refresh moved Confirmed")
+	}
+}
+
+// A refresh that read the revisions but failed to reload is not confirmed:
+// the replica knows it is behind.
+func TestRefreshFailedReloadIsNotConfirmed(t *testing.T) {
+	h, r := loaded(t)
+	confirmed := h.Confirmed()
+	r.set(acme, 4)
+	h.r = failingLoads{r}
+	if err := h.Refresh(t.Context()); err == nil {
+		t.Error("Refresh hid a reload error")
+	}
+	if h.Confirmed() != confirmed {
+		t.Error("a refresh whose reload failed moved Confirmed")
+	}
+}
+
+// failingLoads reads revisions but fails every tenant load.
+type failingLoads struct{ *fakeReader }
+
+func (failingLoads) LoadTenant(context.Context, string) (*engine.Tenant, error) {
+	return nil, errors.New("load failed")
+}
+
+func TestAtLeast(t *testing.T) {
+	t.Run("already there reads nothing", func(t *testing.T) {
+		h, r := loaded(t)
+		snap, err := h.AtLeast(t.Context(), acme, 3, 2)
+		if err != nil || snap != h.Current() {
+			t.Fatalf("AtLeast = %v, %v", snap, err)
+		}
+		if revs, _ := r.calls(); revs != 0 {
+			t.Errorf("read revisions %d times for a snapshot already there", revs)
+		}
+	})
+
+	t.Run("behind catches up at once", func(t *testing.T) {
+		h, r := loaded(t)
+		r.set(acme, 5)
+		snap, err := h.AtLeast(t.Context(), acme, 5, 0)
+		if err != nil || snap.Tenants[acme].Revision != 5 {
+			t.Fatalf("AtLeast = %v, %v; want acme at 5", snap, err)
+		}
+	})
+
+	t.Run("waits for the database", func(t *testing.T) {
+		h, r := loaded(t)
+		go func() {
+			time.Sleep(3 * retryInterval / 2)
+			r.set(acme, 6)
+		}()
+		snap, err := h.AtLeast(t.Context(), acme, 6, 0)
+		if err != nil || snap.Tenants[acme].Revision != 6 {
+			t.Fatalf("AtLeast = %v, %v; want acme at 6", snap, err)
+		}
+	})
+
+	t.Run("instance revision", func(t *testing.T) {
+		h, r := loaded(t)
+		r.setInstance(4, map[string]engine.Kind{"filament.run": {Name: "filament.run"}})
+		snap, err := h.AtLeast(t.Context(), acme, 0, 4)
+		if err != nil || snap.InstanceRevision != 4 {
+			t.Fatalf("AtLeast = %v, %v; want instance at 4", snap, err)
+		}
+	})
+
+	t.Run("times out with the newest snapshot", func(t *testing.T) {
+		h, _ := loaded(t)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*retryInterval)
+		defer cancel()
+		snap, err := h.AtLeast(ctx, acme, 99, 0)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("err = %v, want DeadlineExceeded", err)
+		}
+		if snap == nil || snap.Tenants[acme].Revision != 3 {
+			t.Errorf("snapshot = %v, want the current one", snap)
+		}
+	})
+
+	t.Run("finds a tenant provisioned elsewhere", func(t *testing.T) {
+		h, r := loaded(t)
+		const initech = "org_01HINITECH"
+		r.set(initech, 1)
+		snap, err := h.AtLeast(t.Context(), initech, 0, 0)
+		if err != nil || snap.Tenants[initech] == nil {
+			t.Fatalf("AtLeast = %v, %v; want initech loaded", snap, err)
+		}
+	})
+
+	t.Run("an unknown tenant is not an error", func(t *testing.T) {
+		h, r := loaded(t)
+		snap, err := h.AtLeast(t.Context(), "nobody", 0, 0)
+		if err != nil || snap.Tenants["nobody"] != nil {
+			t.Fatalf("AtLeast = %v, %v; want the snapshot without it", snap, err)
+		}
+		if revs, _ := r.calls(); revs != 1 {
+			t.Errorf("read revisions %d times, want once", revs)
+		}
+	})
+
+	t.Run("a database error ends the wait", func(t *testing.T) {
+		h, r := loaded(t)
+		r.failWith(errors.New("database down"))
+		snap, err := h.AtLeast(t.Context(), acme, 99, 0)
+		if err == nil || snap == nil {
+			t.Fatalf("AtLeast = %v, %v; want the current snapshot and the error", snap, err)
+		}
+	})
 }

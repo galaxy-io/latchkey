@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -126,6 +127,53 @@ func (c *cancelAfterWrite) WriteInstance(ctx context.Context, actor datastore.Ac
 		c.cancel()
 	}
 	return rev, err
+}
+
+// A write made around this server, as through another replica, reaches its
+// snapshot on the next poll.
+func TestRunPicksUpOtherWrites(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	filament := engine.Subject{Type: engine.Service, ID: "filament"}
+	s, err := New(t.Context(), store, noCallers{}, Authority{Owners: map[string]engine.Subject{"filament": filament}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pollInterval = 10 * time.Millisecond
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Run(ctx)
+	}()
+	t.Cleanup(func() { stop(); <-done })
+
+	rev, err := store.WriteInstance(t.Context(), datastore.Actor{ID: "elsewhere"}, func(tx datastore.InstanceTx) error {
+		_, _, err := tx.RegisterDomain(t.Context(), datastore.DomainSpec{
+			Name: "filament", Version: "1.0.0",
+			Kinds: []engine.Kind{{Name: "filament.pipeline", Actions: []engine.Action{engine.Read}}},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for s.snap.Current().InstanceRevision < rev {
+		if time.Now().After(deadline) {
+			t.Fatalf("snapshot still at instance revision %d, want %d", s.snap.Current().InstanceRevision, rev)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, ok := s.snap.Current().Kinds["filament.pipeline"]; !ok {
+		t.Error("the polled snapshot lacks the kind written elsewhere")
+	}
 }
 
 type noCallers struct{}

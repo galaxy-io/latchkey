@@ -50,11 +50,16 @@ type Server struct {
 	auth      identity.Authenticator
 	authority Authority
 	snap      *snapshot.Holder
+	// pollInterval is how often Run brings the snapshot up to the database.
+	pollInterval time.Duration
 }
 
 const (
 	// reloadTimeout bounds the snapshot reload that follows a write.
 	reloadTimeout = 5 * time.Second
+	// pollInterval is how often Run checks the database for changes made
+	// through other replicas, or missed here.
+	pollInterval = 5 * time.Second
 	// maxRequestBytes caps a request message. The largest request, a domain
 	// push, is far smaller.
 	maxRequestBytes = 4 << 20
@@ -84,7 +89,8 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			Owners:    maps.Clone(authority.Owners),
 			Operators: slices.Clone(authority.Operators),
 		},
-		snap: snapshot.New(store),
+		snap:         snapshot.New(store),
+		pollInterval: pollInterval,
 	}
 	_, err := store.WriteInstance(ctx, configActor, func(tx datastore.InstanceTx) error {
 		return tx.SetDomainOwners(ctx, s.authority.Owners)
@@ -96,6 +102,25 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 		return nil, fmt.Errorf("server: %w", err)
 	}
 	return s, nil
+}
+
+// Run keeps the snapshot current until ctx ends. Every pollInterval it
+// reads every revision in one query and reloads what moved, which catches
+// writes made through other replicas and any reload that failed here. A
+// failed poll is logged and retried on the next tick.
+func (s *Server) Run(ctx context.Context) {
+	ticker := time.NewTicker(s.pollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := s.snap.Refresh(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "snapshot refresh failed", "error", err, "confirmed", s.snap.Confirmed())
+			}
+		}
+	}
 }
 
 // Mount registers the API on mux. Every call is authenticated before its
