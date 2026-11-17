@@ -75,14 +75,19 @@ func Load() (Config, error) {
 		},
 	}
 
-	var err error
+	var (
+		err  error
+		errs []error
+	)
 	if cfg.Datastore, err = loadDatastore(); err != nil {
 		fail("LATCHKEY_DATASTORE", err)
 	}
-	if cfg.Authority.Owners, err = loadOwners(os.Getenv("LATCHKEY_DOMAINS")); err != nil {
+	cfg.Authority.Owners, errs = loadOwners(os.Getenv("LATCHKEY_DOMAINS"))
+	for _, err := range errs {
 		fail("LATCHKEY_DOMAINS", err)
 	}
-	if cfg.Authority.Operators, err = loadSubjects(os.Getenv("LATCHKEY_OPERATORS")); err != nil {
+	cfg.Authority.Operators, errs = loadSubjects(os.Getenv("LATCHKEY_OPERATORS"))
+	for _, err := range errs {
 		fail("LATCHKEY_OPERATORS", err)
 	}
 	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
@@ -114,38 +119,46 @@ func loadDatastore() (Datastore, error) {
 	}
 }
 
-// loadOwners reads comma-separated domain=type:id pairs.
-func loadOwners(value string) (map[string]engine.Subject, error) {
+// loadOwners reads comma-separated domain=type:id pairs. It returns a
+// problem for every bad entry, not just the first.
+func loadOwners(value string) (map[string]engine.Subject, []error) {
 	owners := map[string]engine.Subject{}
+	var errs []error
 	for _, pair := range list(value) {
 		domain, owner, ok := strings.Cut(pair, "=")
 		if !ok {
-			return nil, fmt.Errorf("%q is not domain=type:id", pair)
+			errs = append(errs, fmt.Errorf("%q is not domain=type:id", pair))
+			continue
 		}
 		subject, err := engine.ParseSubject(owner)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", domain, err)
+			errs = append(errs, fmt.Errorf("%s: %w", domain, err))
+			continue
 		}
 		if _, twice := owners[domain]; twice {
-			return nil, fmt.Errorf("%s is listed twice", domain)
+			errs = append(errs, fmt.Errorf("%s is listed twice", domain))
+			continue
 		}
 		owners[domain] = subject
 	}
-	return owners, nil
+	return owners, errs
 }
 
-// loadSubjects reads comma-separated type:id subjects.
-func loadSubjects(value string) ([]engine.Subject, error) {
+// loadSubjects reads comma-separated type:id subjects. It returns a problem
+// for every bad entry, not just the first.
+func loadSubjects(value string) ([]engine.Subject, []error) {
 	entries := list(value)
 	subjects := make([]engine.Subject, 0, len(entries))
+	var errs []error
 	for _, entry := range entries {
 		subject, err := engine.ParseSubject(entry)
 		if err != nil {
-			return nil, err
+			errs = append(errs, err)
+			continue
 		}
 		subjects = append(subjects, subject)
 	}
-	return subjects, nil
+	return subjects, errs
 }
 
 // loadBootstrap reads LATCHKEY_BOOTSTRAP_TENANT and LATCHKEY_BOOTSTRAP_ADMIN,

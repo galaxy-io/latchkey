@@ -124,18 +124,32 @@ func TestLoadRefuses(t *testing.T) {
 	}
 }
 
-// Every problem is reported, not just the first.
+// Every problem is reported, not just the first, including every bad entry
+// in a list.
 func TestLoadReportsEverything(t *testing.T) {
 	setEnv(t, map[string]string{
 		"LATCHKEY_DATASTORE":       "mysql",
-		"LATCHKEY_DOMAINS":         "filament",
-		"LATCHKEY_OPERATORS":       "ops",
+		"LATCHKEY_DOMAINS":         "broken,alchemy=alchemy,filament=service:filament",
+		"LATCHKEY_OPERATORS":       "ops,group:admins",
 		"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek",
 	})
 	_, err := Load()
-	for _, v := range []string{"LATCHKEY_DATASTORE", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS", "LATCHKEY_BOOTSTRAP_ADMIN"} {
-		if err == nil || !strings.Contains(err.Error(), v) {
-			t.Errorf("error %v does not name %s", err, v)
+	if err == nil {
+		t.Fatal("Load() succeeded, want every problem reported")
+	}
+	for _, want := range []string{
+		`LATCHKEY_DATASTORE: unknown backend "mysql"`,
+		`LATCHKEY_DOMAINS: "broken" is not domain=type:id`,
+		`LATCHKEY_DOMAINS: alchemy:`,
+		`LATCHKEY_OPERATORS: subject "ops"`,
+		`LATCHKEY_OPERATORS: subject "group:admins"`,
+		`LATCHKEY_BOOTSTRAP_ADMIN:`,
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not report %s", err, want)
 		}
+	}
+	if strings.Contains(err.Error(), "filament") {
+		t.Errorf("error %q reports the good entry", err)
 	}
 }
