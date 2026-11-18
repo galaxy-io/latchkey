@@ -1,6 +1,6 @@
 # Latchkey: agent guide
 
-Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService` and `AuthorizationService` so far. The rest of the API, the SDK and the React admin UI (`ui/`) are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
+Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService` and `AuthorizationService` so far. The SDK (`sdk/`) has registration so far. The rest of the API, the rest of the SDK and the React admin UI (`ui/`) are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
 
 ## Skills
 
@@ -21,7 +21,11 @@ The design calls for two binaries under `cmd/`, sharing wiring in `cmd/internal/
 - `cmd/server` serves the ConnectRPC API and the embedded admin UI. `-migrate` applies datastore migrations and exits. `LATCHKEY_BOOTSTRAP_TENANT` with `LATCHKEY_BOOTSTRAP_ADMIN` provisions the first tenant and binds its first Admin when the tenant is created. Who may call each RPC is one table, `rules` in `server/rules.go`. An RPC with no entry is denied, and a test fails for any served RPC that lacks one.
 - `cmd/latchkey` is the CLI, a thin client of the management API (`docs/pages/guides/usage/cli.mdx`).
 
-Embedded mode is the same Go packages called in process by a product. Products import the SDK and the generated extension descriptors, so keep the SDK's dependencies light.
+Embedded mode is the same Go packages called in process by a product.
+
+## SDK
+
+Products import `sdk/` as `latchkeysdk`, along with the generated extension descriptors in `api/`. It lives in the root module for now, and stays ready to become its own module. Its dependencies outside the standard library are limited to `api/`, Connect, protobuf and `golang.org/x/sync`, and `TestImportsStayLight` in `sdk/imports_test.go` fails on anything else. Never import the server, engine or datastore packages from `sdk/`. Widen that list only on purpose.
 
 ## API and datastore
 

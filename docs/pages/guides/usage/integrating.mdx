@@ -93,7 +93,8 @@ service IngestionService {
 - `id_field` is a field path. A repeated path such as `graph.nodes[]` expands
   to one requirement per element.
 - `resolve_parent` names a child kind whose id is in `id_field`. The check
-  runs on its parent, which the product's parent resolver finds.
+  runs on the requirement's kind, an ancestor of the child at any depth,
+  which the product's parent resolver finds.
 
 `if_set` and `unless_set` cover requests that take either an existing
 resource or raw input. Filament's DiscoverResources needs `use` on a
@@ -133,20 +134,72 @@ domain name. It can also write `latchkey.manifest.json` for
 
 ## Register at startup
 
-The product passes its service list explicitly, so the SDK never scans protos
-pulled in from dependencies. Each product registers one domain, such as
-`filament`, and pushes its kinds under it when it starts. Latchkey never
-pulls.
+Products import the SDK as `latchkeysdk`.
 
 ```go
-reg, err := latchkeysdk.NewRegistration("filament",
+import latchkeysdk "github.com/galaxy-io/latchkey/sdk"
+```
+
+The product passes its service list explicitly, so the SDK never scans protos
+pulled in from dependencies. Each product registers one domain, such as
+`filament`, with the semver of its build, and pushes its kinds under it when
+it starts. Latchkey never pulls.
+
+```go
+reg, err := latchkeysdk.NewRegistration("filament", version, []protoreflect.ServiceDescriptor{
     ingestionv1.File_ingestion_v1_service_proto.Services().ByName("IngestionService"),
     metricsv1.File_metrics_v1_metrics_proto.Services().ByName("MetricsService"),
     authv1.File_auth_v1_service_proto.Services().ByName("AuthService"),
-)
-if err != nil { log.Fatal(err) } // unannotated RPC or bad field path, refuse to start
-go reg.PushUntilDone(ctx, az)    // RegisterDomain with retries; readiness waits for it, a failure never crashes the process
+})
+if err != nil { log.Fatal(err) } // the annotations are wrong, so refuse to start
+go reg.PushUntilDone(ctx, domains) // a DomainServiceClient, retried until it succeeds
 ```
+
+`NewRegistration` checks every annotation once and refuses to start the
+product when any is wrong. The error lists every problem, not only the first.
+
+- A method has none of `requires`, `public: true` and `authenticated: true`,
+  or more than one.
+- A kind is not `<domain>.<type>`, has no actions, names an action outside
+  the vocabulary, sets `retired`, or is declared twice with different
+  attributes. Declaring the same kind identically in two services is fine.
+- A child kind is resource scoped, is its own parent, names a parent no
+  service declares, or sits in a parent loop.
+- A requirement has no kind and its service declares none to default to.
+- A requirement names a kind no service declares, or an action its kind does
+  not support.
+- `update`, `delete`, `invoke` or `use` has no `id_field`, or `read` or
+  `create` has one. Those two are checked on the tenant.
+- `update`, `delete`, `invoke` or `use` names a child kind directly. Check the
+  top of its parent chain with `resolve_parent` naming the child instead.
+- A field path names a missing field, enters a map, uses `[]` on a field that
+  is not a list, or crosses a repeated field without `[]`. An `id_field` ends
+  in a string. `if_set` and `unless_set` take no `[]`, and a requirement sets
+  at most one of them.
+- Every requirement of a method has `if_set` or `unless_set`, unless an
+  `if_set` and an `unless_set` name the same field. Otherwise a request could
+  meet no requirement at all.
+- A client or bidirectional stream has an `id_field`, `if_set` or
+  `unless_set`. The stream is checked on its first message, so only tenant
+  checks fit it.
+- `resolve_parent` names a kind no service declares or a kind that does not
+  descend from the requirement's kind, or sits on `read` or `create`.
+- An annotation carries fields the SDK does not know, because the product's
+  protos were built against a newer `options.proto`. Upgrade the SDK.
+- A retired kind or action is still declared or belongs to another domain,
+  `WithRetiredActions` names no actions, or a kind is given to both
+  `WithRetiredKinds` and `WithRetiredActions`.
+- The domain, version or service list is empty, or a service is nil.
+
+`PushUntilDone` calls `RegisterDomain` and retries every failure, waiting 1
+second and then twice as long each time, up to 30 seconds. It returns once a
+push succeeds or its context ends, and a failed push never crashes the
+product, even one whose registrar panics. A failure that needs a fix, such as
+a domain with no owner, an invalid push or a panicking registrar, is logged
+as an error, and other failures as warnings.
+`reg.Ready()` reports whether a push has succeeded, so the product's
+readiness probe waits for it. `reg.Push` pushes once, for a product that
+handles retries itself.
 
 `RegisterDomain` accepts a push only when the caller owns the domain, every
 kind is `<domain>.<type>`, every action is in the shared vocabulary
@@ -157,9 +210,12 @@ version.
   version it has seen, and a push from an older version changes nothing, so
   old pods restarting during a rollout cannot flip a kind back.
 - A push from the newest version can add kinds and actions and change a
-  kind's attributes. Actions are removed only through `retired_actions`, and
-  never while a custom role names them. A binding left granting nothing
-  denies.
+  kind's attributes. Actions are removed only through
+  `latchkeysdk.WithRetiredActions`, and never while a custom role names them.
+  Kinds are retired with `latchkeysdk.WithRetiredKinds`. A binding left
+  granting nothing denies.
+- Retiring a kind Latchkey has never stored changes nothing, so a product
+  that once retired a kind still registers on a fresh install.
 - An unchanged push writes nothing, so the push on every boot is free.
 
 ## Install the interceptor
@@ -180,7 +236,7 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
     The SDK reads the service descriptors the product passed in. Any method
     without `requires`, `public: true` or `authenticated: true` stops startup.
     Registration hands back the handler option, so a handler cannot be
-    mounted without the interceptor. `latchkeytest.AssertMuxCovered` fails a
+    mounted without the interceptor. `sdktest.AssertMuxCovered` fails a
     test when a mounted Connect path belongs to an unregistered service.
   </Step>
   <Step title="Each request">
@@ -191,11 +247,20 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
     annotation, an unknown method or a missing schema is denied, so anything
     the startup check missed fails closed. Empty ids are rejected with
     `INVALID_ARGUMENT`, repeated ids are counted once, and a request that
-    needs more than 1,000 checks is rejected.
+    needs more than 1,000 checks is rejected. A request that yields no
+    checks at all, such as one whose only requirement expands an empty list,
+    is denied.
+
+    `if_set` and `unless_set` follow protobuf presence. A message field or an
+    `optional` field is set when present, even at its zero value. Any other
+    field is set when it is not empty, so an empty string, zero, false and an
+    empty list or map count as unset.
   </Step>
   <Step title="Parent resolver">
-    For a `resolve_parent` requirement the SDK calls the product's resolver,
-    `func(ctx, tenant, childID) (parentID, error)`, and checks the parent.
+    For a `resolve_parent` requirement the SDK calls the product's resolver
+    for the child kind, `func(ctx, tenant, childID) (parentID, error)`, and
+    checks the id it returns. The resolver returns the id of the kind the
+    requirement checks, the top of the chain for a grandchild.
     Any error or empty result denies. The resolver describes the domain and
     never evaluates policy. Callers cannot lie about a child's parent,
     because the product looks it up within the tenant.
@@ -279,6 +344,6 @@ so the SDK passes every request through, exactly as today.
 - [ ] The subject function maps machine users to `service:` subjects.
 - [ ] The tenant function returns the platform or IdP tenant id.
 - [ ] Every route outside Connect is wrapped with `latchkeysdk.HTTP`.
-- [ ] `latchkeytest.AssertMuxCovered` runs in the server's tests.
+- [ ] `sdktest.AssertMuxCovered` runs in the server's tests.
 - [ ] Embedded on Postgres, `latchkeypg.PurgeResource` runs inside each delete transaction and the product role holds `latchkey_purger`.
 - [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote` or `embedded`.
