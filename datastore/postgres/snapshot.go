@@ -112,7 +112,7 @@ func loadKinds(ctx context.Context, q *sqlcgen.Queries) (map[string]engine.Kind,
 	}
 	kinds := make(map[string]engine.Kind, len(rows))
 	for _, r := range rows {
-		kinds[r.Name] = policy.Kind(r.Name, r.Actions, r.AdminOnly, r.ResourceScoped, r.ParentKind.String, r.Retired)
+		kinds[r.Name] = policy.Kind(r.Name, r.Actions, r.AdminOnly, r.ResourceScoped, r.ParentKind.String, r.DisplayName.String, r.Retired)
 	}
 	return kinds, policy.Revision(rev), nil
 }

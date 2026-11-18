@@ -23,6 +23,14 @@ const (
 
 var file_latchkey_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
+		ExtendedType:  (*descriptorpb.FileOptions)(nil),
+		ExtensionType: (*Domain)(nil),
+		Field:         50005,
+		Name:          "latchkey.v1.domain",
+		Tag:           "bytes,50005,opt,name=domain",
+		Filename:      "latchkey/v1/options.proto",
+	},
+	{
 		ExtendedType:  (*descriptorpb.ServiceOptions)(nil),
 		ExtensionType: ([]*Kind)(nil),
 		Field:         50001,
@@ -56,13 +64,21 @@ var file_latchkey_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 	},
 }
 
+// Extension fields to descriptorpb.FileOptions.
+var (
+	// The product the file's kinds belong to: its name, display name and logo.
+	//
+	// optional latchkey.v1.Domain domain = 50005;
+	E_Domain = &file_latchkey_v1_options_proto_extTypes[0]
+)
+
 // Extension fields to descriptorpb.ServiceOptions.
 var (
 	// The kinds this service's RPCs act on. The first is the default kind for
 	// its requirements.
 	//
 	// repeated latchkey.v1.Kind kind = 50001;
-	E_Kind = &file_latchkey_v1_options_proto_extTypes[0]
+	E_Kind = &file_latchkey_v1_options_proto_extTypes[1]
 )
 
 // Extension fields to descriptorpb.MethodOptions.
@@ -71,22 +87,23 @@ var (
 	// snapshot.
 	//
 	// repeated latchkey.v1.Requirement requires = 50002;
-	E_Requires = &file_latchkey_v1_options_proto_extTypes[1]
+	E_Requires = &file_latchkey_v1_options_proto_extTypes[2]
 	// No caller needed (sign-in RPCs).
 	//
 	// optional bool public = 50003;
-	E_Public = &file_latchkey_v1_options_proto_extTypes[2]
+	E_Public = &file_latchkey_v1_options_proto_extTypes[3]
 	// Any authenticated caller of the tenant, no permission (GetSession).
 	//
 	// optional bool authenticated = 50004;
-	E_Authenticated = &file_latchkey_v1_options_proto_extTypes[3]
+	E_Authenticated = &file_latchkey_v1_options_proto_extTypes[4]
 )
 
 var File_latchkey_v1_options_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"\x19latchkey/v1/options.proto\x12\vlatchkey.v1\x1a google/protobuf/descriptor.proto\x1a\x18latchkey/v1/common.proto:H\n" +
+	"\x19latchkey/v1/options.proto\x12\vlatchkey.v1\x1a google/protobuf/descriptor.proto\x1a\x18latchkey/v1/common.proto:K\n" +
+	"\x06domain\x12\x1c.google.protobuf.FileOptions\x18Ն\x03 \x01(\v2\x13.latchkey.v1.DomainR\x06domain:H\n" +
 	"\x04kind\x12\x1f.google.protobuf.ServiceOptions\x18ц\x03 \x03(\v2\x11.latchkey.v1.KindR\x04kind:V\n" +
 	"\brequires\x12\x1e.google.protobuf.MethodOptions\x18҆\x03 \x03(\v2\x18.latchkey.v1.RequirementR\brequires:8\n" +
 	"\x06public\x12\x1e.google.protobuf.MethodOptions\x18ӆ\x03 \x01(\bR\x06public:F\n" +
@@ -94,22 +111,26 @@ const file_latchkey_v1_options_proto_rawDesc = "" +
 	"\x0fcom.latchkey.v1B\fOptionsProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var file_latchkey_v1_options_proto_goTypes = []any{
-	(*descriptorpb.ServiceOptions)(nil), // 0: google.protobuf.ServiceOptions
-	(*descriptorpb.MethodOptions)(nil),  // 1: google.protobuf.MethodOptions
-	(*Kind)(nil),                        // 2: latchkey.v1.Kind
-	(*Requirement)(nil),                 // 3: latchkey.v1.Requirement
+	(*descriptorpb.FileOptions)(nil),    // 0: google.protobuf.FileOptions
+	(*descriptorpb.ServiceOptions)(nil), // 1: google.protobuf.ServiceOptions
+	(*descriptorpb.MethodOptions)(nil),  // 2: google.protobuf.MethodOptions
+	(*Domain)(nil),                      // 3: latchkey.v1.Domain
+	(*Kind)(nil),                        // 4: latchkey.v1.Kind
+	(*Requirement)(nil),                 // 5: latchkey.v1.Requirement
 }
 var file_latchkey_v1_options_proto_depIdxs = []int32{
-	0, // 0: latchkey.v1.kind:extendee -> google.protobuf.ServiceOptions
-	1, // 1: latchkey.v1.requires:extendee -> google.protobuf.MethodOptions
-	1, // 2: latchkey.v1.public:extendee -> google.protobuf.MethodOptions
-	1, // 3: latchkey.v1.authenticated:extendee -> google.protobuf.MethodOptions
-	2, // 4: latchkey.v1.kind:type_name -> latchkey.v1.Kind
-	3, // 5: latchkey.v1.requires:type_name -> latchkey.v1.Requirement
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	4, // [4:6] is the sub-list for extension type_name
-	0, // [0:4] is the sub-list for extension extendee
+	0, // 0: latchkey.v1.domain:extendee -> google.protobuf.FileOptions
+	1, // 1: latchkey.v1.kind:extendee -> google.protobuf.ServiceOptions
+	2, // 2: latchkey.v1.requires:extendee -> google.protobuf.MethodOptions
+	2, // 3: latchkey.v1.public:extendee -> google.protobuf.MethodOptions
+	2, // 4: latchkey.v1.authenticated:extendee -> google.protobuf.MethodOptions
+	3, // 5: latchkey.v1.domain:type_name -> latchkey.v1.Domain
+	4, // 6: latchkey.v1.kind:type_name -> latchkey.v1.Kind
+	5, // 7: latchkey.v1.requires:type_name -> latchkey.v1.Requirement
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	5, // [5:8] is the sub-list for extension type_name
+	0, // [0:5] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -126,7 +147,7 @@ func file_latchkey_v1_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_latchkey_v1_options_proto_rawDesc), len(file_latchkey_v1_options_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   0,
-			NumExtensions: 4,
+			NumExtensions: 5,
 			NumServices:   0,
 		},
 		GoTypes:           file_latchkey_v1_options_proto_goTypes,

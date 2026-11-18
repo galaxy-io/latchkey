@@ -6,7 +6,7 @@
 SELECT revision FROM instance_revision;
 
 -- name: ListKinds :many
-SELECT name, actions, admin_only, resource_scoped, parent_kind,
+SELECT name, actions, admin_only, resource_scoped, parent_kind, display_name,
        (retired_at IS NOT NULL)::bool AS retired
   FROM kinds;
 

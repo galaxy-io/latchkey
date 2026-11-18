@@ -17,6 +17,11 @@ message RegisterDomainRequest {
   // Kind name to the actions it no longer supports. Refused while a custom
   // role names them.
   map<string, ActionList> retired_actions = 5;
+  // What people see, such as "Filament". Empty keeps the stored one.
+  string display_name = 6;
+  // The product's logo, as Domain.logo_url describes. Empty keeps the stored
+  // one.
+  string logo_url = 7;
 }
 
 message RegisterDomainResponse {
@@ -24,6 +29,16 @@ message RegisterDomainResponse {
   bool changed = 1;
   // The newest version Latchkey has accepted for this domain.
   string newest_version = 2;
+  uint64 instance_revision = 3;
+}
+
+message ListDomainsRequest {
+  PaginationRequest pagination = 1;
+}
+
+message ListDomainsResponse {
+  repeated Domain domains = 1;
+  PaginationResponse pagination = 2;
   uint64 instance_revision = 3;
 }
 

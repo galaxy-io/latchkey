@@ -41,6 +41,8 @@ service AuthorizationService {
 service DomainService {
   // Idempotent and additive. Only the domain's configured owner may push.
   rpc RegisterDomain(RegisterDomainRequest) returns (RegisterDomainResponse);
+  // Every registered domain with its display name and logo, in name order.
+  rpc ListDomains(ListDomainsRequest) returns (ListDomainsResponse);
   rpc ListKinds(ListKindsRequest) returns (ListKindsResponse);
   // Operators only.
   rpc RetireKind(RetireKindRequest) returns (RetireKindResponse);

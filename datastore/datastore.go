@@ -30,6 +30,7 @@ type Store interface {
 	Writer
 	DirectoryWriter
 	AuditReader
+	DomainReader
 }
 
 // Lifecycle opens, upgrades and checks the database.
@@ -78,6 +79,21 @@ type Reader interface {
 	// instance, for read-your-writes and the polling backstop. A tenant that
 	// is not provisioned is left out of the map.
 	Revisions(ctx context.Context, tenantIDs []string) (Revisions, error)
+}
+
+// DomainReader reads the registered domains. Domains decide nothing, so the
+// snapshot never holds them.
+type DomainReader interface {
+	// ListDomains returns every registered domain in name order.
+	ListDomains(ctx context.Context) ([]Domain, error)
+}
+
+// Domain is a registered product: the prefix of its kind names, and what
+// people see for it.
+type Domain struct {
+	Name        string
+	DisplayName string // empty shows the name as it is
+	LogoURL     string // empty shows no logo
 }
 
 // AuditReader reads the audit log. The log lives only in the database, so

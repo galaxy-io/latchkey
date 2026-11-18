@@ -378,6 +378,42 @@ func TestRetireAndRestoreKind(t *testing.T) {
 	}
 }
 
+func TestListDomains(t *testing.T) {
+	a := start(t)
+	kinds := filamentKinds()
+	kinds[0].DisplayName = "Pipeline"
+	register(t, a, "filament", &latchkeyv1.RegisterDomainRequest{
+		Domain: "filament", Version: "1.0.0", Kinds: kinds,
+		DisplayName: "Filament", LogoUrl: "https://example.com/filament.svg",
+	})
+	register(t, a, "alchemy", &latchkeyv1.RegisterDomainRequest{Domain: "alchemy", Version: "1.0.0", Kinds: []*latchkeyv1.Kind{
+		{Name: "alchemy.model", Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_READ}},
+	}})
+
+	resp, err := a.domains.ListDomains(t.Context(), as("alice", &latchkeyv1.ListDomainsRequest{}))
+	if err != nil {
+		t.Fatalf("ListDomains: %v", err)
+	}
+	got := resp.Msg.GetDomains()
+	if len(got) != 2 || got[0].GetName() != "alchemy" || got[0].GetDisplayName() != "" || got[1].GetName() != "filament" {
+		t.Fatalf("domains = %v, want alchemy with no display name, then filament", got)
+	}
+	if got[1].GetDisplayName() != "Filament" || got[1].GetLogoUrl() != "https://example.com/filament.svg" {
+		t.Errorf("filament = %v", got[1])
+	}
+	if list := listKinds(t, a, &latchkeyv1.ListKindsRequest{Domain: "filament"}); list.GetKinds()[0].GetDisplayName() != "Pipeline" {
+		t.Errorf("pipeline = %v, want display name Pipeline", list.GetKinds()[0])
+	}
+
+	// A logo the UI could not show safely is refused.
+	_, err = a.domains.RegisterDomain(t.Context(), as("filament", &latchkeyv1.RegisterDomainRequest{
+		Domain: "filament", Version: "1.1.0", LogoUrl: "javascript:alert(1)",
+	}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a script logo = %v, want InvalidArgument", err)
+	}
+}
+
 func TestListKindsFiltersAndPages(t *testing.T) {
 	a := start(t)
 	register(t, a, "filament", &latchkeyv1.RegisterDomainRequest{Domain: "filament", Version: "1.0.0", Kinds: filamentKinds()})

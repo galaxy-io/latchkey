@@ -56,6 +56,8 @@ type Domain struct {
 	NewestVersion pgtype.Text
 	DbRole        pgtype.Text
 	RegisteredAt  pgtype.Timestamptz
+	DisplayName   pgtype.Text
+	LogoUrl       pgtype.Text
 }
 
 type Group struct {
@@ -88,6 +90,7 @@ type Kind struct {
 	ResourceScoped bool
 	ParentKind     pgtype.Text
 	RetiredAt      pgtype.Timestamptz
+	DisplayName    pgtype.Text
 }
 
 type Role struct {

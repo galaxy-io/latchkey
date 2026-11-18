@@ -44,6 +44,28 @@ func (d domainService) RegisterDomain(ctx context.Context, req *connect.Request[
 	}), nil
 }
 
+// ListDomains reads the store, in name order. Domains decide nothing, so the
+// snapshot never holds them.
+func (d domainService) ListDomains(ctx context.Context, req *connect.Request[latchkeyv1.ListDomainsRequest]) (*connect.Response[latchkeyv1.ListDomainsResponse], error) {
+	domains, err := d.store.ListDomains(ctx)
+	if err != nil {
+		return nil, apiError(ctx, err)
+	}
+	page, pagination, err := paginate(domains, req.Msg.GetPagination())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	resp := &latchkeyv1.ListDomainsResponse{
+		Domains:          make([]*latchkeyv1.Domain, len(page)),
+		Pagination:       pagination,
+		InstanceRevision: d.snap.Current().InstanceRevision,
+	}
+	for i, dom := range page {
+		resp.Domains[i] = &latchkeyv1.Domain{Name: dom.Name, DisplayName: dom.DisplayName, LogoUrl: dom.LogoURL}
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // ListKinds answers from the snapshot, in name order.
 func (d domainService) ListKinds(_ context.Context, req *connect.Request[latchkeyv1.ListKindsRequest]) (*connect.Response[latchkeyv1.ListKindsResponse], error) {
 	snap := d.snap.Current()
@@ -112,6 +134,8 @@ func domainSpec(req *latchkeyv1.RegisterDomainRequest) (datastore.DomainSpec, er
 		Kinds:          make([]engine.Kind, len(req.GetKinds())),
 		RetiredKinds:   req.GetRetiredKinds(),
 		RetiredActions: make(map[string][]engine.Action, len(req.GetRetiredActions())),
+		DisplayName:    req.GetDisplayName(),
+		LogoURL:        req.GetLogoUrl(),
 	}
 	for i, k := range req.GetKinds() {
 		actions, err := actionsOf(k.GetActions())
@@ -124,6 +148,7 @@ func domainSpec(req *latchkeyv1.RegisterDomainRequest) (datastore.DomainSpec, er
 			AdminOnly:      k.GetAdminOnly(),
 			ResourceScoped: k.GetResourceScoped(),
 			ParentKind:     k.GetParentKind(),
+			DisplayName:    k.GetDisplayName(),
 		}
 	}
 	for kind, list := range req.GetRetiredActions() {

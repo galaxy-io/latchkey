@@ -191,7 +191,7 @@ func (q *Queries) ListGroups(ctx context.Context, tenantID string) ([]*ListGroup
 }
 
 const listKinds = `-- name: ListKinds :many
-SELECT name, actions, admin_only, resource_scoped, parent_kind, retired_at FROM kinds
+SELECT name, actions, admin_only, resource_scoped, parent_kind, display_name, retired_at FROM kinds
 `
 
 type ListKindsRow struct {
@@ -200,6 +200,7 @@ type ListKindsRow struct {
 	AdminOnly      int64
 	ResourceScoped int64
 	ParentKind     sql.NullString
+	DisplayName    sql.NullString
 	RetiredAt      sql.NullString
 }
 
@@ -219,6 +220,7 @@ func (q *Queries) ListKinds(ctx context.Context) ([]*ListKindsRow, error) {
 			&i.AdminOnly,
 			&i.ResourceScoped,
 			&i.ParentKind,
+			&i.DisplayName,
 			&i.RetiredAt,
 		); err != nil {
 			return nil, err

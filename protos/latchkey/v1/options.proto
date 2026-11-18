@@ -10,10 +10,15 @@ import "latchkey/v1/common.proto";
 // what its interceptor enforces. See
 // docs/pages/guides/usage/integrating.mdx.
 //
-// Field numbers 50001-50004 sit in the range protobuf reserves for in-house
+// Field numbers 50001-50005 sit in the range protobuf reserves for in-house
 // use. Register numbers in protobuf's global extension registry before the
 // first public release, so Latchkey options cannot collide with another
 // library's.
+
+extend google.protobuf.FileOptions {
+  // The product the file's kinds belong to: its name, display name and logo.
+  Domain domain = 50005;
+}
 
 extend google.protobuf.ServiceOptions {
   // The kinds this service's RPCs act on. The first is the default kind for

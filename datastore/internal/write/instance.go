@@ -55,7 +55,10 @@ func (t *instanceTx) SetDomainOwners(ctx context.Context, owners map[string]engi
 }
 
 func domainAudit(d Domain) domainPayload {
-	return domainPayload{Name: d.Name, Owner: subjectRef{Type: string(d.Owner.Type), ID: d.Owner.ID}}
+	return domainPayload{
+		Name: d.Name, Owner: subjectRef{Type: string(d.Owner.Type), ID: d.Owner.ID},
+		DisplayName: d.DisplayName, LogoURL: d.LogoURL,
+	}
 }
 
 func (t *instanceTx) RegisterDomain(ctx context.Context, d datastore.DomainSpec) (_ bool, _ string, err error) {
@@ -65,6 +68,12 @@ func (t *instanceTx) RegisterDomain(ctx context.Context, d datastore.DomainSpec)
 	}
 	version, err := canonicalVersion(d.Version)
 	if err != nil {
+		return false, "", err
+	}
+	if err := checkDisplayName("domain "+d.Name, d.DisplayName); err != nil {
+		return false, "", err
+	}
+	if err := checkLogoURL(d.Name, d.LogoURL); err != nil {
 		return false, "", err
 	}
 	dom, found, err := t.q.GetDomain(ctx, d.Name)
@@ -86,6 +95,10 @@ func (t *instanceTx) RegisterDomain(ctx context.Context, d datastore.DomainSpec)
 	if err != nil {
 		return false, "", err
 	}
+	displayed, err := t.setDomainDisplay(ctx, dom, d)
+	if err != nil {
+		return false, "", err
+	}
 	// The version decides nothing, so a newer one is stored without a change.
 	if dom.NewestVersion == "" || semver.Compare(version, dom.NewestVersion) > 0 {
 		if err := t.q.SetDomainVersion(ctx, d.Name, version); err != nil {
@@ -93,7 +106,23 @@ func (t *instanceTx) RegisterDomain(ctx context.Context, d datastore.DomainSpec)
 		}
 		dom.NewestVersion = version
 	}
-	return upserted || retired, dom.NewestVersion, nil
+	return upserted || retired || displayed, dom.NewestVersion, nil
+}
+
+// setDomainDisplay stores a pushed display name and logo. A field the push
+// leaves empty keeps the stored one.
+func (t *instanceTx) setDomainDisplay(ctx context.Context, dom Domain, d datastore.DomainSpec) (bool, error) {
+	next := dom
+	next.DisplayName = cmp.Or(d.DisplayName, dom.DisplayName)
+	next.LogoURL = cmp.Or(d.LogoURL, dom.LogoURL)
+	if next.DisplayName == dom.DisplayName && next.LogoURL == dom.LogoURL {
+		return false, nil
+	}
+	if err := t.q.SetDomainDisplay(ctx, d.Name, next.DisplayName, next.LogoURL); err != nil {
+		return false, err
+	}
+	t.record("domain.display", domainAudit(dom), domainAudit(next))
+	return true, nil
 }
 
 // upsertKinds adds new kinds and new actions, parents before children.
@@ -126,6 +155,9 @@ func (t *instanceTx) upsertKinds(ctx context.Context, d datastore.DomainSpec) (b
 		}
 		next := k
 		next.Retired = before.Retired
+		if next.DisplayName == "" {
+			next.DisplayName = before.DisplayName
+		}
 		next.Actions = actions(append(slices.Clone(before.Actions), k.Actions...))
 		if found && sameKind(before, next) {
 			continue
@@ -312,6 +344,9 @@ func checkKind(domain string, k engine.Kind) error {
 	if len(k.Actions) == 0 {
 		return fmt.Errorf("%w: kind %q has no actions", datastore.ErrInvalid, k.Name)
 	}
+	if err := checkDisplayName("kind "+k.Name, k.DisplayName); err != nil {
+		return err
+	}
 	for _, a := range k.Actions {
 		if !a.Valid() {
 			return fmt.Errorf("%w: kind %q action %q", datastore.ErrInvalid, k.Name, a)
@@ -362,5 +397,6 @@ func actions(as []engine.Action) []engine.Action {
 
 func sameKind(a, b engine.Kind) bool {
 	return slices.Equal(actions(slices.Clone(a.Actions)), b.Actions) &&
-		a.AdminOnly == b.AdminOnly && a.ResourceScoped == b.ResourceScoped && a.ParentKind == b.ParentKind
+		a.AdminOnly == b.AdminOnly && a.ResourceScoped == b.ResourceScoped && a.ParentKind == b.ParentKind &&
+		a.DisplayName == b.DisplayName
 }

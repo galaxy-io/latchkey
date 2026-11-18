@@ -8,7 +8,7 @@ SELECT revision FROM instance_revision;
 
 -- Actions are a JSON array; booleans are 0 or 1.
 -- name: ListKinds :many
-SELECT name, actions, admin_only, resource_scoped, parent_kind, retired_at FROM kinds;
+SELECT name, actions, admin_only, resource_scoped, parent_kind, display_name, retired_at FROM kinds;
 
 -- name: ListTenantRevisions :many
 SELECT tenant_id, revision FROM access_revision

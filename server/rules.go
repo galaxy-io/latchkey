@@ -31,6 +31,7 @@ type rule func(s *Server, c call) bool
 // is denied.
 var rules = map[string]rule{
 	latchkeyv1connect.DomainServiceRegisterDomainProcedure: ownsRequestedDomain,
+	latchkeyv1connect.DomainServiceListDomainsProcedure:    anyCaller,
 	latchkeyv1connect.DomainServiceListKindsProcedure:      anyCaller,
 	latchkeyv1connect.DomainServiceRetireKindProcedure:     operator,
 	latchkeyv1connect.DomainServiceRestoreKindProcedure:    operator,

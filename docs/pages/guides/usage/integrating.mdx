@@ -34,11 +34,42 @@ Until it is, vendor `protos/latchkey/v1` or point buf at a local checkout.
 </Note>
 
 Products do not generate Go code for the Latchkey protos. They import the
-Latchkey Go module for the extension descriptors `latchkeyv1.E_Kind`,
-`latchkeyv1.E_Requires`, `latchkeyv1.E_Public` and
+Latchkey Go module for the extension descriptors `latchkeyv1.E_Domain`,
+`latchkeyv1.E_Kind`, `latchkeyv1.E_Requires`, `latchkeyv1.E_Public` and
 `latchkeyv1.E_Authenticated`, so every product uses the same generated types.
 Go needs no new generator, because `protoc-gen-go` already embeds the full
 descriptors in the generated files, custom options included.
+
+## Name the domain
+
+The domain is the prefix of every kind name. The file that holds your
+services can say how people see it. The admin UI shows the display name and
+logo wherever it shows your kinds, and each kind's own display name beside
+the logo.
+
+```proto
+option (latchkey.v1.domain) = {
+  name: "filament"
+  display_name: "Filament"
+  logo_url: "https://cdn.example.com/filament/logo.svg"
+};
+```
+
+Every field is optional. Latchkey invents nothing for what you leave out.
+
+| Unset | The UI shows |
+| --- | --- |
+| A domain's `display_name` | The domain as it is, such as `acme` |
+| A domain's `logo_url`, or a logo that fails to load | No logo |
+| A kind's `display_name` | The kind's name as it is, such as `acme.invoice_batch` |
+
+A logo is an https URL, or a base64 data URI of a PNG, JPEG, WebP or SVG
+image of at most 64 KiB. The UI draws it flat and as it is, at the height of
+the text beside it and up to 96 pixels wide, so a wide wordmark and a square
+mark both work. Trim the image to its edges. Anything else refuses the whole push. The UI
+renders it as an image, which never runs code, and sends no referrer to
+its host. A display name is at most 64 characters with no leading or
+trailing spaces.
 
 ## Annotate services and RPCs
 
@@ -51,6 +82,7 @@ of the tenant with no permission, as for GetSession.
 service IngestionService {
   option (latchkey.v1.kind) = {
     name: "filament.pipeline"
+    display_name: "Pipeline"
     resource_scoped: true
     actions: [ACTION_READ, ACTION_CREATE, ACTION_UPDATE, ACTION_DELETE, ACTION_INVOKE]
   };
@@ -161,6 +193,8 @@ version.
   never while a custom role names them. A binding left granting nothing
   denies.
 - An unchanged push writes nothing, so the push on every boot is free.
+- A push that leaves a display name or logo empty keeps the stored one.
+  Changing one is audited like any other change to a domain.
 
 ## Install the interceptor
 

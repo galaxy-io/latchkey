@@ -45,6 +45,7 @@ type Store interface {
 	datastore.Writer
 	datastore.DirectoryWriter
 	datastore.AuditReader
+	datastore.DomainReader
 }
 
 var (

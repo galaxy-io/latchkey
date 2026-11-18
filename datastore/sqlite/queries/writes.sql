@@ -33,15 +33,21 @@ ON CONFLICT (name) DO UPDATE SET owner_type = excluded.owner_type, owner_id = ex
 -- name: SetDomainVersion :exec
 UPDATE domains SET newest_version = CAST(@version AS TEXT) WHERE name = @name;
 
+-- name: SetDomainDisplay :exec
+UPDATE domains SET display_name = sqlc.narg('display_name'), logo_url = sqlc.narg('logo_url')
+ WHERE name = @name;
+
 -- name: GetKind :one
 SELECT * FROM kinds WHERE name = @name;
 
 -- Actions are a JSON array; booleans are 0 or 1.
 -- name: UpsertKind :exec
-INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_kind)
-VALUES (@name, @domain, @actions, @admin_only, @resource_scoped, sqlc.narg('parent_kind'))
+INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_kind, display_name)
+VALUES (@name, @domain, @actions, @admin_only, @resource_scoped, sqlc.narg('parent_kind'),
+        sqlc.narg('display_name'))
 ON CONFLICT (name) DO UPDATE SET actions = excluded.actions, admin_only = excluded.admin_only,
-  resource_scoped = excluded.resource_scoped, parent_kind = excluded.parent_kind;
+  resource_scoped = excluded.resource_scoped, parent_kind = excluded.parent_kind,
+  display_name = excluded.display_name;
 
 -- name: RetireKind :exec
 UPDATE kinds SET retired_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE name = @name;

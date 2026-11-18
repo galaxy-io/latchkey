@@ -105,7 +105,7 @@ func (b *Builder) Binding(tenant, id, roleID, memberType, memberID, kind, resour
 }
 
 // Kind converts a kind row.
-func Kind(name string, actions []string, adminOnly, resourceScoped bool, parentKind string, retired bool) engine.Kind {
+func Kind(name string, actions []string, adminOnly, resourceScoped bool, parentKind, displayName string, retired bool) engine.Kind {
 	acts := make([]engine.Action, len(actions))
 	for i, a := range actions {
 		acts[i] = engine.Action(a)
@@ -117,6 +117,7 @@ func Kind(name string, actions []string, adminOnly, resourceScoped bool, parentK
 		ResourceScoped: resourceScoped,
 		ParentKind:     parentKind,
 		Retired:        retired,
+		DisplayName:    displayName,
 	}
 }
 
