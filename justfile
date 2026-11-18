@@ -36,6 +36,11 @@ serve:
     set -euo pipefail
     export LATCHKEY_DATASTORE=sqlite LATCHKEY_SQLITE_PATH=.local/latchkey.db
     export LATCHKEY_SERVICE_ISSUER="http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/dev" LATCHKEY_OIDC_AUDIENCE=latchkey
+    # People sign in to the admin UI through the issuer's users login page. Sign in as admin to
+    # be the acme tenant's first Admin.
+    export LATCHKEY_OIDC_ISSUER="http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/users" LATCHKEY_OIDC_TENANT_CLAIM=tenant
+    export LATCHKEY_UI_OIDC_CLIENT_ID="${LATCHKEY_UI_OIDC_CLIENT_ID:-latchkey-ui}"
+    export LATCHKEY_BOOTSTRAP_TENANT="${LATCHKEY_BOOTSTRAP_TENANT:-acme}" LATCHKEY_BOOTSTRAP_ADMIN="${LATCHKEY_BOOTSTRAP_ADMIN:-user:admin}"
     export LATCHKEY_DOMAINS="${LATCHKEY_DOMAINS:-filament=service:filament}"
     export LATCHKEY_OPERATORS="${LATCHKEY_OPERATORS:-service:operator}"
     go run ./cmd/server -migrate

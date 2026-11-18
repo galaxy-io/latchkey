@@ -18,6 +18,7 @@ import (
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
+	"github.com/galaxy-io/latchkey/ui"
 )
 
 const (
@@ -82,6 +83,10 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
+	console, err := ui.Handler(cfg.UI)
+	if err != nil {
+		return err
+	}
 	// Keep the snapshot current. The poll stops, and is waited for, before
 	// the store closes.
 	pollCtx, stopPolling := context.WithCancel(ctx)
@@ -99,6 +104,9 @@ func run(ctx context.Context, migrateOnly bool) error {
 	mux := http.NewServeMux()
 	probes.Mount(mux)
 	api.Mount(mux)
+	// The admin UI's files hold no data, so they are served without
+	// authentication. Every call the UI makes is authenticated.
+	mux.Handle("/", console)
 
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -113,7 +121,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	probes.MarkStarted()
-	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators), "directory_owner", cfg.Authority.DirectoryOwner != nil)
+	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators), "directory_owner", cfg.Authority.DirectoryOwner != nil, "ui_embedded", ui.Embedded)
 
 	select {
 	case err := <-errCh:

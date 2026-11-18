@@ -41,6 +41,30 @@ their rights, even with the same id.
 | `LATCHKEY_POSTGRES_DSN` | Postgres connection string. Use `latchkey_owner` credentials for `server -migrate` and `latchkey_app` credentials at runtime. |
 | `LATCHKEY_SQLITE_PATH` | Path to `latchkey.db` when the datastore is `sqlite` |
 
+## Admin UI
+
+| Variable | Purpose |
+| --- | --- |
+| `LATCHKEY_UI_OIDC_CLIENT_ID` | The admin UI's client at the users' identity provider. Set it to turn on the UI's sign-in. It needs `LATCHKEY_OIDC_ISSUER` and `LATCHKEY_OIDC_TENANT_CLAIM`, and the UI reads its token with the same claim names as the API. Unset, the UI signs nobody in, as behind the Galaxy Cloud edge. |
+
+Register the client as a public client that uses PKCE, with the redirect URI
+`https://<latchkey host>/auth/callback`. Its access tokens must carry the
+audience in `LATCHKEY_OIDC_AUDIENCE` and the tenant claim.
+
+## Galaxy products
+
+Galaxy products link to each other, so the admin UI can open Filament or
+Alchemy and send people back. Set the same variables on every product. A
+product links only to the products that are set, and it sends people back
+only to their origins. Each value is an absolute http or https URL without
+query or fragment, and an invalid one stops the server at start.
+
+| Variable | Purpose |
+| --- | --- |
+| `GALAXY_ALCHEMY_URL` | Where Alchemy's UI is served, such as `https://alchemy.example.com` |
+| `GALAXY_FILAMENT_URL` | Where Filament's UI is served, such as `https://filament.example.com` |
+| `GALAXY_LATCHKEY_URL` | Where Latchkey's admin UI is served, such as `https://latchkey.example.com` |
+
 ## Products
 
 | Variable | Purpose |

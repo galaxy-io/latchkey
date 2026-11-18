@@ -132,7 +132,14 @@ management writes are denied. The audit log records the staff member.
 
 The UI holds no authorization logic. Write-time validation, the guard against
 removing the last Admin and the read-only rules for directory records all
-come back from the server as errors. The UI keeps its token in memory and
-sends it as a bearer header. It sets no cookies, so a cross-site request
+come back from the server as errors. The UI signs in as a public client with
+PKCE, so it holds no client secret. It keeps its token in memory, never in a
+cookie or in storage, and sends it as a bearer header. Only the one-time PKCE
+verifier and state outlive the redirect to the identity provider. It sets no cookies, so a cross-site request
 carries no credentials. Management paths send no CORS headers, and the page
-ships a strict Content Security Policy.
+ships a strict Content Security Policy. It allows the UI's own scripts,
+styles and API calls, the identity provider's origin for sign-in, the
+design system's fonts and https images for the logos products register, and
+no other inline code or origin. Every page sends no referrer, so a logo's
+host never learns the page's URL. The server serves the UI's files without authentication, since
+they hold no data, and every call the UI makes is authenticated.

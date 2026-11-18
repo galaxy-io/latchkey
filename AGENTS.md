@@ -1,6 +1,6 @@
 # Latchkey: agent guide
 
-Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves every service in `protos/latchkey/v1/service.proto`. The React admin UI (`ui/`), the CLI and the SDK are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
+Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves every service in `protos/latchkey/v1/service.proto` and serves the admin UI from `ui/`. The React admin UI itself, the CLI and the SDK are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
 
 ## Skills
 
@@ -12,7 +12,7 @@ Work in `ui/` will follow the `latchkey-ui` skill, loaded with the org's `galaxy
 
 - React 18, Vite, TanStack Router, ConnectRPC through `@connectrpc/connect-query`, Linaria and `@galaxy-io/dls`, the Galaxy app stack.
 - The UI is the minimum an Admin needs (`docs/pages/guides/usage/web.mdx`). It holds no authorization logic. Validation and guards come back from the server as errors.
-- The server embeds `ui/build` when built with `-tags embedui`, so `go build ./...` needs no Node.
+- The server embeds `ui/build` when built with `-tags embedui`, so `go build ./...` needs no Node. The Go package in `ui/` mirrors Alchemy's: the embed and its placeholder stub, the SPA fallback, and the runtime config written into `index.html`. It also sets the Content Security Policy.
 
 ## Services
 
@@ -34,7 +34,7 @@ Embedded mode is the same Go packages called in process by a product. Products i
 
 ## Runtime configuration
 
-Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`. `LATCHKEY_DOMAINS` is the only source of domain owners.
+Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. The exception is a variable the Galaxy products already share, which keeps its shared name. `GALAXY_<PRODUCT>_URL` says where each product's UI is served and is read through `ui.ProductURLsFromEnv`, as in Alchemy and Filament. Where those two already agree on a convention, match it exactly rather than inventing a Latchkey one. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`. `LATCHKEY_DOMAINS` is the only source of domain owners.
 
 ## Repository
 

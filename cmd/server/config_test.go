@@ -8,6 +8,7 @@ import (
 
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity/oidc"
+	"github.com/galaxy-io/latchkey/ui"
 )
 
 // setEnv clears every variable Load reads, then sets the given ones, so a
@@ -18,7 +19,8 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_SERVER_ADDR", "LATCHKEY_DATASTORE", "LATCHKEY_POSTGRES_DSN", "LATCHKEY_SQLITE_PATH",
 		"LATCHKEY_OIDC_ISSUER", "LATCHKEY_OIDC_AUDIENCE", "LATCHKEY_OIDC_SUBJECT_CLAIM", "LATCHKEY_OIDC_TENANT_CLAIM",
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
-		"LATCHKEY_DIRECTORY_OWNER", "LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN",
+		"LATCHKEY_DIRECTORY_OWNER", "LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "GALAXY_ALCHEMY_URL", "GALAXY_FILAMENT_URL", "GALAXY_LATCHKEY_URL",
+		"LATCHKEY_UI_OIDC_CLIENT_ID",
 	} {
 		t.Setenv(v, env[v])
 	}
@@ -40,6 +42,8 @@ func TestLoad(t *testing.T) {
 		"LATCHKEY_DIRECTORY_OWNER":    "service:management",
 		"LATCHKEY_BOOTSTRAP_TENANT":   "org_01HACME",
 		"LATCHKEY_BOOTSTRAP_ADMIN":    "user:derek",
+		"GALAXY_FILAMENT_URL":         "https://filament.example.com/",
+		"LATCHKEY_UI_OIDC_CLIENT_ID":  "latchkey-ui",
 	})
 	cfg, err := Load()
 	if err != nil {
@@ -75,6 +79,14 @@ func TestLoad(t *testing.T) {
 	if cfg.Bootstrap == nil || *cfg.Bootstrap != (Bootstrap{Tenant: "org_01HACME", Admin: engine.Subject{Type: engine.User, ID: "derek"}}) {
 		t.Errorf("Bootstrap = %+v", cfg.Bootstrap)
 	}
+	wantOIDC := ui.OIDC{Issuer: "https://idp.example.com", ClientID: "latchkey-ui", TenantClaim: "org_id", SubjectClaim: "oid"}
+	if cfg.UI.OIDC == nil || *cfg.UI.OIDC != wantOIDC {
+		t.Errorf("UI.OIDC = %+v, want %+v", cfg.UI.OIDC, wantOIDC)
+	}
+	wantProducts := map[string]string{"filament": "https://filament.example.com"}
+	if !maps.Equal(cfg.UI.ProductURLs, wantProducts) {
+		t.Errorf("UI.ProductURLs = %v", cfg.UI.ProductURLs)
+	}
 }
 
 // With only a database, as `server -migrate` runs, Load succeeds with the
@@ -89,7 +101,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Addr != ":8080" || cfg.Datastore != (postgresStore{dsn: "postgresql://localhost/latchkey"}) {
 		t.Errorf("Load() = %+v", cfg)
 	}
-	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Authority.DirectoryOwner != nil || cfg.Bootstrap != nil {
+	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Authority.DirectoryOwner != nil || cfg.Bootstrap != nil || len(cfg.UI.ProductURLs) != 0 {
 		t.Errorf("Load() = %+v, want nobody configured", cfg)
 	}
 }
@@ -105,19 +117,21 @@ func TestLoadRefuses(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"no postgres dsn":           {map[string]string{}, "LATCHKEY_DATASTORE"},
-		"no sqlite path":            {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
-		"unknown backend":           {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
-		"owner missing":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
-		"owner not typed":           {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
-		"owner with space":          {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
-		"domain twice":              {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
-		"operator a group":          {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
-		"directory owner a user":    {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"directory owner not typed": {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"directory owner a list":    {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "service:a,service:b"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"bootstrap admin alone":     {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"bootstrap tenant alone":    {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"no postgres dsn":             {map[string]string{}, "LATCHKEY_DATASTORE"},
+		"no sqlite path":              {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
+		"unknown backend":             {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
+		"owner missing":               {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
+		"owner not typed":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
+		"owner with space":            {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
+		"domain twice":                {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
+		"operator a group":            {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
+		"directory owner a user":      {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner not typed":   {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner a list":      {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "service:a,service:b"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"bootstrap admin alone":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap tenant alone":      {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"ui client without an issuer": {with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui"}), "LATCHKEY_UI_OIDC_CLIENT_ID"},
+		"product url not a url":       {with(map[string]string{"GALAXY_LATCHKEY_URL": "latchkey.example.com"}), "GALAXY_LATCHKEY_URL"},
 		"bootstrap admin untyped": {
 			with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_ADMIN": "derek"}),
 			"LATCHKEY_BOOTSTRAP_ADMIN",
