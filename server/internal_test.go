@@ -242,14 +242,15 @@ func TestOneBrokenTenantStaysContained(t *testing.T) {
 	go func() { defer close(done); s.Run(runCtx) }()
 	t.Cleanup(func() { stop(); <-done })
 
-	// acme changes, and from now on cannot be loaded.
+	// acme cannot be loaded from now on, and then changes. Failing first
+	// means no poll can load the change before the failure starts.
+	broken.fail.Store(true)
 	if _, err := store.WriteTenant(ctx, "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
 		_, err := tx.CreateGroup(ctx, "ops")
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	broken.fail.Store(true)
 	time.Sleep(500 * time.Millisecond)
 
 	owner := context.WithValue(ctx, callerKey{}, identity.Caller{Subject: filament})

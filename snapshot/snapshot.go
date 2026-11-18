@@ -50,6 +50,10 @@ type Holder struct {
 	// tenantConfirmed maps a tenant id to when its policy was last known
 	// current, as a *time.Time. It holds one entry per tenant the snapshot
 	// holds: a tenant dropped from the snapshot is removed.
+	//
+	// A confirmation is recorded only for policy already published. A caller
+	// that reads Confirmed and then Current therefore gets a snapshot at
+	// least as new as the policy the confirmation vouches for.
 	tenantConfirmed sync.Map
 	// turn runs loads and reloads one at a time, each from its read to its
 	// swap. Database revisions only go up, so each read is at least as new
@@ -74,12 +78,12 @@ func (h *Holder) Load(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("snapshot: load: %w", err)
 	}
-	// Confirm before publishing, so no check sees a tenant without one.
+	// Publish, then confirm: see tenantConfirmed.
+	h.cur.Store(snap)
 	for id := range snap.Tenants {
 		h.confirmTenant(id, started)
 	}
 	confirm(&h.kindsConfirmed, started)
-	h.cur.Store(snap)
 	return nil
 }
 
@@ -125,14 +129,13 @@ func (h *Holder) reloadTenant(ctx context.Context, tenantID string, done func(*e
 	} else {
 		next.Tenants[tenant.ID] = tenant
 	}
-	// A tenant is confirmed before it is published and forgotten after it
-	// is dropped, so no check sees it held without a confirmation.
-	if tenant != nil {
-		h.confirmTenant(tenantID, started)
-	}
+	// Publish, then confirm or forget: see tenantConfirmed. A tenant held
+	// for a moment without an entry has the kinds' confirmation.
 	h.cur.Store(&next)
 	if tenant == nil {
 		h.tenantConfirmed.Delete(tenantID)
+	} else {
+		h.confirmTenant(tenantID, started)
 	}
 	return nil
 }
@@ -193,7 +196,8 @@ func (h *Holder) Confirmed(tenant string) time.Time {
 	if _, held := cur.Tenants[tenant]; !held {
 		return *kinds
 	}
-	// A held tenant without an entry is one being dropped this instant.
+	// A held tenant without an entry is one being published or dropped
+	// this instant.
 	v, ok := h.tenantConfirmed.Load(tenant)
 	if !ok {
 		return *kinds
@@ -213,21 +217,26 @@ func (h *Holder) Confirmed(tenant string) time.Time {
 // successful read either reaches it or never will. AtLeast therefore reads
 // once and returns the newest snapshot, which the caller compares with rev
 // and instanceRev. Only failed reads are retried, backing off from
-// retryInterval until ctx ends, and the error is set only when none
-// succeeded.
+// retryInterval until ctx ends. A wait whose reads fail also ends, with no
+// error, as soon as another caller's read publishes the revisions asked
+// for. Otherwise the error is set only when no read succeeded.
 func (h *Holder) AtLeast(ctx context.Context, tenant string, rev, instanceRev uint64) (*engine.Snapshot, error) {
 	cur := h.Current()
 	if cur == nil {
 		return nil, ErrNotLoaded
 	}
-	if t, held := cur.Tenants[tenant]; held && t.Revision >= rev && cur.InstanceRevision >= instanceRev {
+	reached := func(s *engine.Snapshot) bool {
+		t, held := s.Tenants[tenant]
+		return held && t.Revision >= rev && s.InstanceRevision >= instanceRev
+	}
+	if reached(cur) {
 		return cur, nil
 	}
 	pause := retryInterval
 	for {
 		err := h.catchUp(ctx, []string{tenant})
-		if err == nil {
-			return h.Current(), nil
+		if cur := h.Current(); err == nil || reached(cur) {
+			return cur, nil
 		}
 		select {
 		case <-ctx.Done():

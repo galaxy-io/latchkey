@@ -581,3 +581,38 @@ func TestConfirmedBeforeLoad(t *testing.T) {
 		t.Error("confirmed with nothing published")
 	}
 }
+
+// A waiter whose own reads fail stops as soon as another caller's read has
+// published what it waits for.
+func TestAtLeastStopsWhenAnotherReadArrives(t *testing.T) {
+	h, r := loaded(t)
+	r.set(acme, 8)
+	failing := failingRevisions{r}
+	waiter := &Holder{r: failing, turn: h.turn}
+	waiter.cur.Store(h.Current())
+	go func() {
+		time.Sleep(3 * retryInterval / 2)
+		// Another caller, whose reads work, publishes revision 8.
+		if err := h.ReloadTenant(context.Background(), acme); err != nil {
+			t.Error(err)
+		}
+		waiter.cur.Store(h.Current())
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	start := time.Now()
+	snap, err := waiter.AtLeast(ctx, acme, 8, 0)
+	if err != nil || snap.Tenants[acme].Revision != 8 {
+		t.Fatalf("AtLeast = %v, %v; want acme at 8 and no error", snap, err)
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Errorf("waited %v after the revision was published", waited)
+	}
+}
+
+// failingRevisions fails every revision read.
+type failingRevisions struct{ *fakeReader }
+
+func (failingRevisions) Revisions(context.Context, []string) (datastore.Revisions, error) {
+	return datastore.Revisions{}, errors.New("read failed")
+}

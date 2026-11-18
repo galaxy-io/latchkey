@@ -135,11 +135,11 @@ func (a authorizationService) ExplainAccess(ctx context.Context, req *connect.Re
 // with Unavailable when the tenant's policy has gone unconfirmed past the
 // limit; a successful read here counts as confirming.
 func (a authorizationService) snapshotFor(ctx context.Context, tenant string, rev, instanceRev uint64) (_ *engine.Snapshot, timedOut bool, _ error) {
-	snap := a.snap.Current()
-	if t, held := snap.Tenants[tenant]; !held || t.Revision < rev || snap.InstanceRevision < instanceRev {
+	if cur := a.snap.Current(); !reaches(cur, tenant, rev, instanceRev) {
 		waitCtx, cancel := context.WithTimeout(ctx, revisionWait)
-		var err error
-		snap, err = a.snap.AtLeast(waitCtx, tenant, rev, instanceRev)
+		// The snapshot it returns is not kept: the one answered from is
+		// taken below, after the confirmation, and is at least as new.
+		_, err := a.snap.AtLeast(waitCtx, tenant, rev, instanceRev)
 		cancel()
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err() // Connect maps it to Canceled or DeadlineExceeded
@@ -149,14 +149,26 @@ func (a authorizationService) snapshotFor(ctx context.Context, tenant string, re
 			return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("policy could not be read from the database"))
 		}
 	}
-	if since := time.Since(a.snap.Confirmed(tenant)); since > a.maxStaleness {
+	// Read the confirmation, then take the snapshot to answer from. A
+	// confirmation only ever vouches for policy already published, so the
+	// snapshot is at least as new as what was confirmed. The other order
+	// could pair a fresh confirmation with an older snapshot.
+	confirmed := a.snap.Confirmed(tenant)
+	snap := a.snap.Current()
+	if since := time.Since(confirmed); since > a.maxStaleness {
 		return nil, false, connect.NewError(connect.CodeUnavailable,
 			fmt.Errorf("policy not confirmed against the database for %s", since.Round(time.Second)))
 	}
 	// A tenant the snapshot lacks is not provisioned: the engine says so.
+	_, held := snap.Tenants[tenant]
+	return snap, held && !reaches(snap, tenant, rev, instanceRev), nil
+}
+
+// reaches reports whether snap holds tenant at rev or later and the kinds at
+// instanceRev or later.
+func reaches(snap *engine.Snapshot, tenant string, rev, instanceRev uint64) bool {
 	t, held := snap.Tenants[tenant]
-	behind := snap.InstanceRevision < instanceRev || (held && t.Revision < rev)
-	return snap, behind, nil
+	return held && t.Revision >= rev && snap.InstanceRevision >= instanceRev
 }
 
 // saveIfNew queues a user the check let in unseen.
