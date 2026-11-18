@@ -24,7 +24,7 @@ type Config struct {
 	Addr      string           // LATCHKEY_SERVER_ADDR, ":8080" by default
 	Datastore Datastore        // LATCHKEY_DATASTORE and the backend's own settings
 	Identity  oidc.Options     // LATCHKEY_OIDC_*, LATCHKEY_SERVICE_ISSUER
-	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS
+	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS, LATCHKEY_DIRECTORY_OWNER
 	Bootstrap *Bootstrap       // LATCHKEY_BOOTSTRAP_*; nil when neither is set
 }
 
@@ -89,6 +89,9 @@ func Load() (Config, error) {
 	cfg.Authority.Operators, errs = loadSubjects(os.Getenv("LATCHKEY_OPERATORS"))
 	for _, err := range errs {
 		fail("LATCHKEY_OPERATORS", err)
+	}
+	if cfg.Authority.DirectoryOwner, err = loadDirectoryOwner(os.Getenv("LATCHKEY_DIRECTORY_OWNER")); err != nil {
+		fail("LATCHKEY_DIRECTORY_OWNER", err)
 	}
 	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
 		fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
@@ -159,6 +162,26 @@ func loadSubjects(value string) ([]engine.Subject, []error) {
 		subjects = append(subjects, subject)
 	}
 	return subjects, errs
+}
+
+// loadDirectoryOwner reads the one service DirectoryService accepts. Unset
+// means none, so DirectoryService accepts no caller.
+func loadDirectoryOwner(value string) (*engine.Subject, error) {
+	if value == "" {
+		return nil, nil
+	}
+	// Commas separate the other identity lists, so one here is a mistake.
+	if strings.Contains(value, ",") {
+		return nil, fmt.Errorf("%q is a list; name one service", value)
+	}
+	subject, err := engine.ParseSubject(value)
+	if err != nil {
+		return nil, err
+	}
+	if subject.Type != engine.Service {
+		return nil, fmt.Errorf("%s is not a service", subject)
+	}
+	return &subject, nil
 }
 
 // loadBootstrap reads LATCHKEY_BOOTSTRAP_TENANT and LATCHKEY_BOOTSTRAP_ADMIN,

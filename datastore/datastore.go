@@ -27,6 +27,7 @@ type Store interface {
 	Lifecycle
 	Reader
 	Writer
+	DirectoryWriter
 }
 
 // Lifecycle opens, upgrades and checks the database.

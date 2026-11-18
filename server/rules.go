@@ -63,6 +63,9 @@ var rules = map[string]rule{
 	latchkeyv1connect.AuthorizationServiceCheckProcedure:         domainOwner,
 	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    domainOwner,
 	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: tenantAdminOrSelf,
+
+	latchkeyv1connect.DirectoryServiceApplyDirectoryChangesProcedure:        directoryOwner,
+	latchkeyv1connect.DirectoryServiceReplaceDirectoryGroupMembersProcedure: directoryOwner,
 }
 
 // anyCaller allows every authenticated caller.
@@ -120,6 +123,13 @@ func domainOwner(s *Server, c call) bool {
 // operatorOrOwner allows an operator or the owner of any domain.
 func operatorOrOwner(s *Server, c call) bool {
 	return domainOwner(s, c) || operator(s, c)
+}
+
+// directoryOwner allows the service in LATCHKEY_DIRECTORY_OWNER, for any
+// tenant. With none configured it allows nobody.
+func directoryOwner(s *Server, c call) bool {
+	owner := s.authority.DirectoryOwner
+	return c.caller.Tenant == "" && owner != nil && *owner == c.caller.Subject
 }
 
 // tenantAdmin allows an Admin of the tenant the request names, calling from

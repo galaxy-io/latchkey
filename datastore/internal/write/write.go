@@ -68,6 +68,44 @@ type Queries interface {
 	GetSubject(ctx context.Context, tenant string, s engine.Subject) (datastore.Subject, bool, error)
 	InsertSubject(ctx context.Context, tenant string, s datastore.Subject) (inserted bool, err error)
 	SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error
+
+	// Directory sync. GetDirectoryGroup finds deleted groups too.
+	GetDirectorySubject(ctx context.Context, tenant string, s engine.Subject) (DirectorySubject, bool, error)
+	// SaveDirectorySubject inserts or overwrites a subject as a directory
+	// subject at version.
+	SaveDirectorySubject(ctx context.Context, tenant string, s DirectorySubject) error
+	GetDirectoryGroup(ctx context.Context, tenant, externalID string) (DirectoryGroup, bool, error)
+	DirectoryGroupNamed(ctx context.Context, tenant, name string) (bool, error)
+	InsertDirectoryGroup(ctx context.Context, tenant string, g DirectoryGroup) error
+	// UpdateDirectoryGroup writes a group's name, deletion and version.
+	UpdateDirectoryGroup(ctx context.Context, tenant string, g DirectoryGroup) error
+	ListMembers(ctx context.Context, tenant, groupID string) ([]engine.Subject, error)
+	ClearMembers(ctx context.Context, tenant, groupID string) error
+}
+
+// Version is the newest directory change applied to a row. The zero value
+// means none has been.
+type Version struct {
+	Value int64
+	Set   bool
+}
+
+// skips reports whether a change at version v is older than stored, and so
+// is skipped.
+func (stored Version) skips(v int64) bool { return stored.Set && v < stored.Value }
+
+// DirectorySubject is a subject with its directory version.
+type DirectorySubject struct {
+	datastore.Subject
+	Version Version
+}
+
+// DirectoryGroup is a group with its directory version and whether it is
+// deleted.
+type DirectoryGroup struct {
+	datastore.Group
+	Version Version
+	Deleted bool
 }
 
 // Audit is one audit log entry.
@@ -138,7 +176,10 @@ type Writer struct {
 	run func(ctx context.Context, fn func(Queries) error) error
 }
 
-var _ datastore.Writer = Writer{}
+var (
+	_ datastore.Writer          = Writer{}
+	_ datastore.DirectoryWriter = Writer{}
+)
 
 // NewWriter returns a Writer that runs each write through run, which must
 // call fn in one transaction and commit only when fn returns nil.
@@ -174,6 +215,25 @@ func (w Writer) WriteTenant(ctx context.Context, tenantID string, actor datastor
 func (w Writer) WriteInstance(ctx context.Context, actor datastore.Actor, fn func(datastore.InstanceTx) error) (uint64, error) {
 	return w.revision(ctx, func(q Queries) (uint64, error) {
 		return writeInstance(ctx, q, actor, fn)
+	})
+}
+
+// WriteDirectory runs fn as one directory sync write to a tenant; see
+// datastore.DirectoryWriter.
+func (w Writer) WriteDirectory(ctx context.Context, tenantID string, actor datastore.Actor, fn func(datastore.DirectoryTx) error) (uint64, error) {
+	return w.revision(ctx, func(q Queries) (uint64, error) {
+		rev, err := lockTenant(ctx, q, tenantID)
+		if err != nil {
+			return 0, err
+		}
+		tx := &directoryTx{q: q, tenant: tenantID}
+		if err := fn(tx); err != nil {
+			return 0, err
+		}
+		if tx.err != nil {
+			return 0, tx.err
+		}
+		return finish(ctx, q, tenantScope(q, tenantID), rev, actor, tx.changes)
 	})
 }
 

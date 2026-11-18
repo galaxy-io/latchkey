@@ -305,3 +305,14 @@ func TestStaleSnapshotIsUnavailable(t *testing.T) {
 		t.Errorf("after a refresh: %v", err)
 	}
 }
+
+// With no directory owner configured, DirectoryService accepts nobody.
+func TestNoDirectoryOwner(t *testing.T) {
+	mgmt := engine.Subject{Type: engine.Service, ID: "management"}
+	if directoryOwner(&Server{}, call{caller: identity.Caller{Subject: mgmt}}) {
+		t.Error("allowed with no directory owner configured")
+	}
+	if !directoryOwner(&Server{authority: Authority{DirectoryOwner: &mgmt}}, call{caller: identity.Caller{Subject: mgmt}}) {
+		t.Error("the configured directory owner is refused")
+	}
+}

@@ -18,7 +18,7 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_SERVER_ADDR", "LATCHKEY_DATASTORE", "LATCHKEY_POSTGRES_DSN", "LATCHKEY_SQLITE_PATH",
 		"LATCHKEY_OIDC_ISSUER", "LATCHKEY_OIDC_AUDIENCE", "LATCHKEY_OIDC_SUBJECT_CLAIM", "LATCHKEY_OIDC_TENANT_CLAIM",
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
-		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN",
+		"LATCHKEY_DIRECTORY_OWNER", "LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN",
 	} {
 		t.Setenv(v, env[v])
 	}
@@ -37,6 +37,7 @@ func TestLoad(t *testing.T) {
 		"LATCHKEY_SERVICE_ISSUER":     "https://cluster.example.com",
 		"LATCHKEY_DOMAINS":            "filament=service:system:serviceaccount:t-123:filament, alchemy=service:alchemy",
 		"LATCHKEY_OPERATORS":          "service:ops, service:management",
+		"LATCHKEY_DIRECTORY_OWNER":    "service:management",
 		"LATCHKEY_BOOTSTRAP_TENANT":   "org_01HACME",
 		"LATCHKEY_BOOTSTRAP_ADMIN":    "user:derek",
 	})
@@ -68,13 +69,17 @@ func TestLoad(t *testing.T) {
 	if !slices.Equal(cfg.Authority.Operators, wantOperators) {
 		t.Errorf("Operators = %v", cfg.Authority.Operators)
 	}
+	if o := cfg.Authority.DirectoryOwner; o == nil || *o != (engine.Subject{Type: engine.Service, ID: "management"}) {
+		t.Errorf("DirectoryOwner = %v", o)
+	}
 	if cfg.Bootstrap == nil || *cfg.Bootstrap != (Bootstrap{Tenant: "org_01HACME", Admin: engine.Subject{Type: engine.User, ID: "derek"}}) {
 		t.Errorf("Bootstrap = %+v", cfg.Bootstrap)
 	}
 }
 
 // With only a database, as `server -migrate` runs, Load succeeds with the
-// defaults: Postgres, port 8080, no owners, operators or bootstrap.
+// defaults: Postgres, port 8080, no owners, operators, directory owner or
+// bootstrap.
 func TestLoadDefaults(t *testing.T) {
 	setEnv(t, map[string]string{"LATCHKEY_POSTGRES_DSN": "postgresql://localhost/latchkey"})
 	cfg, err := Load()
@@ -84,7 +89,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Addr != ":8080" || cfg.Datastore != (postgresStore{dsn: "postgresql://localhost/latchkey"}) {
 		t.Errorf("Load() = %+v", cfg)
 	}
-	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Bootstrap != nil {
+	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Authority.DirectoryOwner != nil || cfg.Bootstrap != nil {
 		t.Errorf("Load() = %+v, want nobody configured", cfg)
 	}
 }
@@ -100,16 +105,19 @@ func TestLoadRefuses(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"no postgres dsn":        {map[string]string{}, "LATCHKEY_DATASTORE"},
-		"no sqlite path":         {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
-		"unknown backend":        {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
-		"owner missing":          {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
-		"owner not typed":        {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
-		"owner with space":       {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
-		"domain twice":           {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
-		"operator a group":       {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
-		"bootstrap admin alone":  {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"bootstrap tenant alone": {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"no postgres dsn":           {map[string]string{}, "LATCHKEY_DATASTORE"},
+		"no sqlite path":            {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
+		"unknown backend":           {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
+		"owner missing":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
+		"owner not typed":           {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
+		"owner with space":          {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
+		"domain twice":              {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
+		"operator a group":          {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
+		"directory owner a user":    {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner not typed": {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner a list":    {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "service:a,service:b"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"bootstrap admin alone":     {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap tenant alone":    {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
 		"bootstrap admin untyped": {
 			with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_ADMIN": "derek"}),
 			"LATCHKEY_BOOTSTRAP_ADMIN",
@@ -131,6 +139,7 @@ func TestLoadReportsEverything(t *testing.T) {
 		"LATCHKEY_DATASTORE":       "mysql",
 		"LATCHKEY_DOMAINS":         "broken,alchemy=alchemy,filament=service:filament",
 		"LATCHKEY_OPERATORS":       "ops,group:admins",
+		"LATCHKEY_DIRECTORY_OWNER": "user:management",
 		"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek",
 	})
 	_, err := Load()
@@ -143,6 +152,7 @@ func TestLoadReportsEverything(t *testing.T) {
 		`LATCHKEY_DOMAINS: alchemy:`,
 		`LATCHKEY_OPERATORS: subject "ops"`,
 		`LATCHKEY_OPERATORS: subject "group:admins"`,
+		`LATCHKEY_DIRECTORY_OWNER: user:management is not a service`,
 		`LATCHKEY_BOOTSTRAP_ADMIN:`,
 	} {
 		if !strings.Contains(err.Error(), want) {

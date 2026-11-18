@@ -42,6 +42,7 @@ type Writer interface {
 }
 
 // DirectoryWriter runs directory sync writes, with Writer's revision rule.
+// It returns ErrTenantNotProvisioned as WriteTenant does.
 type DirectoryWriter interface {
 	WriteDirectory(ctx context.Context, tenantID string, actor Actor, fn func(DirectoryTx) error) (uint64, error)
 }
@@ -90,15 +91,38 @@ type TenantTx interface {
 
 // DirectoryTx is a directory sync write, keyed by the directory's ids. A
 // change older than the stored version is skipped, so reordered events
-// converge. Each method reports whether it changed anything.
+// converge. A subject has one stored version, and a group one for its name,
+// its deletion and its membership together. A change at or past the stored
+// version stores its version even when it alters nothing, so an older
+// change that arrives later is still skipped. Each method reports whether
+// it changed anything; only a change bumps the revision and is audited.
+//
+// Directory sync owns what it writes: a subject it upserts or deactivates
+// becomes a directory subject, whatever added it first.
 type DirectoryTx interface {
+	// UpsertSubject returns ErrInvalid for a subject that is not a user or a
+	// service with an id.
 	UpsertSubject(ctx context.Context, s SubjectSpec, active bool, version int64) (bool, error)
+	// DeactivateSubject stores an unknown subject as inactive, so a user the
+	// directory removed is never treated as an active just-in-time user.
 	DeactivateSubject(ctx context.Context, s engine.Subject, version int64) (bool, error)
+	// UpsertGroup creates, renames or restores a deleted directory group. It
+	// returns ErrInvalid for an empty external id or a bad name, ErrConflict
+	// for a name another directory group or Everyone holds, and
+	// ErrReadOnly for an external id held by a group not synced from the
+	// directory.
 	UpsertGroup(ctx context.Context, externalID, name string, version int64) (bool, error)
-	// DeleteGroup soft-deletes: the group grants nothing but keeps its bindings.
+	// DeleteGroup soft-deletes: the group grants nothing and loses its
+	// members, but keeps its bindings, so a recreated group gets them back.
+	// An unknown group deletes nothing.
 	DeleteGroup(ctx context.Context, externalID string, version int64) (bool, error)
+	// AddMember returns ErrNotFound for an unknown or deleted group, or a
+	// subject that does not exist.
 	AddMember(ctx context.Context, groupExternalID string, s engine.Subject, version int64) (bool, error)
+	// RemoveMember removes nothing from an unknown or deleted group.
 	RemoveMember(ctx context.Context, groupExternalID string, s engine.Subject, version int64) (bool, error)
+	// ReplaceMembers sets a group's whole membership, applied and audited as
+	// a diff. It returns ErrNotFound as AddMember does.
 	ReplaceMembers(ctx context.Context, groupExternalID string, subjects []engine.Subject, version int64) (added, removed int, err error)
 }
 

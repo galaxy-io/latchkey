@@ -144,3 +144,40 @@ ON CONFLICT DO NOTHING;
 
 -- name: SetSubjectActive :exec
 UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id AND type = @type AND id = @id;
+
+-- Directory sync. A subject or group it writes carries the version of the
+-- newest directory change applied to it.
+
+-- name: SaveDirectorySubject :exec
+INSERT INTO subjects (tenant_id, type, id, source, active, display_name, email, source_version)
+VALUES (@tenant_id, @type, @id, 'directory', @active,
+        sqlc.narg('display_name'), sqlc.narg('email'), CAST(@source_version AS INTEGER))
+ON CONFLICT (tenant_id, type, id) DO UPDATE SET source = excluded.source, active = excluded.active,
+  display_name = excluded.display_name, email = excluded.email, source_version = excluded.source_version;
+
+-- Deleted groups too: a recreated directory group keeps its id, and so its
+-- bindings.
+-- name: GetDirectoryGroup :one
+SELECT * FROM groups WHERE tenant_id = @tenant_id AND external_id = CAST(@external_id AS TEXT);
+
+-- name: DirectoryGroupNamed :one
+SELECT CAST(EXISTS (SELECT 1 FROM groups
+                     WHERE tenant_id = @tenant_id AND source = 'directory' AND name = @name) AS INTEGER);
+
+-- name: InsertDirectoryGroup :exec
+INSERT INTO groups (tenant_id, id, name, source, external_id, source_version)
+VALUES (@tenant_id, @id, @name, 'directory', CAST(@external_id AS TEXT), CAST(@source_version AS INTEGER));
+
+-- A group deleted again keeps the time it was first deleted.
+-- name: UpdateDirectoryGroup :exec
+UPDATE groups SET name = @name, source_version = CAST(@source_version AS INTEGER),
+       deleted_at = CASE WHEN CAST(@deleted AS INTEGER) THEN coalesce(deleted_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END
+ WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListMembers :many
+SELECT subject_type, subject_id FROM group_members
+ WHERE tenant_id = @tenant_id AND group_id = @group_id
+ ORDER BY subject_type, subject_id;
+
+-- name: ClearMembers :exec
+DELETE FROM group_members WHERE tenant_id = @tenant_id AND group_id = @group_id;

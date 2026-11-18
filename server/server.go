@@ -32,6 +32,9 @@ type Authority struct {
 	Owners map[string]engine.Subject
 	// Operators may retire and restore kinds and provision tenants by hand.
 	Operators []engine.Subject
+	// DirectoryOwner is the only caller DirectoryService accepts. Nil means
+	// none, so directory sync is refused.
+	DirectoryOwner *engine.Subject
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
@@ -39,10 +42,16 @@ type Authority struct {
 type Store interface {
 	datastore.Reader
 	datastore.Writer
+	datastore.DirectoryWriter
 }
 
-// configActor is the audit actor for what configuration changes at startup.
-var configActor = datastore.Actor{ID: "config"}
+var (
+	// configActor is the audit actor for what configuration changes at
+	// startup.
+	configActor = datastore.Actor{ID: "config"}
+	// directoryActor is the audit actor for directory sync.
+	directoryActor = datastore.Actor{ID: "directory"}
+)
 
 // Server serves the API. Its handlers are reachable only through Mount, so
 // no call skips authentication or its rule.
@@ -99,12 +108,20 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			return nil, fmt.Errorf("server: operator %s is not a service", operator)
 		}
 	}
+	var directoryOwner *engine.Subject
+	if o := authority.DirectoryOwner; o != nil {
+		if o.Type != engine.Service {
+			return nil, fmt.Errorf("server: directory owner %s is not a service", *o)
+		}
+		directoryOwner = new(*o)
+	}
 	s := &Server{
 		store: store,
 		auth:  auth,
 		authority: Authority{
-			Owners:    maps.Clone(authority.Owners),
-			Operators: slices.Clone(authority.Operators),
+			Owners:         maps.Clone(authority.Owners),
+			Operators:      slices.Clone(authority.Operators),
+			DirectoryOwner: directoryOwner,
 		},
 		snap:         snapshot.New(store),
 		pollInterval: pollInterval,
@@ -157,6 +174,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(latchkeyv1connect.NewGroupServiceHandler(groupService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewBindingServiceHandler(bindingService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewAuthorizationServiceHandler(authorizationService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewDirectoryServiceHandler(directoryService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

@@ -74,6 +74,20 @@ func (q *Queries) BumpTenant(ctx context.Context, tenantID string) (int64, error
 	return revision, err
 }
 
+const clearMembers = `-- name: ClearMembers :exec
+DELETE FROM group_members WHERE tenant_id = ?1 AND group_id = ?2
+`
+
+type ClearMembersParams struct {
+	TenantID string
+	GroupID  string
+}
+
+func (q *Queries) ClearMembers(ctx context.Context, arg ClearMembersParams) error {
+	_, err := q.db.ExecContext(ctx, clearMembers, arg.TenantID, arg.GroupID)
+	return err
+}
+
 const deleteBinding = `-- name: DeleteBinding :one
 DELETE FROM bindings WHERE tenant_id = ?1 AND id = ?2 RETURNING tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at
 `
@@ -141,6 +155,23 @@ func (q *Queries) DeleteRolePermissions(ctx context.Context, roleID string) erro
 	return err
 }
 
+const directoryGroupNamed = `-- name: DirectoryGroupNamed :one
+SELECT CAST(EXISTS (SELECT 1 FROM groups
+                     WHERE tenant_id = ?1 AND source = 'directory' AND name = ?2) AS INTEGER)
+`
+
+type DirectoryGroupNamedParams struct {
+	TenantID string
+	Name     string
+}
+
+func (q *Queries) DirectoryGroupNamed(ctx context.Context, arg DirectoryGroupNamedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, directoryGroupNamed, arg.TenantID, arg.Name)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const findBinding = `-- name: FindBinding :one
 SELECT tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at FROM bindings
  WHERE tenant_id = ?1 AND role_id = ?2
@@ -177,6 +208,32 @@ func (q *Queries) FindBinding(ctx context.Context, arg FindBindingParams) (*Bind
 		&i.ResourceID,
 		&i.CreatedBy,
 		&i.CreatedAt,
+	)
+	return &i, err
+}
+
+const getDirectoryGroup = `-- name: GetDirectoryGroup :one
+SELECT tenant_id, id, name, source, external_id, source_version, deleted_at FROM groups WHERE tenant_id = ?1 AND external_id = CAST(?2 AS TEXT)
+`
+
+type GetDirectoryGroupParams struct {
+	TenantID   string
+	ExternalID string
+}
+
+// Deleted groups too: a recreated directory group keeps its id, and so its
+// bindings.
+func (q *Queries) GetDirectoryGroup(ctx context.Context, arg GetDirectoryGroupParams) (*Group, error) {
+	row := q.db.QueryRowContext(ctx, getDirectoryGroup, arg.TenantID, arg.ExternalID)
+	var i Group
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Source,
+		&i.ExternalID,
+		&i.SourceVersion,
+		&i.DeletedAt,
 	)
 	return &i, err
 }
@@ -410,6 +467,30 @@ func (q *Queries) InsertBinding(ctx context.Context, arg InsertBindingParams) (*
 	return &i, err
 }
 
+const insertDirectoryGroup = `-- name: InsertDirectoryGroup :exec
+INSERT INTO groups (tenant_id, id, name, source, external_id, source_version)
+VALUES (?1, ?2, ?3, 'directory', CAST(?4 AS TEXT), CAST(?5 AS INTEGER))
+`
+
+type InsertDirectoryGroupParams struct {
+	TenantID      string
+	ID            string
+	Name          string
+	ExternalID    string
+	SourceVersion int64
+}
+
+func (q *Queries) InsertDirectoryGroup(ctx context.Context, arg InsertDirectoryGroupParams) error {
+	_, err := q.db.ExecContext(ctx, insertDirectoryGroup,
+		arg.TenantID,
+		arg.ID,
+		arg.Name,
+		arg.ExternalID,
+		arg.SourceVersion,
+	)
+	return err
+}
+
 const insertGroup = `-- name: InsertGroup :exec
 INSERT INTO groups (tenant_id, id, name, source) VALUES (?1, ?2, ?3, ?4)
 `
@@ -535,6 +616,45 @@ func (q *Queries) KindInUse(ctx context.Context, kind string) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const listMembers = `-- name: ListMembers :many
+SELECT subject_type, subject_id FROM group_members
+ WHERE tenant_id = ?1 AND group_id = ?2
+ ORDER BY subject_type, subject_id
+`
+
+type ListMembersParams struct {
+	TenantID string
+	GroupID  string
+}
+
+type ListMembersRow struct {
+	SubjectType string
+	SubjectID   string
+}
+
+func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]*ListMembersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMembers, arg.TenantID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListMembersRow
+	for rows.Next() {
+		var i ListMembersRow
+		if err := rows.Scan(&i.SubjectType, &i.SubjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockInstance = `-- name: LockInstance :one
@@ -674,6 +794,40 @@ func (q *Queries) RoleHasBindings(ctx context.Context, arg RoleHasBindingsParams
 	return column_1, err
 }
 
+const saveDirectorySubject = `-- name: SaveDirectorySubject :exec
+
+INSERT INTO subjects (tenant_id, type, id, source, active, display_name, email, source_version)
+VALUES (?1, ?2, ?3, 'directory', ?4,
+        ?5, ?6, CAST(?7 AS INTEGER))
+ON CONFLICT (tenant_id, type, id) DO UPDATE SET source = excluded.source, active = excluded.active,
+  display_name = excluded.display_name, email = excluded.email, source_version = excluded.source_version
+`
+
+type SaveDirectorySubjectParams struct {
+	TenantID      string
+	Type          string
+	ID            string
+	Active        int64
+	DisplayName   sql.NullString
+	Email         sql.NullString
+	SourceVersion int64
+}
+
+// Directory sync. A subject or group it writes carries the version of the
+// newest directory change applied to it.
+func (q *Queries) SaveDirectorySubject(ctx context.Context, arg SaveDirectorySubjectParams) error {
+	_, err := q.db.ExecContext(ctx, saveDirectorySubject,
+		arg.TenantID,
+		arg.Type,
+		arg.ID,
+		arg.Active,
+		arg.DisplayName,
+		arg.Email,
+		arg.SourceVersion,
+	)
+	return err
+}
+
 const setDomainVersion = `-- name: SetDomainVersion :exec
 UPDATE domains SET newest_version = CAST(?1 AS TEXT) WHERE name = ?2
 `
@@ -704,6 +858,32 @@ func (q *Queries) SetSubjectActive(ctx context.Context, arg SetSubjectActivePara
 		arg.Active,
 		arg.TenantID,
 		arg.Type,
+		arg.ID,
+	)
+	return err
+}
+
+const updateDirectoryGroup = `-- name: UpdateDirectoryGroup :exec
+UPDATE groups SET name = ?1, source_version = CAST(?2 AS INTEGER),
+       deleted_at = CASE WHEN CAST(?3 AS INTEGER) THEN coalesce(deleted_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END
+ WHERE tenant_id = ?4 AND id = ?5
+`
+
+type UpdateDirectoryGroupParams struct {
+	Name          string
+	SourceVersion int64
+	Deleted       int64
+	TenantID      string
+	ID            string
+}
+
+// A group deleted again keeps the time it was first deleted.
+func (q *Queries) UpdateDirectoryGroup(ctx context.Context, arg UpdateDirectoryGroupParams) error {
+	_, err := q.db.ExecContext(ctx, updateDirectoryGroup,
+		arg.Name,
+		arg.SourceVersion,
+		arg.Deleted,
+		arg.TenantID,
 		arg.ID,
 	)
 	return err

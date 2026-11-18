@@ -37,7 +37,7 @@ func (c callers) Authenticate(_ context.Context, h http.Header) (identity.Caller
 }
 
 // The callers every test shares. filament and alchemy each own their domain,
-// ops is the operator, mgmt is a service with no rights, and alice is a user with
+// ops is the operator, mgmt is the directory owner, and alice is a user with
 // no instance rights. The tenant-* callers carry a configured service's id
 // from inside a tenant. bob and carol are other users in acme, and
 // alice-globex is alice in another tenant.
@@ -66,8 +66,9 @@ var (
 		"tenant-mgmt":     {Subject: mgmt, Tenant: "acme"},
 	}
 	authority = server.Authority{
-		Owners:    map[string]engine.Subject{"filament": filament, "alchemy": alchemy},
-		Operators: []engine.Subject{ops},
+		Owners:         map[string]engine.Subject{"filament": filament, "alchemy": alchemy},
+		Operators:      []engine.Subject{ops},
+		DirectoryOwner: &mgmt,
 	}
 )
 
@@ -80,6 +81,7 @@ type api struct {
 	groups   latchkeyv1connect.GroupServiceClient
 	bindings latchkeyv1connect.BindingServiceClient
 	authz    latchkeyv1connect.AuthorizationServiceClient
+	dir      latchkeyv1connect.DirectoryServiceClient
 	store    *sqlite.Store
 	path     string // the store's database file
 }
@@ -113,6 +115,7 @@ func start(t *testing.T) api {
 		groups:   latchkeyv1connect.NewGroupServiceClient(ts.Client(), ts.URL),
 		bindings: latchkeyv1connect.NewBindingServiceClient(ts.Client(), ts.URL),
 		authz:    latchkeyv1connect.NewAuthorizationServiceClient(ts.Client(), ts.URL),
+		dir:      latchkeyv1connect.NewDirectoryServiceClient(ts.Client(), ts.URL),
 		store:    store,
 		path:     path,
 	}
@@ -578,6 +581,7 @@ func TestNewRefusesBadConfig(t *testing.T) {
 		"owner of latchkey": {Owners: map[string]engine.Subject{"latchkey": filament}},
 		"user owner":        {Owners: map[string]engine.Subject{"filament": alice}},
 		"user operator":     {Operators: []engine.Subject{alice}},
+		"user directory":    {DirectoryOwner: &alice},
 	} {
 		if _, err := server.New(t.Context(), store, known, bad); err == nil {
 			t.Errorf("New with %s: want an error", name)

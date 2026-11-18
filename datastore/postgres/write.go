@@ -309,3 +309,70 @@ func (q queries) InsertSubject(ctx context.Context, tenant string, s datastore.S
 func (q queries) SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error {
 	return q.q.SetSubjectActive(ctx, sqlcgen.SetSubjectActiveParams{TenantID: tenant, Type: string(s.Type), ID: s.ID, Active: active})
 }
+
+func (q queries) GetDirectorySubject(ctx context.Context, tenant string, s engine.Subject) (write.DirectorySubject, bool, error) {
+	row, err := q.q.GetSubject(ctx, sqlcgen.GetSubjectParams{TenantID: tenant, Type: string(s.Type), ID: s.ID})
+	if ok, err := found(err); !ok {
+		return write.DirectorySubject{}, false, err
+	}
+	return write.DirectorySubject{
+		Subject: datastore.Subject{SubjectRecord: engine.SubjectRecord{
+			Subject: s, Active: row.Active, Source: engine.SubjectSource(row.Source),
+			DisplayName: row.DisplayName.String, Email: row.Email.String,
+		}},
+		Version: write.Version{Value: row.SourceVersion.Int64, Set: row.SourceVersion.Valid},
+	}, true, nil
+}
+
+func (q queries) SaveDirectorySubject(ctx context.Context, tenant string, s write.DirectorySubject) error {
+	return q.q.SaveDirectorySubject(ctx, sqlcgen.SaveDirectorySubjectParams{
+		TenantID: tenant, Type: string(s.Subject.Subject.Type), ID: s.Subject.Subject.ID, Active: s.Active,
+		DisplayName: text(s.DisplayName), Email: text(s.Email), SourceVersion: s.Version.Value,
+	})
+}
+
+func (q queries) GetDirectoryGroup(ctx context.Context, tenant, externalID string) (write.DirectoryGroup, bool, error) {
+	g, err := q.q.GetDirectoryGroup(ctx, sqlcgen.GetDirectoryGroupParams{TenantID: tenant, ExternalID: externalID})
+	if ok, err := found(err); !ok {
+		return write.DirectoryGroup{}, false, err
+	}
+	return write.DirectoryGroup{
+		Group: datastore.Group{Group: engine.Group{
+			ID: g.ID, Name: g.Name, Source: engine.GroupSource(g.Source), ExternalID: g.ExternalID.String,
+		}},
+		Version: write.Version{Value: g.SourceVersion.Int64, Set: g.SourceVersion.Valid},
+		Deleted: g.DeletedAt.Valid,
+	}, true, nil
+}
+
+func (q queries) DirectoryGroupNamed(ctx context.Context, tenant, name string) (bool, error) {
+	return q.q.DirectoryGroupNamed(ctx, sqlcgen.DirectoryGroupNamedParams{TenantID: tenant, Name: name})
+}
+
+func (q queries) InsertDirectoryGroup(ctx context.Context, tenant string, g write.DirectoryGroup) error {
+	return q.q.InsertDirectoryGroup(ctx, sqlcgen.InsertDirectoryGroupParams{
+		TenantID: tenant, ID: g.ID, Name: g.Name, ExternalID: g.ExternalID, SourceVersion: g.Version.Value,
+	})
+}
+
+func (q queries) UpdateDirectoryGroup(ctx context.Context, tenant string, g write.DirectoryGroup) error {
+	return q.q.UpdateDirectoryGroup(ctx, sqlcgen.UpdateDirectoryGroupParams{
+		TenantID: tenant, ID: g.ID, Name: g.Name, SourceVersion: g.Version.Value, Deleted: g.Deleted,
+	})
+}
+
+func (q queries) ListMembers(ctx context.Context, tenant, groupID string) ([]engine.Subject, error) {
+	rows, err := q.q.ListMembers(ctx, sqlcgen.ListMembersParams{TenantID: tenant, GroupID: groupID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]engine.Subject, len(rows))
+	for i, r := range rows {
+		out[i] = engine.Subject{Type: engine.SubjectType(r.SubjectType), ID: r.SubjectID}
+	}
+	return out, nil
+}
+
+func (q queries) ClearMembers(ctx context.Context, tenant, groupID string) error {
+	return q.q.ClearMembers(ctx, sqlcgen.ClearMembersParams{TenantID: tenant, GroupID: groupID})
+}

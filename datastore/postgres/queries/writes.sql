@@ -148,3 +148,40 @@ ON CONFLICT DO NOTHING;
 
 -- name: SetSubjectActive :exec
 UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id::text AND type = @type AND id = @id;
+
+-- Directory sync. A subject or group it writes carries the version of the
+-- newest directory change applied to it.
+
+-- name: SaveDirectorySubject :exec
+INSERT INTO subjects (tenant_id, type, id, source, active, display_name, email, source_version)
+VALUES (@tenant_id::text, @type, @id, 'directory', @active,
+        sqlc.narg('display_name')::text, sqlc.narg('email')::text, @source_version::bigint)
+ON CONFLICT (tenant_id, type, id) DO UPDATE SET source = excluded.source, active = excluded.active,
+  display_name = excluded.display_name, email = excluded.email, source_version = excluded.source_version;
+
+-- Deleted groups too: a recreated directory group keeps its id, and so its
+-- bindings.
+-- name: GetDirectoryGroup :one
+SELECT * FROM groups WHERE tenant_id = @tenant_id::text AND external_id = @external_id::text;
+
+-- name: DirectoryGroupNamed :one
+SELECT (EXISTS (SELECT 1 FROM groups
+                 WHERE tenant_id = @tenant_id::text AND source = 'directory' AND name = @name))::bool;
+
+-- name: InsertDirectoryGroup :exec
+INSERT INTO groups (tenant_id, id, name, source, external_id, source_version)
+VALUES (@tenant_id::text, @id::uuid, @name, 'directory', @external_id::text, @source_version::bigint);
+
+-- A group deleted again keeps the time it was first deleted.
+-- name: UpdateDirectoryGroup :exec
+UPDATE groups SET name = @name, source_version = @source_version::bigint,
+       deleted_at = CASE WHEN @deleted::bool THEN coalesce(deleted_at, now()) END
+ WHERE tenant_id = @tenant_id::text AND id = @id::uuid;
+
+-- name: ListMembers :many
+SELECT subject_type, subject_id FROM group_members
+ WHERE tenant_id = @tenant_id::text AND group_id = @group_id::uuid
+ ORDER BY subject_type, subject_id;
+
+-- name: ClearMembers :exec
+DELETE FROM group_members WHERE tenant_id = @tenant_id::text AND group_id = @group_id::uuid;

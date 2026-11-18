@@ -113,7 +113,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	probes.MarkStarted()
-	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators))
+	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators), "directory_owner", cfg.Authority.DirectoryOwner != nil)
 
 	select {
 	case err := <-errCh:

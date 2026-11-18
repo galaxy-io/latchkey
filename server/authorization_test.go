@@ -73,7 +73,7 @@ func TestAuthorizationRules(t *testing.T) {
 		{"owner checks", checkCall, "filament", 0},
 		{"another owner checks", checkCall, "alchemy", 0},
 		{"operator checks", checkCall, "ops", connect.CodePermissionDenied},
-		{"another service checks", checkCall, "mgmt", connect.CodePermissionDenied},
+		{"directory owner checks", checkCall, "mgmt", connect.CodePermissionDenied},
 		{"admin checks", checkCall, "alice", connect.CodePermissionDenied},
 		{"user checks", checkCall, "bob", connect.CodePermissionDenied},
 		{"owner's id from a tenant checks", checkCall, "tenant-filament", connect.CodePermissionDenied},
