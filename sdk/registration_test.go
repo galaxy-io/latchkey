@@ -195,183 +195,325 @@ func req(r ...*latchkeyv1.Requirement) []*latchkeyv1.Requirement { return r }
 
 var refusals = []refusal{
 	// 1. Every method carries exactly one of requires, public or authenticated.
-	{name: "no annotation", specs: method1(rpc{name: "M"}),
-		want: []string{"/test.v1.Extra/M: has none of requires, public or authenticated"}},
-	{name: "public false", specs: method1(rpc{name: "M", setPublic: true}),
-		want: []string{"/test.v1.Extra/M: has none of requires, public or authenticated"}},
-	{name: "requires and public", specs: method1(rpc{name: "M", public: true, requires: req(needs(read, ""))}),
-		want: []string{"/test.v1.Extra/M: has more than one of requires, public and authenticated"}},
-	{name: "public and authenticated", specs: method1(rpc{name: "M", public: true, authenticated: true}),
-		want: []string{"/test.v1.Extra/M: has more than one"}},
+	{
+		name: "no annotation", specs: method1(rpc{name: "M"}),
+		want: []string{"/test.v1.Extra/M: has none of requires, public or authenticated"},
+	},
+	{
+		name: "public false", specs: method1(rpc{name: "M", setPublic: true}),
+		want: []string{"/test.v1.Extra/M: has none of requires, public or authenticated"},
+	},
+	{
+		name: "requires and public", specs: method1(rpc{name: "M", public: true, requires: req(needs(read, ""))}),
+		want: []string{"/test.v1.Extra/M: has more than one of requires, public and authenticated"},
+	},
+	{
+		name: "public and authenticated", specs: method1(rpc{name: "M", public: true, authenticated: true}),
+		want: []string{"/test.v1.Extra/M: has more than one"},
+	},
 
 	// 2. Kinds are <domain>.<type> and declared once.
-	{name: "kind of another domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("alchemy.function", read)}}),
-		want: []string{`test.v1.S: kind "alchemy.function" is not filament.<type>`}},
-	{name: "kind without type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament", read)}}),
-		want: []string{`kind "filament" is not filament.<type>`}},
-	{name: "kind with uppercase type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.Thing", read)}}),
-		want: []string{`kind "filament.Thing" is not filament.<type>`}},
-	{name: "conflicting duplicate kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.pipeline", read)}}),
-		want: []string{"test.v1.S: kind filament.pipeline is declared again with different attributes"}},
-	{name: "kind without actions", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing")}}),
-		want: []string{"kind filament.thing has no actions"}},
-	{name: "kind with unspecified action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", latchkeyv1.Action_ACTION_UNSPECIFIED)}}),
-		want: []string{"kind filament.thing has action ACTION_UNSPECIFIED, which is not in the vocabulary"}},
-	{name: "kind with unknown action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", latchkeyv1.Action(99))}}),
-		want: []string{"kind filament.thing has action 99, which is not in the vocabulary"}},
-	{name: "kind marked retired", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{{Name: "filament.thing", Actions: []latchkeyv1.Action{read}, Retired: true}}}),
-		want: []string{"kind filament.thing sets retired"}},
-	{name: "resource scoped child", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("filament.step", "filament.pipeline", read))}}),
-		want: []string{"child kind filament.step cannot be resource scoped"}},
-	{name: "own parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.step", read)}}),
-		want: []string{"kind filament.step is its own parent"}},
-	{name: "undeclared parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.stage", read)}}),
-		want: []string{"kind filament.step has parent filament.stage, which no service declares"}},
-	{name: "parent loop", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.a", "filament.b", read), child("filament.b", "filament.a", read)}}),
-		want: []string{"kind filament.a has a parent loop", "kind filament.b has a parent loop"}},
+	{
+		name: "kind of another domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("alchemy.function", read)}}),
+		want: []string{`test.v1.S: kind "alchemy.function" is not filament.<type>`},
+	},
+	{
+		name: "kind without type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament", read)}}),
+		want: []string{`kind "filament" is not filament.<type>`},
+	},
+	{
+		name: "kind with uppercase type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.Thing", read)}}),
+		want: []string{`kind "filament.Thing" is not filament.<type>`},
+	},
+	{
+		name: "conflicting duplicate kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.pipeline", read)}}),
+		want: []string{"test.v1.S: kind filament.pipeline is declared again with different attributes"},
+	},
+	{
+		name: "kind without actions", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing")}}),
+		want: []string{"kind filament.thing has no actions"},
+	},
+	{
+		name: "kind with unspecified action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", latchkeyv1.Action_ACTION_UNSPECIFIED)}}),
+		want: []string{"kind filament.thing has action ACTION_UNSPECIFIED, which is not in the vocabulary"},
+	},
+	{
+		name: "kind with unknown action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", latchkeyv1.Action(99))}}),
+		want: []string{"kind filament.thing has action 99, which is not in the vocabulary"},
+	},
+	{
+		name: "kind marked retired", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{{Name: "filament.thing", Actions: []latchkeyv1.Action{read}, Retired: true}}}),
+		want: []string{"kind filament.thing sets retired"},
+	},
+	{
+		name: "resource scoped child", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("filament.step", "filament.pipeline", read))}}),
+		want: []string{"child kind filament.step cannot be resource scoped"},
+	},
+	{
+		name: "own parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.step", read)}}),
+		want: []string{"kind filament.step is its own parent"},
+	},
+	{
+		name: "undeclared parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.stage", read)}}),
+		want: []string{"kind filament.step has parent filament.stage, which no service declares"},
+	},
+	{
+		name: "parent loop", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.a", "filament.b", read), child("filament.b", "filament.a", read)}}),
+		want: []string{"kind filament.a has a parent loop", "kind filament.b has a parent loop"},
+	},
 
-	{name: "requirement on a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing")}, methods: []rpc{{name: "M", requires: req(needs(read, ""))}}}),
-		want: []string{"kind filament.thing has no actions"}},
-	{name: "resolve_parent of a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("filament.step", "filament.pipeline", read))}, methods: []rpc{{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke, IdField: "id", ResolveParent: "filament.step"})}}}),
-		want: []string{"child kind filament.step cannot be resource scoped"}},
+	{
+		name: "requirement on a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing")}, methods: []rpc{{name: "M", requires: req(needs(read, ""))}}}),
+		want: []string{"kind filament.thing has no actions"},
+	},
+	{
+		name: "resolve_parent of a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("filament.step", "filament.pipeline", read))}, methods: []rpc{{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke, IdField: "id", ResolveParent: "filament.step"})}}}),
+		want: []string{"child kind filament.step cannot be resource scoped"},
+	},
 
-	{name: "child of a refused parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.p"), child("filament.c", "filament.p", read)}}),
-		want: []string{"kind filament.p has no actions"}},
-	{name: "unknown field on a kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{withUnknownField(kind("filament.thing", read))}}),
-		want: []string{`test.v1.S: kind "filament.thing" has fields this SDK does not know, so upgrade the SDK`}},
+	{
+		name: "child of a refused parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.p"), child("filament.c", "filament.p", read)}}),
+		want: []string{"kind filament.p has no actions"},
+	},
+	{
+		name: "unknown field on a kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{withUnknownField(kind("filament.thing", read))}}),
+		want: []string{`test.v1.S: kind "filament.thing" has fields this SDK does not know, so upgrade the SDK`},
+	},
 
 	// 3. A requirement without a kind needs a service kind to default to.
-	{name: "no kind to default to", specs: with(svc{name: "S", methods: []rpc{{name: "M", requires: req(needs(read, ""))}}}),
-		want: []string{"/test.v1.S/M: names no kind, and its service declares none to default to"}},
+	{
+		name: "no kind to default to", specs: with(svc{name: "S", methods: []rpc{{name: "M", requires: req(needs(read, ""))}}}),
+		want: []string{"/test.v1.S/M: names no kind, and its service declares none to default to"},
+	},
 
 	// 4. A requirement names a declared kind and an action it supports.
-	{name: "undeclared kind", specs: method1(rpc{name: "M", requires: req(needsOn("filament.secret", read, ""))}),
-		want: []string{"/test.v1.Extra/M: names kind filament.secret, which no service declares"}},
-	{name: "unsupported action", specs: method1(rpc{name: "M", requires: req(needsOn("filament.run", invoke, "run_id"))}),
-		want: []string{"/test.v1.Extra/M: needs ACTION_INVOKE, which kind filament.run does not support"}},
-	{name: "unspecified action", specs: method1(rpc{name: "M", requires: req(needs(latchkeyv1.Action_ACTION_UNSPECIFIED, ""))}),
-		want: []string{"/test.v1.Extra/M: action ACTION_UNSPECIFIED is not in the vocabulary"}},
+	{
+		name: "undeclared kind", specs: method1(rpc{name: "M", requires: req(needsOn("filament.secret", read, ""))}),
+		want: []string{"/test.v1.Extra/M: names kind filament.secret, which no service declares"},
+	},
+	{
+		name: "unsupported action", specs: method1(rpc{name: "M", requires: req(needsOn("filament.run", invoke, "run_id"))}),
+		want: []string{"/test.v1.Extra/M: needs ACTION_INVOKE, which kind filament.run does not support"},
+	},
+	{
+		name: "unspecified action", specs: method1(rpc{name: "M", requires: req(needs(latchkeyv1.Action_ACTION_UNSPECIFIED, ""))}),
+		want: []string{"/test.v1.Extra/M: action ACTION_UNSPECIFIED is not in the vocabulary"},
+	},
 
-	{name: "resource action on a grandchild kind", specs: with(grandchildren(rpc{name: "M", requires: req(needsOn("filament.step", update, "id"))})),
-		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.step directly (check filament.flow with resolve_parent: filament.step instead)"}},
-	{name: "resource action on a child kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.pipeline", read, invoke)}, methods: []rpc{{name: "M", requires: req(needs(invoke, "id"))}}}),
-		want: []string{"/test.v1.S/M: checks ACTION_INVOKE on child kind filament.step directly (check filament.pipeline with resolve_parent: filament.step instead)"}},
-	{name: "unknown field on a requirement", specs: method1(rpc{name: "M", requires: req(withUnknownField(needs(read, "")))}),
-		want: []string{"/test.v1.Extra/M: has fields this SDK does not know, so upgrade the SDK"}},
+	{
+		name: "resource action on a grandchild kind", specs: with(grandchildren(rpc{name: "M", requires: req(needsOn("filament.step", update, "id"))})),
+		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.step directly (check filament.flow with resolve_parent: filament.step instead)"},
+	},
+	{
+		name: "resource action on a child kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.pipeline", read, invoke)}, methods: []rpc{{name: "M", requires: req(needs(invoke, "id"))}}}),
+		want: []string{"/test.v1.S/M: checks ACTION_INVOKE on child kind filament.step directly (check filament.pipeline with resolve_parent: filament.step instead)"},
+	},
+	{
+		name: "unknown field on a requirement", specs: method1(rpc{name: "M", requires: req(withUnknownField(needs(read, "")))}),
+		want: []string{"/test.v1.Extra/M: has fields this SDK does not know, so upgrade the SDK"},
+	},
 
 	// 5. Resource actions need an id_field; tenant actions take none.
-	{name: "update without id", specs: method1(rpc{name: "M", requires: req(needs(update, ""))}),
-		want: []string{"ACTION_UPDATE is checked on one resource, so it needs an id_field"}},
-	{name: "delete without id", specs: method1(rpc{name: "M", requires: req(needs(del, ""))}),
-		want: []string{"ACTION_DELETE is checked on one resource, so it needs an id_field"}},
-	{name: "invoke without id", specs: method1(rpc{name: "M", requires: req(needs(invoke, ""))}),
-		want: []string{"ACTION_INVOKE is checked on one resource, so it needs an id_field"}},
-	{name: "use without id", specs: method1(rpc{name: "M", requires: req(needs(use, ""))}),
-		want: []string{"ACTION_USE is checked on one resource, so it needs an id_field"}},
-	{name: "read with id", specs: method1(rpc{name: "M", requires: req(needs(read, "id"))}),
-		want: []string{"ACTION_READ is checked on the tenant, so it takes no id_field"}},
-	{name: "create with id", specs: method1(rpc{name: "M", requires: req(needs(create, "id"))}),
-		want: []string{"ACTION_CREATE is checked on the tenant, so it takes no id_field"}},
+	{
+		name: "update without id", specs: method1(rpc{name: "M", requires: req(needs(update, ""))}),
+		want: []string{"ACTION_UPDATE is checked on one resource, so it needs an id_field"},
+	},
+	{
+		name: "delete without id", specs: method1(rpc{name: "M", requires: req(needs(del, ""))}),
+		want: []string{"ACTION_DELETE is checked on one resource, so it needs an id_field"},
+	},
+	{
+		name: "invoke without id", specs: method1(rpc{name: "M", requires: req(needs(invoke, ""))}),
+		want: []string{"ACTION_INVOKE is checked on one resource, so it needs an id_field"},
+	},
+	{
+		name: "use without id", specs: method1(rpc{name: "M", requires: req(needs(use, ""))}),
+		want: []string{"ACTION_USE is checked on one resource, so it needs an id_field"},
+	},
+	{
+		name: "read with id", specs: method1(rpc{name: "M", requires: req(needs(read, "id"))}),
+		want: []string{"ACTION_READ is checked on the tenant, so it takes no id_field"},
+	},
+	{
+		name: "create with id", specs: method1(rpc{name: "M", requires: req(needs(create, "id"))}),
+		want: []string{"ACTION_CREATE is checked on the tenant, so it takes no id_field"},
+	},
 
 	// 6. Field paths exist and have the right shape.
-	{name: "missing field", specs: method1(rpc{name: "M", requires: req(needs(update, "pipeline"))}),
-		want: []string{`id_field "pipeline": test.v1.Req has no field pipeline`}},
-	{name: "missing nested field", specs: method1(rpc{name: "M", requires: req(needs(update, "graph.edges[].id"))}),
-		want: []string{`id_field "graph.edges[].id": test.v1.Graph has no field edges`}},
-	{name: "[] on a singular field", specs: method1(rpc{name: "M", requires: req(needs(update, "id[]"))}),
-		want: []string{`id_field "id[]": [] on id, which is not a list`}},
-	{name: "[] on a map", specs: method1(rpc{name: "M", requires: req(needs(update, "labels[]"))}),
-		want: []string{`id_field "labels[]": [] on labels, which is not a list`}},
-	{name: "map without []", specs: method1(rpc{name: "M", requires: req(needs(update, "labels"))}),
-		want: []string{`id_field "labels": labels is a map, which a path cannot enter`}},
-	{name: "repeated without []", specs: method1(rpc{name: "M", requires: req(needs(update, "ids"))}),
-		want: []string{`id_field "ids": ids is repeated, so it needs []`}},
-	{name: "repeated message without []", specs: method1(rpc{name: "M", requires: req(needs(update, "nodes.connection_id"))}),
-		want: []string{`id_field "nodes.connection_id": nodes is repeated, so it needs []`}},
-	{name: "id not a string", specs: method1(rpc{name: "M", requires: req(needs(update, "count"))}),
-		want: []string{`id_field "count": count is int32, not a string`}},
-	{name: "id ends on a message", specs: method1(rpc{name: "M", requires: req(needs(update, "graph"))}),
-		want: []string{`id_field "graph": graph is message, not a string`}},
-	{name: "path through a scalar", specs: method1(rpc{name: "M", requires: req(needs(update, "count.id"))}),
-		want: []string{`id_field "count.id": count is not a message, so it has no field id`}},
-	{name: "empty segment", specs: method1(rpc{name: "M", requires: req(needs(update, "graph..id"))}),
-		want: []string{`id_field "graph..id": test.v1.Graph has no field `}},
-	{name: "missing if_set field", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "nope"})}),
-		want: []string{`if_set "nope": test.v1.Req has no field nope`}},
-	{name: "missing unless_set field", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, UnlessSet: "graph.nope"})}),
-		want: []string{`unless_set "graph.nope": test.v1.Graph has no field nope`}},
-	{name: "[] in if_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "nodes[].connection_id"})}),
-		want: []string{`if_set "nodes[].connection_id": [] is only for id_field`}},
-	{name: "if_set through a repeated field", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "nodes.connection_id"})}),
-		want: []string{`if_set "nodes.connection_id": nodes is repeated, which if_set cannot enter`}},
-	{name: "if_set and unless_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "id", UnlessSet: "id"})}),
-		want: []string{"/test.v1.Extra/M: sets both if_set and unless_set"}},
+	{
+		name: "missing field", specs: method1(rpc{name: "M", requires: req(needs(update, "pipeline"))}),
+		want: []string{`id_field "pipeline": test.v1.Req has no field pipeline`},
+	},
+	{
+		name: "missing nested field", specs: method1(rpc{name: "M", requires: req(needs(update, "graph.edges[].id"))}),
+		want: []string{`id_field "graph.edges[].id": test.v1.Graph has no field edges`},
+	},
+	{
+		name: "[] on a singular field", specs: method1(rpc{name: "M", requires: req(needs(update, "id[]"))}),
+		want: []string{`id_field "id[]": [] on id, which is not a list`},
+	},
+	{
+		name: "[] on a map", specs: method1(rpc{name: "M", requires: req(needs(update, "labels[]"))}),
+		want: []string{`id_field "labels[]": [] on labels, which is not a list`},
+	},
+	{
+		name: "map without []", specs: method1(rpc{name: "M", requires: req(needs(update, "labels"))}),
+		want: []string{`id_field "labels": labels is a map, which a path cannot enter`},
+	},
+	{
+		name: "repeated without []", specs: method1(rpc{name: "M", requires: req(needs(update, "ids"))}),
+		want: []string{`id_field "ids": ids is repeated, so it needs []`},
+	},
+	{
+		name: "repeated message without []", specs: method1(rpc{name: "M", requires: req(needs(update, "nodes.connection_id"))}),
+		want: []string{`id_field "nodes.connection_id": nodes is repeated, so it needs []`},
+	},
+	{
+		name: "id not a string", specs: method1(rpc{name: "M", requires: req(needs(update, "count"))}),
+		want: []string{`id_field "count": count is int32, not a string`},
+	},
+	{
+		name: "id ends on a message", specs: method1(rpc{name: "M", requires: req(needs(update, "graph"))}),
+		want: []string{`id_field "graph": graph is message, not a string`},
+	},
+	{
+		name: "path through a scalar", specs: method1(rpc{name: "M", requires: req(needs(update, "count.id"))}),
+		want: []string{`id_field "count.id": count is not a message, so it has no field id`},
+	},
+	{
+		name: "empty segment", specs: method1(rpc{name: "M", requires: req(needs(update, "graph..id"))}),
+		want: []string{`id_field "graph..id": test.v1.Graph has no field `},
+	},
+	{
+		name: "missing if_set field", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "nope"})}),
+		want: []string{`if_set "nope": test.v1.Req has no field nope`},
+	},
+	{
+		name: "missing unless_set field", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, UnlessSet: "graph.nope"})}),
+		want: []string{`unless_set "graph.nope": test.v1.Graph has no field nope`},
+	},
+	{
+		name: "[] in if_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "nodes[].connection_id"})}),
+		want: []string{`if_set "nodes[].connection_id": [] is only for id_field`},
+	},
+	{
+		name: "if_set through a repeated field", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "nodes.connection_id"})}),
+		want: []string{`if_set "nodes.connection_id": nodes is repeated, which if_set cannot enter`},
+	},
+	{
+		name: "if_set and unless_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: read, IfSet: "id", UnlessSet: "id"})}),
+		want: []string{"/test.v1.Extra/M: sets both if_set and unless_set"},
+	},
 
 	// Some requirement always applies, so no request reaches the handler
 	// unchecked.
-	{name: "every requirement if_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: update, IdField: "id", IfSet: "id"})}),
-		want: []string{"/test.v1.Extra/M: every requirement is conditional, so a request could meet none"}},
-	{name: "every requirement unless_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: create, UnlessSet: "id"})}),
-		want: []string{"/test.v1.Extra/M: every requirement is conditional"}},
+	{
+		name: "every requirement if_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: update, IdField: "id", IfSet: "id"})}),
+		want: []string{"/test.v1.Extra/M: every requirement is conditional, so a request could meet none"},
+	},
+	{
+		name: "every requirement unless_set", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Action: create, UnlessSet: "id"})}),
+		want: []string{"/test.v1.Extra/M: every requirement is conditional"},
+	},
 	{name: "conditions on different fields", specs: method1(rpc{name: "M", requires: req(
 		&latchkeyv1.Requirement{Action: use, IdField: "connection_id", IfSet: "connection_id"},
 		&latchkeyv1.Requirement{Action: create, UnlessSet: "id"},
 	)}), want: []string{"/test.v1.Extra/M: every requirement is conditional"}},
 
 	// A client stream is checked on its first message only.
-	{name: "client stream with id_field", specs: method1(rpc{name: "M", clientStream: true, requires: req(needs(update, "id"))}),
-		want: []string{"/test.v1.Extra/M: is client streaming, so only its first message would be checked"}},
-	{name: "bidi stream with id_field", specs: method1(rpc{name: "M", clientStream: true, serverStream: true, requires: req(needs(read, ""), needs(update, "id"))}),
-		want: []string{"/test.v1.Extra/M: is client streaming"}},
-	{name: "client stream with unless_set", specs: method1(rpc{name: "M", clientStream: true, requires: req(needs(read, ""), &latchkeyv1.Requirement{Action: create, UnlessSet: "id"})}),
-		want: []string{"/test.v1.Extra/M: is client streaming"}},
-	{name: "client stream with if_set", specs: method1(rpc{name: "M", clientStream: true, requires: req(needs(read, ""), &latchkeyv1.Requirement{Action: create, IfSet: "id"})}),
-		want: []string{"/test.v1.Extra/M: is client streaming"}},
+	{
+		name: "client stream with id_field", specs: method1(rpc{name: "M", clientStream: true, requires: req(needs(update, "id"))}),
+		want: []string{"/test.v1.Extra/M: is client streaming, so only its first message would be checked"},
+	},
+	{
+		name: "bidi stream with id_field", specs: method1(rpc{name: "M", clientStream: true, serverStream: true, requires: req(needs(read, ""), needs(update, "id"))}),
+		want: []string{"/test.v1.Extra/M: is client streaming"},
+	},
+	{
+		name: "client stream with unless_set", specs: method1(rpc{name: "M", clientStream: true, requires: req(needs(read, ""), &latchkeyv1.Requirement{Action: create, UnlessSet: "id"})}),
+		want: []string{"/test.v1.Extra/M: is client streaming"},
+	},
+	{
+		name: "client stream with if_set", specs: method1(rpc{name: "M", clientStream: true, requires: req(needs(read, ""), &latchkeyv1.Requirement{Action: create, IfSet: "id"})}),
+		want: []string{"/test.v1.Extra/M: is client streaming"},
+	},
 
 	// 7. resolve_parent names a declared child of the checked kind.
-	{name: "undeclared resolve_parent", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke, IdField: "run_id", ResolveParent: "filament.step"})}),
-		want: []string{"resolve_parent names kind filament.step, which no service declares"}},
-	{name: "resolve_parent of another kind", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.connection", Action: use, IdField: "run_id", ResolveParent: "filament.run"})}),
-		want: []string{"resolve_parent kind filament.run does not descend from the checked kind filament.connection"}},
-	{name: "resolve_parent from a child kind", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.job", Action: update, IdField: "id", ResolveParent: "filament.step"})})),
-		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.job instead)"}},
-	{name: "resolve_parent on a tenant action", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: read, ResolveParent: "filament.run"})}),
-		want: []string{"ACTION_READ is checked on the tenant, so resolve_parent does not apply"}},
+	{
+		name: "undeclared resolve_parent", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke, IdField: "run_id", ResolveParent: "filament.step"})}),
+		want: []string{"resolve_parent names kind filament.step, which no service declares"},
+	},
+	{
+		name: "resolve_parent of another kind", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.connection", Action: use, IdField: "run_id", ResolveParent: "filament.run"})}),
+		want: []string{"resolve_parent kind filament.run does not descend from the checked kind filament.connection"},
+	},
+	{
+		name: "resolve_parent from a child kind", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.job", Action: update, IdField: "id", ResolveParent: "filament.step"})})),
+		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.job instead)"},
+	},
+	{
+		name: "resolve_parent on a tenant action", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: read, ResolveParent: "filament.run"})}),
+		want: []string{"ACTION_READ is checked on the tenant, so resolve_parent does not apply"},
+	},
 
 	// 8. The registration itself.
-	{name: "empty domain", domain: "-", specs: ingestion(),
-		want: []string{"the domain is empty"}},
-	{name: "reserved domain", domain: "latchkey", specs: ingestion(),
-		want: []string{`domain "latchkey" is not a lowercase name, or is reserved`}},
-	{name: "bad domain", domain: "Filament", specs: ingestion(),
-		want: []string{`domain "Filament" is not a lowercase name, or is reserved`}},
-	{name: "empty version", version: "-", specs: ingestion(),
-		want: []string{"the version is empty"}},
-	{name: "no services",
-		want: []string{"no services were passed"}},
+	{
+		name: "empty domain", domain: "-", specs: ingestion(),
+		want: []string{"the domain is empty"},
+	},
+	{
+		name: "reserved domain", domain: "latchkey", specs: ingestion(),
+		want: []string{`domain "latchkey" is not a lowercase name, or is reserved`},
+	},
+	{
+		name: "bad domain", domain: "Filament", specs: ingestion(),
+		want: []string{`domain "Filament" is not a lowercase name, or is reserved`},
+	},
+	{
+		name: "empty version", version: "-", specs: ingestion(),
+		want: []string{"the version is empty"},
+	},
+	{
+		name: "no services",
+		want: []string{"no services were passed"},
+	},
 
 	// Retiring.
-	{name: "retired kind still declared", specs: ingestion(), opts: []Option{WithRetiredKinds("filament.run")},
-		want: []string{"kind filament.run is both declared and retired"}},
-	{name: "retired kind of another domain", specs: ingestion(), opts: []Option{WithRetiredKinds("alchemy.function")},
-		want: []string{`retired kind "alchemy.function" is not filament.<type>`}},
-	{name: "retired action still declared", specs: ingestion(), opts: []Option{WithRetiredActions("filament.run", read)},
-		want: []string{"kind filament.run both declares and retires ACTION_READ"}},
-	{name: "retired unspecified action", specs: ingestion(), opts: []Option{WithRetiredActions("filament.old", latchkeyv1.Action_ACTION_UNSPECIFIED)},
-		want: []string{"kind filament.old retires action ACTION_UNSPECIFIED, which is not in the vocabulary"}},
-	{name: "retired kind and its actions", specs: ingestion(), opts: []Option{WithRetiredKinds("filament.old"), WithRetiredActions("filament.old", read)},
-		want: []string{"kind filament.old is given to both WithRetiredKinds and WithRetiredActions"}},
-	{name: "retired actions with none", specs: ingestion(), opts: []Option{WithRetiredActions("filament.old")},
-		want: []string{"kind filament.old is given to WithRetiredActions with no actions"}},
-	{name: "retired actions of another domain", specs: ingestion(), opts: []Option{WithRetiredActions("alchemy.function", invoke)},
-		want: []string{`retired actions name kind "alchemy.function", which is not filament.<type>`}},
+	{
+		name: "retired kind still declared", specs: ingestion(), opts: []Option{WithRetiredKinds("filament.run")},
+		want: []string{"kind filament.run is both declared and retired"},
+	},
+	{
+		name: "retired kind of another domain", specs: ingestion(), opts: []Option{WithRetiredKinds("alchemy.function")},
+		want: []string{`retired kind "alchemy.function" is not filament.<type>`},
+	},
+	{
+		name: "retired action still declared", specs: ingestion(), opts: []Option{WithRetiredActions("filament.run", read)},
+		want: []string{"kind filament.run both declares and retires ACTION_READ"},
+	},
+	{
+		name: "retired unspecified action", specs: ingestion(), opts: []Option{WithRetiredActions("filament.old", latchkeyv1.Action_ACTION_UNSPECIFIED)},
+		want: []string{"kind filament.old retires action ACTION_UNSPECIFIED, which is not in the vocabulary"},
+	},
+	{
+		name: "retired kind and its actions", specs: ingestion(), opts: []Option{WithRetiredKinds("filament.old"), WithRetiredActions("filament.old", read)},
+		want: []string{"kind filament.old is given to both WithRetiredKinds and WithRetiredActions"},
+	},
+	{
+		name: "retired actions with none", specs: ingestion(), opts: []Option{WithRetiredActions("filament.old")},
+		want: []string{"kind filament.old is given to WithRetiredActions with no actions"},
+	},
+	{
+		name: "retired actions of another domain", specs: ingestion(), opts: []Option{WithRetiredActions("alchemy.function", invoke)},
+		want: []string{`retired actions name kind "alchemy.function", which is not filament.<type>`},
+	},
 }
 
 func TestRegistrationRefuses(t *testing.T) {
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {
 			domain, version := cmpOr(tc.domain, "filament"), cmpOr(tc.version, "1.0.0")
-			var descs = services(t, tc.specs...)
+			descs := services(t, tc.specs...)
 			if tc.specs == nil {
 				descs = nil
 			}
