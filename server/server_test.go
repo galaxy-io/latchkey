@@ -82,6 +82,7 @@ type api struct {
 	bindings latchkeyv1connect.BindingServiceClient
 	authz    latchkeyv1connect.AuthorizationServiceClient
 	dir      latchkeyv1connect.DirectoryServiceClient
+	audit    latchkeyv1connect.AuditServiceClient
 	store    *sqlite.Store
 	path     string // the store's database file
 }
@@ -116,6 +117,7 @@ func start(t *testing.T) api {
 		bindings: latchkeyv1connect.NewBindingServiceClient(ts.Client(), ts.URL),
 		authz:    latchkeyv1connect.NewAuthorizationServiceClient(ts.Client(), ts.URL),
 		dir:      latchkeyv1connect.NewDirectoryServiceClient(ts.Client(), ts.URL),
+		audit:    latchkeyv1connect.NewAuditServiceClient(ts.Client(), ts.URL),
 		store:    store,
 		path:     path,
 	}

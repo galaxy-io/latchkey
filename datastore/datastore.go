@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"time"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -28,6 +29,7 @@ type Store interface {
 	Reader
 	Writer
 	DirectoryWriter
+	AuditReader
 }
 
 // Lifecycle opens, upgrades and checks the database.
@@ -76,6 +78,46 @@ type Reader interface {
 	// instance, for read-your-writes and the polling backstop. A tenant that
 	// is not provisioned is left out of the map.
 	Revisions(ctx context.Context, tenantIDs []string) (Revisions, error)
+}
+
+// AuditReader reads the audit log. The log lives only in the database, so
+// the snapshot never holds it.
+type AuditReader interface {
+	// ListAudit returns one page of the entries q selects, newest first, and
+	// how many it selects in all. Both come from one consistent read.
+	ListAudit(ctx context.Context, q AuditQuery) (entries []AuditEntry, total int, err error)
+}
+
+// AuditQuery selects audit entries.
+type AuditQuery struct {
+	// Tenant selects one tenant's entries. Empty selects the instance-level
+	// entries, for domains and kinds.
+	Tenant string
+	// Since, when set, leaves out entries written before it.
+	Since time.Time
+	// Actor, when set, keeps only the entries it wrote.
+	Actor string
+	// Entity, when set, keeps only the entries whose operation starts with
+	// it and a dot, such as "binding" for "binding.create".
+	Entity string
+	// Offset entries are skipped, and at most Limit returned.
+	Offset, Limit int
+}
+
+// AuditEntry is one write as the audit log records it.
+type AuditEntry struct {
+	ID string
+	// Tenant is empty for an instance-level write.
+	Tenant string
+	// Revision is the tenant revision the write produced, or the instance
+	// revision.
+	Revision     uint64
+	Actor        string
+	Impersonator string
+	Operation    string
+	// Before and After are JSON objects, nil where the change has none.
+	Before, After []byte
+	CreatedAt     time.Time
 }
 
 // Revisions are the current revision counters, keyed by tenant id.

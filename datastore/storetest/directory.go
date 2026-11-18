@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
@@ -284,5 +285,121 @@ func testDirectoryUnprovisioned(t *testing.T, f *fixture) {
 		if !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 			t.Errorf("WriteDirectory(%q) = %v, want ErrTenantNotProvisioned", id, err)
 		}
+	}
+}
+
+func listAudit(t *testing.T, f *fixture, q datastore.AuditQuery) ([]string, int) {
+	t.Helper()
+	entries, total := listAuditEntries(t, f, q)
+	return auditOps(entries), total
+}
+
+func listAuditEntries(t *testing.T, f *fixture, q datastore.AuditQuery) ([]datastore.AuditEntry, int) {
+	t.Helper()
+	if q.Limit == 0 {
+		q.Limit = 100
+	}
+	entries, total, err := f.s.ListAudit(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries, total
+}
+
+func auditOps(entries []datastore.AuditEntry) []string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Operation
+	}
+	return out
+}
+
+// writeAuditFixture adds derek, then has another actor, impersonated,
+// deactivate him.
+func writeAuditFixture(t *testing.T, f *fixture) datastore.Actor {
+	t.Helper()
+	f.addSubject(t, "derek")
+	other := datastore.Actor{ID: "user:someone-else", Impersonator: "user:staff"}
+	if _, err := f.s.WriteTenant(t.Context(), f.tenant, other, func(tx datastore.TenantTx) error {
+		_, err := tx.SetSubjectActive(t.Context(), user("derek"), false)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return other
+}
+
+// testAuditLog checks ListAudit reads back what writes recorded, newest
+// first, and keeps the instance's entries apart from every tenant's.
+func testAuditLog(t *testing.T, f *fixture) {
+	// EnsureTenant wrote Everyone and its Viewer binding.
+	if got, total := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant}); total != 2 || !slices.Equal(got, []string{"binding.create", "group.create"}) {
+		t.Fatalf("entries = %v of %d, want the binding then the group, newest first", got, total)
+	}
+	other := writeAuditFixture(t, f)
+	entries, total := listAuditEntries(t, f, datastore.AuditQuery{Tenant: f.tenant})
+	if got := auditOps(entries); total != 4 || !slices.Equal(got, []string{"subject.update", "subject.create", "binding.create", "group.create"}) {
+		t.Fatalf("entries = %v of %d", got, total)
+	}
+	update := entries[0]
+	if update.Tenant != f.tenant || update.Actor != other.ID || update.Impersonator != other.Impersonator ||
+		update.Revision != f.revision(t) || update.ID == "" || update.CreatedAt.IsZero() {
+		t.Errorf("newest entry = %+v", update)
+	}
+	if len(update.Before) == 0 || len(update.After) == 0 || entries[3].Before != nil {
+		t.Errorf("payloads: update %s -> %s, create before %s", update.Before, update.After, entries[3].Before)
+	}
+
+	instance, _ := listAuditEntries(t, f, datastore.AuditQuery{})
+	if len(instance) == 0 || !slices.Contains(auditOps(instance), "kind.upsert") {
+		t.Errorf("instance entries = %v", auditOps(instance))
+	}
+	for _, e := range instance {
+		if e.Tenant != "" {
+			t.Errorf("instance listing holds %s's entry %s", e.Tenant, e.Operation)
+		}
+	}
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: newTenantID()}); n != 0 || len(got) != 0 {
+		t.Errorf("an unknown tenant has %d entries", n)
+	}
+}
+
+// testAuditFilters checks ListAudit's actor, entity and since filters and
+// its pages.
+func testAuditFilters(t *testing.T, f *fixture) {
+	other := writeAuditFixture(t, f)
+	entries, _ := listAuditEntries(t, f, datastore.AuditQuery{Tenant: f.tenant})
+
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Actor: other.ID}); n != 1 || !slices.Equal(got, []string{"subject.update"}) {
+		t.Errorf("by actor = %v of %d", got, n)
+	}
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Entity: "subject"}); n != 2 || !slices.Equal(got, []string{"subject.update", "subject.create"}) {
+		t.Errorf("by entity = %v of %d", got, n)
+	}
+	// An entity is the whole part before the dot, never a prefix of it.
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Entity: "sub"}); n != 0 || len(got) != 0 {
+		t.Errorf("by part of an entity = %v of %d", got, n)
+	}
+	// Since is inclusive. The mark comes from the database's clock, which
+	// can differ from this process's, and writes close together can share a
+	// timestamp, so the entries expected are worked out from the list.
+	mark := entries[1].CreatedAt
+	var want []string
+	for _, e := range entries {
+		if !e.CreatedAt.Before(mark) {
+			want = append(want, e.Operation)
+		}
+	}
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Since: mark}); n != len(want) || !slices.Equal(got, want) || len(want) < 2 {
+		t.Errorf("since = %v of %d, want %v", got, n, want)
+	}
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Since: time.Now().Add(time.Hour)}); n != 0 || len(got) != 0 {
+		t.Errorf("since the future = %v of %d", got, n)
+	}
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Offset: 1, Limit: 2}); n != 4 || !slices.Equal(got, []string{"subject.create", "binding.create"}) {
+		t.Errorf("page = %v of %d", got, n)
+	}
+	if got, n := listAudit(t, f, datastore.AuditQuery{Tenant: f.tenant, Offset: 10}); n != 4 || len(got) != 0 {
+		t.Errorf("past the end = %v of %d", got, n)
 	}
 }

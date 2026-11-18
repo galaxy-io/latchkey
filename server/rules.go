@@ -66,6 +66,8 @@ var rules = map[string]rule{
 
 	latchkeyv1connect.DirectoryServiceApplyDirectoryChangesProcedure:        directoryOwner,
 	latchkeyv1connect.DirectoryServiceReplaceDirectoryGroupMembersProcedure: directoryOwner,
+
+	latchkeyv1connect.AuditServiceListAuditEntriesProcedure: auditReader,
 }
 
 // anyCaller allows every authenticated caller.
@@ -155,6 +157,20 @@ func tenantAdminOrSelf(s *Server, c call) bool {
 	}
 	subject, err := subjectOf(req.GetSubject())
 	return err == nil && subject == c.caller.Subject && s.snap.Current().IsActive(c.caller.Tenant, c.caller.Subject)
+}
+
+// auditReader allows a tenant's Admin to read the tenant's audit log, and
+// an operator to read the instance-level log, which a request asks for by
+// naming no tenant. An operator does not read a tenant's log.
+func auditReader(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.ListAuditEntriesRequest)
+	if !ok {
+		return false
+	}
+	if req.GetTenant() == "" {
+		return operator(s, c)
+	}
+	return tenantAdmin(s, c)
 }
 
 // authenticate is the request gate. It runs once the headers arrive and

@@ -15,7 +15,7 @@ authenticates like any other caller.
 ```sh
 latchkey members|groups|bindings|roles list|add|remove|...
 latchkey explain <subject> [<kind> <action> <id>]   # why a subject can or cannot act
-latchkey audit [--since <time>] [--actor <subject>] # reads the audit log through AuditService
+latchkey audit [--since <time>] [--actor <subject>] [--entity <entity>] # reads the audit log through AuditService
 latchkey register -f latchkey.manifest.json [--dry-run]
 latchkey import-roles                               # one-time import of IdP role grants, --force to run again
 latchkey tenants ensure <tenant> --admin <subject>  # operators

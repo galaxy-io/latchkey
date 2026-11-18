@@ -30,7 +30,8 @@ type Authority struct {
 	// Owners maps each domain to the one caller that may register its kinds.
 	// It is the only source of domain owners.
 	Owners map[string]engine.Subject
-	// Operators may retire and restore kinds and provision tenants by hand.
+	// Operators may retire and restore kinds, provision tenants by hand and
+	// read the instance-level audit log.
 	Operators []engine.Subject
 	// DirectoryOwner is the only caller DirectoryService accepts. Nil means
 	// none, so directory sync is refused.
@@ -38,11 +39,12 @@ type Authority struct {
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
-// the snapshot, and the write paths.
+// the snapshot, the write paths, and the audit log.
 type Store interface {
 	datastore.Reader
 	datastore.Writer
 	datastore.DirectoryWriter
+	datastore.AuditReader
 }
 
 var (
@@ -175,6 +177,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(latchkeyv1connect.NewBindingServiceHandler(bindingService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewAuthorizationServiceHandler(authorizationService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewDirectoryServiceHandler(directoryService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewAuditServiceHandler(auditService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

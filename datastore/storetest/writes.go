@@ -25,8 +25,9 @@ type Audit struct {
 }
 
 // AuditFunc reads the audit entries of a tenant, or of the instance when
-// tenant is empty, oldest first. The audit log has no Reader method yet, so
-// each backend's test supplies one.
+// tenant is empty, oldest first. Each backend's test supplies one in its own
+// SQL, so the write checks do not rest on ListAudit, which the suite checks
+// on its own.
 type AuditFunc func(t *testing.T, tenant string) []Audit
 
 // Writes checks a backend keeps the Writer contract. s must be migrated.
@@ -53,6 +54,8 @@ func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 		"directory group deletes": testDirectoryGroupDeletes,
 		"directory group errors":  testDirectoryGroupErrors,
 		"directory unprovisioned": testDirectoryUnprovisioned,
+		"audit log":               testAuditLog,
+		"audit filters":           testAuditFilters,
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) { test(t, newFixture(t, s, audits)) })
