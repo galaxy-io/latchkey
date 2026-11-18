@@ -145,6 +145,18 @@ ui-gen:
 ui-build:
     cd ui && pnpm install && pnpm build
 
+# build the server with the admin UI embedded into bin/server
+build: ui-build
+    go build -tags embedui -o bin/server ./cmd/server
+
+# build the Linux binary the container image ships, the server with the admin UI embedded (`arch`: amd64 or arm64, default this machine's)
+binaries arch=`go env GOARCH`: ui-build
+    CGO_ENABLED=0 GOOS=linux GOARCH={{ arch }} go build -tags embedui -trimpath -ldflags='-s -w' -o bin/latchkey/server ./cmd/server
+
+# build the server image for `arch` as galaxy-io/latchkey/server:latest (CONTAINER_ENGINE=podman for Podman)
+images arch=`go env GOARCH`: (binaries arch)
+    "${CONTAINER_ENGINE:-docker}" build --platform linux/{{ arch }} -f cmd/server/Dockerfile -t galaxy-io/latchkey/server:latest .
+
 # run every UI gate: types, lint, format, both builds, the package checks, and the committed generated code
 ui-check:
     #!/usr/bin/env bash

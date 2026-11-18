@@ -1,0 +1,3 @@
+# The Dockerfile under cmd/server only copies the prebuilt binary from bin/latchkey.
+*
+!bin/latchkey

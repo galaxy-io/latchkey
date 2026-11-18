@@ -1,0 +1,63 @@
+{{- if ne .Values.persistence.type "postgres" }}
+{{- fail (printf "persistence.type %q is not supported: the chart runs Latchkey on postgres" .Values.persistence.type) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "latchkey.server.fullname" . }}
+  namespace: {{ include "latchkey.namespace" . }}
+  labels:
+    {{- include "latchkey.server.labels" . | nindent 4 }}
+data:
+  # API
+  LATCHKEY_SERVER_ADDR: ":{{ .Values.server.service.port }}"
+  # Datastore
+  LATCHKEY_DATASTORE: {{ .Values.persistence.type | quote }}
+  # Identity
+  {{- with .Values.identity.oidc.issuer }}
+  LATCHKEY_OIDC_ISSUER: {{ . | quote }}
+  {{- end }}
+  LATCHKEY_OIDC_AUDIENCE: {{ .Values.identity.oidc.audience | quote }}
+  {{- with .Values.identity.oidc.subjectClaim }}
+  LATCHKEY_OIDC_SUBJECT_CLAIM: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.identity.oidc.tenantClaim }}
+  LATCHKEY_OIDC_TENANT_CLAIM: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.identity.oidc.serviceRule }}
+  LATCHKEY_OIDC_SERVICE_RULE: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.identity.serviceIssuer }}
+  LATCHKEY_SERVICE_ISSUER: {{ . | quote }}
+  {{- end }}
+  # Authority
+  {{- with .Values.authority.domains }}
+  {{- $pairs := list }}
+  {{- range $domain, $owner := . }}
+  {{- $pairs = append $pairs (printf "%s=%s" $domain $owner) }}
+  {{- end }}
+  LATCHKEY_DOMAINS: {{ join "," $pairs | quote }}
+  {{- end }}
+  {{- with .Values.authority.operators }}
+  LATCHKEY_OPERATORS: {{ join "," . | quote }}
+  {{- end }}
+  {{- with .Values.authority.directoryOwner }}
+  LATCHKEY_DIRECTORY_OWNER: {{ . | quote }}
+  {{- end }}
+  # Bootstrap
+  {{- with .Values.bootstrap.tenant }}
+  LATCHKEY_BOOTSTRAP_TENANT: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.bootstrap.admin }}
+  LATCHKEY_BOOTSTRAP_ADMIN: {{ . | quote }}
+  {{- end }}
+  # Admin UI
+  {{- with .Values.ui.oidcClientId }}
+  LATCHKEY_UI_OIDC_CLIENT_ID: {{ . | quote }}
+  {{- end }}
+  # Galaxy products
+  {{- range $product, $url := .Values.galaxy.productUrls }}
+  {{- with $url }}
+  GALAXY_{{ upper $product }}_URL: {{ . | quote }}
+  {{- end }}
+  {{- end }}

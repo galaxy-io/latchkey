@@ -76,6 +76,7 @@
         "group": "Deployment",
         "pages": [
           "pages/guides/deployment/overview",
+          "pages/guides/deployment/kubernetes",
           "pages/guides/deployment/configuration",
           "pages/guides/deployment/observability"
         ]

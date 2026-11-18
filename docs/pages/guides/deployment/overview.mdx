@@ -25,6 +25,12 @@ the `latchkey` schema, then switching the product's `LATCHKEY_MODE` to
 `remote`. Embedded SQLite keeps its data in `latchkey.db`, which has no
 schema to dump, and there is no tool yet to move it into a service.
 
+## Kubernetes
+
+Service mode ships as one image with the admin UI embedded and a Helm chart.
+[Kubernetes](/pages/guides/deployment/kubernetes) covers installing it,
+preparing the database and how migrations run.
+
 ## Galaxy Cloud
 
 - Each tenant namespace runs one instance in service mode. It has two

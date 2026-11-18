@@ -1,0 +1,88 @@
+---
+title: "Deploy Latchkey on Kubernetes"
+sidebarTitle: "Kubernetes"
+description: "Install Latchkey with its Helm chart: the server Deployment, the migration Job, and the Secrets that connect it to PostgreSQL."
+---
+
+Kubernetes with Helm is the recommended way to run Latchkey in service mode.
+The chart in `charts/latchkey` deploys the server, with the admin UI embedded,
+as a Deployment behind one Service, with an optional Ingress,
+HorizontalPodAutoscaler and PodDisruptionBudget. It does not run PostgreSQL.
+Bring your own.
+
+Any replica answers any check from its own in-memory snapshot, so readiness
+does not depend on the database. The pods are probed on `/startupz`, `/readyz`
+and `/livez`, as [Observability](/pages/guides/deployment/observability#health-probes)
+describes.
+
+## Prepare the database
+
+Latchkey keeps its tables in its own schema behind its own roles, and runtime
+code never holds DDL rights. Create the schema and roles once per database
+with `datastore/postgres/install.sql`, as a superuser or a role with
+`CREATEROLE`.
+
+```bash
+psql "$ADMIN_DSN" -v owner_pw="$OWNER_PASSWORD" -v app_pw="$APP_PASSWORD" -f datastore/postgres/install.sql
+```
+
+That leaves two login roles.
+
+| Role | Used by | Chart value |
+| --- | --- | --- |
+| `latchkey_owner` | The migration Job | `persistence.postgresql.ownerDsn` or `existingMigrateSecret` |
+| `latchkey_app` | The server | `persistence.postgresql.dsn` or `existingSecret` |
+
+## Install the chart
+
+Supply both connection strings through Secrets you create, then install.
+
+```bash
+kubectl create secret generic latchkey-runtime \
+  --from-literal=LATCHKEY_POSTGRES_DSN='postgresql://latchkey_app:PASSWORD@HOST:5432/latchkey?sslmode=require'
+```
+
+```bash
+kubectl create secret generic latchkey-owner \
+  --from-literal=LATCHKEY_POSTGRES_DSN='postgresql://latchkey_owner:PASSWORD@HOST:5432/latchkey?sslmode=require'
+```
+
+```bash
+helm upgrade --install latchkey charts/latchkey \
+  --set existingSecret=latchkey-runtime \
+  --set existingMigrateSecret=latchkey-owner \
+  --set identity.serviceIssuer=https://kubernetes.default.svc \
+  --set authority.domains.filament=service:system:serviceaccount:default:filament
+```
+
+The chart can also create both Secrets from `persistence.postgresql.dsn` and
+`persistence.postgresql.ownerDsn`. The server needs at least one issuer.
+`identity.serviceIssuer` trusts product and Management tokens, the cluster's
+OIDC issuer in Kubernetes. `identity.oidc.issuer` trusts the users' identity
+provider and needs `identity.oidc.tenantClaim`. Set `ui.oidcClientId` to turn
+on the admin UI's sign-in, and `bootstrap.tenant` with `bootstrap.admin` to
+provision the first tenant. [Configuration](/pages/guides/deployment/configuration)
+lists the chart value for every variable.
+
+## Migrations
+
+With `persistence.migrate` on, the default, every install and upgrade first
+runs `server -migrate` as a Helm `pre-install` and `pre-upgrade` hook Job with
+`latchkey_owner` credentials. Helm waits for it before it touches the
+Deployment, so new replicas never start against an old schema. Every
+migration stays compatible with the previous release, so old replicas keep
+serving during the rollout and `helm rollback` works.
+
+When the chart creates the owner Secret, it does so as a hook and deletes it
+once the migration succeeds, so the cluster holds owner credentials only
+while migrations run. Set `persistence.migrate=false` to run `server -migrate`
+from a pipeline instead.
+
+## Images and releases
+
+`cmd/server/Dockerfile` builds the server on distroless from the binary
+`just binaries` builds with the admin UI embedded. The image goes to
+`ghcr.io/galaxy-io/latchkey/server` and the chart to
+`oci://ghcr.io/galaxy-io/charts/latchkey` only when the images and chart
+workflows run with `publish` on. Nothing publishes on a push or a pull
+request.

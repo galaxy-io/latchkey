@@ -22,6 +22,7 @@ jobs:
       go: ${{ steps.filter.outputs.go }}
       migrations: ${{ steps.filter.outputs.migrations }}
       ui: ${{ steps.filter.outputs.ui }}
+      chart: ${{ steps.filter.outputs.chart }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
  
@@ -47,6 +48,9 @@ jobs:
               - "protos/**"
               - "cmd/server/**"
               - "justfile"
+              - ".github/workflows/lint.yaml"
+            chart:
+              - "charts/**"
               - ".github/workflows/lint.yaml"
  
   go:
@@ -110,6 +114,33 @@ jobs:
           CGO_ENABLED: "0"
         run: go build -tags embedui ./cmd/server
 
+  chart:
+    needs: changes
+    if: needs.changes.outputs.chart == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: v3.21.4
+
+      - name: Lint
+        run: helm lint charts/latchkey
+
+      - name: Render
+        run: |
+          helm template latchkey charts/latchkey > /dev/null
+          helm template latchkey charts/latchkey --set existingSecret=byo --set existingMigrateSecret=byo-owner > /dev/null
+          helm template latchkey charts/latchkey --set persistence.migrate=false > /dev/null
+          helm template latchkey charts/latchkey --set server.ingress.enabled=true --set "server.ingress.hosts[0]=latchkey.example.com" > /dev/null
+          helm template latchkey charts/latchkey --set server.autoscaling.enabled=true > /dev/null
+          helm template latchkey charts/latchkey --set server.replicas=2 > /dev/null
+          helm template latchkey charts/latchkey --set identity.oidc.issuer=https://id.example.com --set identity.oidc.tenantClaim=org_id --set ui.oidcClientId=latchkey-ui --set identity.serviceIssuer=https://kubernetes.default.svc --set authority.domains.filament=service:filament --set "authority.operators[0]=service:management" --set authority.directoryOwner=service:management --set bootstrap.tenant=acme --set bootstrap.admin=user:admin --set galaxy.productUrls.latchkey=https://latchkey.example.com > /dev/null
+
+      - name: Package
+        run: helm package charts/latchkey --destination /tmp
+
   migrations:
     needs: changes
     if: needs.changes.outputs.migrations == 'true'
@@ -151,7 +182,7 @@ jobs:
           fi
  
   lint-ok:
-    needs: [changes, go, migrations, ui]
+    needs: [changes, go, migrations, ui, chart]
     if: always()
     runs-on: ubuntu-latest
     steps:

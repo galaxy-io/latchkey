@@ -1,0 +1,183 @@
+# Default values for the Latchkey Helm chart.
+#
+# This file is intentionally production-safe. Connection strings must be
+# supplied by the installer or by an existing Secret, and the database must
+# already have the schema and roles from datastore/postgres/install.sql.
+
+# -- Provide a name in place of `latchkey`.
+nameOverride: ""
+
+# -- String to fully override the generated release name.
+fullnameOverride: ""
+
+# -- Override the namespace used in rendered manifests.
+namespaceOverride: ""
+
+# -- Labels added to all Latchkey resources.
+commonLabels: {}
+
+# -- Labels added to the server and migration pods.
+podLabels: {}
+
+# -- Existing runtime Secret with `LATCHKEY_POSTGRES_DSN` as `latchkey_app`.
+# The server reads it. It must never carry `latchkey_owner` credentials.
+existingSecret: ""
+
+# -- Existing Secret with `LATCHKEY_POSTGRES_DSN` as `latchkey_owner`, read
+# only by the migration Job. It must exist before the install, since the Job
+# runs before anything else in the release.
+existingMigrateSecret: ""
+
+persistence:
+  # -- Datastore (`LATCHKEY_DATASTORE`). The chart runs Latchkey on `postgres`
+  # only. SQLite is for a single process, such as an embedded product.
+  type: postgres
+
+  # -- Run database migrations as a pre-install/pre-upgrade hook Job, as
+  # `latchkey_owner`, before the server rolls out.
+  migrate: true
+  # -- Migration Job resource requests and limits.
+  migrateResources: {}
+
+  postgresql:
+    # -- PostgreSQL connection string as `latchkey_app`, stored in the
+    # chart-created Secret as `LATCHKEY_POSTGRES_DSN`. Required unless
+    # `existingSecret` is set.
+    # @default -- required
+    dsn: ""
+    # -- PostgreSQL connection string as `latchkey_owner`, stored in the
+    # chart-created migration Secret as `LATCHKEY_POSTGRES_DSN`. That Secret
+    # exists only while the migration Job runs. Required when
+    # `persistence.migrate` is true unless `existingMigrateSecret` is set.
+    # @default -- required
+    ownerDsn: ""
+
+identity:
+  oidc:
+    # -- The users' identity provider (`LATCHKEY_OIDC_ISSUER`). Its keys are
+    # found through OIDC discovery and verify bearer tokens.
+    issuer: ""
+    # -- Audience every token must carry (`LATCHKEY_OIDC_AUDIENCE`).
+    audience: latchkey
+    # -- Claim that names the subject (`LATCHKEY_OIDC_SUBJECT_CLAIM`). Empty
+    # means `sub`.
+    subjectClaim: ""
+    # -- Claim that names the caller's tenant, such as `org_id`
+    # (`LATCHKEY_OIDC_TENANT_CLAIM`). Required with `issuer`.
+    tenantClaim: ""
+    # -- A `claim=value` pair that marks an app token from `issuer`, such as
+    # `idtyp=app` for Entra (`LATCHKEY_OIDC_SERVICE_RULE`).
+    serviceRule: ""
+  # -- Issuer of product and Management tokens, the cluster's OIDC issuer
+  # (`LATCHKEY_SERVICE_ISSUER`). Must differ from `identity.oidc.issuer`.
+  serviceIssuer: ""
+
+authority:
+  # -- Domain name to owner identity (`LATCHKEY_DOMAINS`), such as
+  # `filament: service:system:serviceaccount:t-123:filament`. The only source
+  # of domain owners. Change it and upgrade to move a domain.
+  domains: {}
+  # -- Instance operators (`LATCHKEY_OPERATORS`), as `service:id` identities
+  # such as `service:management`.
+  operators: []
+  # -- The only caller `DirectoryService` accepts, one service such as
+  # `service:management` (`LATCHKEY_DIRECTORY_OWNER`). Empty means none.
+  directoryOwner: ""
+
+bootstrap:
+  # -- Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it
+  # with `admin`.
+  tenant: ""
+  # -- The bootstrap tenant's first Admin, such as `user:derek`
+  # (`LATCHKEY_BOOTSTRAP_ADMIN`). Bound only when the tenant is created.
+  admin: ""
+
+ui:
+  # -- The admin UI's public PKCE client at the users' identity provider
+  # (`LATCHKEY_UI_OIDC_CLIENT_ID`). Empty leaves the UI's sign-in off, as
+  # behind the Galaxy Cloud edge. Needs `identity.oidc.issuer` and
+  # `identity.oidc.tenantClaim`.
+  oidcClientId: ""
+
+galaxy:
+  # -- Where each Galaxy product's UI is served, e.g. `latchkey: https://latchkey.example.com`
+  # (`GALAXY_<PRODUCT>_URL`). Products link to each other through these and send people back
+  # only to them. Set the same block on every product.
+  productUrls:
+    alchemy: ""
+    filament: ""
+    latchkey: ""
+
+server:
+  image:
+    # -- Server image repository.
+    repository: ghcr.io/galaxy-io/latchkey/server
+    # -- Server image tag.
+    # @default -- `""` (defaults to chart appVersion)
+    tag: ""
+    # -- Server image pull policy.
+    pullPolicy: IfNotPresent
+    # -- Image pull secrets for the server Deployment and the migration Job.
+    pullSecrets: []
+
+  serviceAccount:
+    # -- Existing ServiceAccount name for the server. When set, the chart does not create one.
+    name: ""
+    # -- Annotations for the chart-created server ServiceAccount.
+    annotations: {}
+
+  # -- Number of server replicas when `server.autoscaling.enabled` is false.
+  # Any replica answers any check from its own snapshot.
+  replicas: 1
+
+  autoscaling:
+    # -- Scale servers with a HorizontalPodAutoscaler on CPU. Needs
+    # `server.resources.requests.cpu`.
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 5
+    # -- Average CPU, as a percent of the request, to hold the servers at.
+    targetCPUUtilizationPercentage: 70
+
+  podDisruptionBudget:
+    # -- Keep a PodDisruptionBudget for the server.
+    enabled: true
+    # -- Server pods that must stay up through voluntary disruptions such as
+    # node drains. With one replica a drain waits for it, so the budget only
+    # applies when there is more than one replica or autoscaling is on.
+    minAvailable: 1
+
+  service:
+    # -- Service type.
+    type: ClusterIP
+    # -- Server service and container port (`LATCHKEY_SERVER_ADDR`).
+    port: 8080
+    # -- Annotations for the Service, e.g. cloud load balancer settings.
+    annotations: {}
+
+  ingress:
+    # -- Enable an Ingress for the server API and admin UI.
+    enabled: false
+    # -- IngressClass name, e.g. `nginx` or `alb`. Empty uses the cluster default.
+    className: ""
+    # -- Annotations for the Ingress, e.g. a cert-manager issuer or ALB settings.
+    annotations: {}
+    # -- Path served by the Ingress.
+    path: /
+    # -- PathType for the path.
+    pathType: Prefix
+    # -- Hostnames served by the Ingress.
+    hosts:
+      - latchkey.example.com
+    # -- Ingress TLS configuration, passed through verbatim.
+    tls: []
+
+  # -- Server resource requests and limits.
+  # @default -- `{}` (See [values.yaml])
+  resources: {}
+  # -- Node selector for the server.
+  nodeSelector: {}
+  # -- Tolerations for the server.
+  tolerations: []
+  # -- Affinity for the server.
+  affinity: {}
