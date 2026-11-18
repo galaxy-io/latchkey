@@ -59,10 +59,13 @@ func WithRetiredActions(kind string, actions ...latchkeyv1.Action) Option {
 }
 
 // Backoff for PushUntilDone: the first retry waits firstPushWait, and each
-// later one twice as long, up to longestPushWait.
+// later one twice as long, up to longestPushWait. Each attempt gets
+// pushAttemptTimeout, so a server that accepts the call and never answers
+// costs one attempt, not the loop.
 const (
-	firstPushWait   = time.Second
-	longestPushWait = 30 * time.Second
+	pushAttemptTimeout = 10 * time.Second
+	firstPushWait      = time.Second
+	longestPushWait    = 30 * time.Second
 )
 
 // Registration is a product's compiled annotations. It is safe for
@@ -77,6 +80,7 @@ type Registration struct {
 	log     *slog.Logger // nil means slog.Default() at the time of logging
 
 	firstWait, longestWait time.Duration
+	attemptTimeout         time.Duration
 	sleep                  func(context.Context, time.Duration) bool // waits, false when ctx ended first
 }
 
@@ -130,7 +134,7 @@ func NewRegistration(domain, version string, services []protoreflect.ServiceDesc
 		}
 		push.RetiredActions[kind] = &latchkeyv1.ActionList{Actions: sortedActions(actions)}
 	}
-	return &Registration{push: push, methods: c.methods, firstWait: firstPushWait, longestWait: longestPushWait, sleep: sleep}, nil
+	return &Registration{push: push, methods: c.methods, firstWait: firstPushWait, longestWait: longestPushWait, attemptTimeout: pushAttemptTimeout, sleep: sleep}, nil
 }
 
 // Push sends the domain's kinds once with RegisterDomain. A push that
@@ -165,7 +169,9 @@ func (r *Registration) Push(ctx context.Context, d DomainRegistrar) (err error) 
 // default logger, at error level when it needs someone to fix something
 // (the domain has no owner, the caller is not it, or the push is invalid)
 // and at warning level otherwise. Both are retried, since the fix may land
-// on the server. A nil d is logged and returns at once.
+// on the server. Each attempt has its own deadline, and one that runs out
+// is retried like any outage. A nil d is logged and returns at once, and so
+// does an ended ctx, before any attempt.
 func (r *Registration) PushUntilDone(ctx context.Context, d DomainRegistrar) {
 	log := cmp.Or(r.log, slog.Default())
 	if d == nil {
@@ -173,8 +179,8 @@ func (r *Registration) PushUntilDone(ctx context.Context, d DomainRegistrar) {
 		return
 	}
 	wait := r.firstWait
-	for {
-		err := r.Push(ctx, d)
+	for ctx.Err() == nil {
+		err := r.attempt(ctx, d)
 		if err == nil || ctx.Err() != nil {
 			return
 		}
@@ -189,6 +195,13 @@ func (r *Registration) PushUntilDone(ctx context.Context, d DomainRegistrar) {
 		}
 		wait = min(2*wait, r.longestWait)
 	}
+}
+
+// attempt is one Push under its own deadline.
+func (r *Registration) attempt(ctx context.Context, d DomainRegistrar) error {
+	ctx, cancel := context.WithTimeout(ctx, r.attemptTimeout)
+	defer cancel()
+	return r.Push(ctx, d)
 }
 
 // needsAFix reports whether a push failed for a reason retrying alone will

@@ -39,8 +39,12 @@ func (f *registrar) RegisterDomain(ctx context.Context, req *connect.Request[lat
 		req.Msg.Domain = "changed"
 	}
 	if block {
+		// As a Connect client reports a deadline or a cancel.
 		<-ctx.Done()
-		return nil, ctx.Err()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
+		}
+		return nil, connect.NewError(connect.CodeCanceled, ctx.Err())
 	}
 	if n <= f.failures {
 		return nil, errDown
@@ -104,11 +108,12 @@ func TestPushSendsAFreshRequest(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if err := r.Push(t.Context(), &registrar{}); err != nil {
+	next := &registrar{}
+	if err := r.Push(t.Context(), next); err != nil {
 		t.Fatal(err)
 	}
-	if r.push.GetDomain() != "filament" || len(r.push.GetKinds()) != 3 {
-		t.Errorf("the registration's request changed to %v", r.push)
+	if got := next.got[0]; got.GetDomain() != "filament" || len(got.GetKinds()) != 3 {
+		t.Errorf("the next push sent %v", got)
 	}
 }
 
@@ -213,10 +218,13 @@ func TestPushUntilDoneWithAnEndedContext(t *testing.T) {
 	r := newTestRegistration(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	f := &registrar{block: true}
+	f := &registrar{}
 	r.PushUntilDone(ctx, f) // returns at once
 	if r.Ready() {
 		t.Error("ready")
+	}
+	if n := f.count(); n != 0 {
+		t.Errorf("pushed %d times with an ended context", n)
 	}
 }
 
@@ -312,5 +320,50 @@ func TestPushWithAPanickingRegistrar(t *testing.T) {
 	r.PushUntilDone(ctx, d)
 	if !slices.Equal(h.got, []slog.Level{slog.LevelError}) {
 		t.Errorf("logged %v", h.got)
+	}
+}
+
+// A server that takes the call and never answers costs one attempt. The
+// attempt's deadline runs out, which is logged as a warning and retried.
+func TestPushUntilDoneBoundsEachAttempt(t *testing.T) {
+	r := newTestRegistration(t)
+	r.attemptTimeout = 5 * time.Millisecond
+	h := &levels{}
+	r.log = slog.New(h)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f := &registrar{block: true}
+	r.sleep = func(context.Context, time.Duration) bool {
+		if f.count() == 3 {
+			cancel()
+			return false
+		}
+		return true
+	}
+	done := make(chan struct{})
+	go func() {
+		r.PushUntilDone(ctx, f)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a hung attempt stopped the loop")
+	}
+	if n := f.count(); n != 3 {
+		t.Errorf("%d attempts, want 3", n)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Equal(h.got, []slog.Level{slog.LevelWarn, slog.LevelWarn, slog.LevelWarn}) {
+		t.Errorf("logged %v", h.got)
+	}
+}
+
+// An attempt's deadline is shorter than the longest wait between attempts,
+// so a hung server costs less than one backoff step.
+func TestPushAttemptTimeoutIsUnderTheBackoffCap(t *testing.T) {
+	if pushAttemptTimeout <= 0 || pushAttemptTimeout >= longestPushWait {
+		t.Errorf("pushAttemptTimeout %v, want between 0 and longestPushWait %v", pushAttemptTimeout, longestPushWait)
 	}
 }

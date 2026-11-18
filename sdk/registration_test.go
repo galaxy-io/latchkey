@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 )
@@ -448,8 +449,15 @@ var refusals = []refusal{
 		want: []string{"resolve_parent kind filament.run does not descend from the checked kind filament.connection"},
 	},
 	{
+		name: "resolve_parent naming the top", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.job", Action: update, IdField: "id", ResolveParent: "filament.flow"})})),
+		want: []string{
+			"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.job instead)",
+			"resolve_parent kind filament.flow does not descend from the checked kind filament.job",
+		},
+	},
+	{
 		name: "resolve_parent from a child kind", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.job", Action: update, IdField: "id", ResolveParent: "filament.step"})})),
-		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.job instead)"},
+		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.step instead)"},
 	},
 	{
 		name: "resolve_parent on a tenant action", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: read, ResolveParent: "filament.run"})}),
@@ -643,5 +651,30 @@ func TestRegistrationReportsARepeatedServiceOnce(t *testing.T) {
 	_, err := NewRegistration("filament", "1.0.0", append(descs, descs[len(descs)-1]))
 	if err == nil || strings.Count(err.Error(), "/test.v1.Extra/M: has none") != 1 {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// One descriptor passed twice compiles once. Two descriptors of one service
+// are two copies of its proto and are refused, whether they differ, as an
+// older vendored copy with an unannotated method would, or look identical,
+// since the request messages behind them may still differ.
+func TestRegistrationRefusesTwoCopiesOfAService(t *testing.T) {
+	descs := services(t, ingestion()...)
+	if _, err := NewRegistration("filament", "1.0.0", append(descs, descs[0])); err != nil {
+		t.Fatalf("one descriptor twice: %v", err)
+	}
+
+	ping := svc{name: "S", methods: []rpc{{name: "Ping", public: true}}}
+	write := svc{name: "S", methods: []rpc{{name: "Ping", public: true}, {name: "Write"}}}
+	for name, copies := range map[string][]protoreflect.ServiceDescriptor{
+		"different": append(services(t, ping), services(t, write)...),
+		"identical": append(services(t, ping), services(t, ping)...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewRegistration("filament", "1.0.0", append(services(t, ingestion()...), copies...))
+			if err == nil || !strings.Contains(err.Error(), "two different descriptors of service test.v1.S were passed") {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }

@@ -102,17 +102,25 @@ func (c *compiler) err() error {
 // kind another service declares, then compiles every method.
 func (c *compiler) compile(services []protoreflect.ServiceDescriptor) {
 	unique := make([]protoreflect.ServiceDescriptor, 0, len(services))
-	seen := map[protoreflect.FullName]bool{}
+	seen := map[protoreflect.FullName]protoreflect.ServiceDescriptor{}
 	for i, s := range services {
 		if s == nil {
 			c.fail("", "service %d is nil", i)
 			continue
 		}
 		// A service passed twice compiles once, so its problems are
-		// reported once.
-		if !seen[s.FullName()] {
-			seen[s.FullName()] = true
+		// reported once. Generated descriptors are one shared value per
+		// process, so a second, different descriptor under the same name is
+		// another copy of the proto, perhaps an older one. Skipping it could
+		// leave its methods unchecked, so it is refused, even when it looks
+		// identical.
+		prev, dup := seen[s.FullName()]
+		switch {
+		case !dup:
+			seen[s.FullName()] = s
 			unique = append(unique, s)
+		case prev != s:
+			c.fail("", "two different descriptors of service %s were passed", s.FullName())
 		}
 	}
 	for _, s := range unique {
@@ -334,8 +342,15 @@ func (c *compiler) compileRequirement(at string, r *latchkeyv1.Requirement, in p
 		c.fail(at, "needs %v, which kind %s does not support", req.action, req.kind)
 	case declared && k.GetParentKind() != "" && !tenantScoped(req.action):
 		// A child kind cannot hold resource bindings, so a direct check could
-		// only see tenant grants and would deny every binding above it.
-		c.fail(at, "checks %v on child kind %s directly (check %s with resolve_parent: %s instead)", req.action, req.kind, c.root(req.kind), req.kind)
+		// only see tenant grants and would deny every binding above it. The
+		// hint keeps the kind the id belongs to: the requirement's own
+		// resolve_parent when that sits under the same top, or else its kind.
+		root, idKind := c.root(req.kind), req.kind
+		if c.descends(req.resolveParent, root) {
+			idKind = req.resolveParent
+		}
+		c.fail(at, "checks %v on child kind %s directly (check %s with resolve_parent: %s instead)",
+			req.action, req.kind, root, idKind)
 	}
 
 	idField := r.GetIdField()

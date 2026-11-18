@@ -92,9 +92,11 @@ service IngestionService {
   evaluated in one `CheckBatch` against one snapshot.
 - `id_field` is a field path. A repeated path such as `graph.nodes[]` expands
   to one requirement per element.
-- `resolve_parent` names a child kind whose id is in `id_field`. The check
-  runs on the requirement's kind, an ancestor of the child at any depth,
-  which the product's parent resolver finds.
+- `resolve_parent` names a child kind whose id is in `id_field`. The
+  requirement's kind is the top of that child's parent chain, the kind that
+  holds resource bindings, however deep the child sits. For
+  `flow > job > step` a step or job id is checked on `flow`, never on `job`.
+  The product's parent resolver for the child kind maps its id to the flow.
 
 `if_set` and `unless_set` cover requests that take either an existing
 resource or raw input. Filament's DiscoverResources needs `use` on a
@@ -190,10 +192,15 @@ product when any is wrong. The error lists every problem, not only the first.
   `WithRetiredActions` names no actions, or a kind is given to both
   `WithRetiredKinds` and `WithRetiredActions`.
 - The domain, version or service list is empty, or a service is nil.
+- Two different descriptors of one service are passed, as when an older
+  vendored copy of a proto is loaded next to the current one. The same
+  descriptor passed twice is fine.
 
 `PushUntilDone` calls `RegisterDomain` and retries every failure, waiting 1
 second and then twice as long each time, up to 30 seconds. It returns once a
-push succeeds or its context ends, and a failed push never crashes the
+push succeeds or its context ends, and makes no call once the context has
+ended. Each attempt gets 10 seconds, so a server that takes the call and
+never answers costs one attempt. A failed push never crashes the
 product, even one whose registrar panics. A failure that needs a fix, such as
 a domain with no owner, an invalid push or a panicking registrar, is logged
 as an error, and other failures as warnings.
@@ -212,13 +219,20 @@ version.
 - A push from the newest version can add kinds and actions and change a
   kind's attributes. Actions are removed only through
   `latchkeysdk.WithRetiredActions`, and never while a custom role names them.
-  Kinds are retired with `latchkeysdk.WithRetiredKinds`. A binding left
-  granting nothing denies.
+  Kinds are retired with `latchkeysdk.WithRetiredKinds`, and never while a
+  role or binding names them. Until those are removed in the admin UI or CLI,
+  the push fails with `FAILED_PRECONDITION`, `PushUntilDone` keeps retrying
+  and the product stays unready. A binding left granting nothing denies.
 - Retiring a kind Latchkey has never stored changes nothing, so a product
   that once retired a kind still registers on a fresh install.
 - An unchanged push writes nothing, so the push on every boot is free.
 
 ## Install the interceptor
+
+<Note>
+The interceptor, `latchkeysdk.HTTP` and `sdktest.AssertMuxCovered` are
+planned and not in the SDK yet. This section describes how they will work.
+</Note>
 
 ```go
 ic, err := latchkeysdk.NewInterceptor(az,                                // latchkey.Authorizer, remote or embedded
@@ -251,10 +265,11 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
     checks at all, such as one whose only requirement expands an empty list,
     is denied.
 
-    `if_set` and `unless_set` follow protobuf presence. A message field or an
-    `optional` field is set when present, even at its zero value. Any other
-    field is set when it is not empty, so an empty string, zero, false and an
-    empty list or map count as unset.
+    `if_set` and `unless_set` follow protobuf presence. A field with explicit
+    presence, such as a singular message field, an `optional` field or a
+    `oneof` member, is set when present, even at its zero value, so a `oneof` member
+    set to `""` counts as set. Any other field is set when it is not empty, so
+    an empty string, zero, false and an empty list or map count as unset.
   </Step>
   <Step title="Parent resolver">
     For a `resolve_parent` requirement the SDK calls the product's resolver
@@ -338,6 +353,9 @@ request uses a default tenant with no caller. There is nothing to authorize,
 so the SDK passes every request through, exactly as today.
 
 ## Adoption checklist
+
+Items that name the interceptor, its options, `latchkeysdk.HTTP` or
+`sdktest` apply once those ship.
 
 - [ ] Every service declares its kinds, and every RPC has `requires`, `public` or `authenticated`.
 - [ ] A parent resolver for every child kind used with `resolve_parent`.

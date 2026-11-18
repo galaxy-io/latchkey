@@ -24,16 +24,28 @@ var allowedImports = []string{
 	"golang.org/x/sync",
 }
 
-// TestImportsStayLight checks every package the SDK pulls in. It reads the
-// imports of every non-test file under sdk/ itself, whatever its build tags,
-// so a file built only for embedded mode or another platform cannot slip
-// one in, then asks go list for everything those imports depend on.
+// TestImportsStayLight checks every package the SDK pulls in, in two steps.
+// Every non-test file under sdk/ is read whatever its build tags, so a file
+// built only for embedded mode or another platform cannot slip in a direct
+// import. The go command says which are standard library for any platform,
+// so syscall/js passes on Linux, and a module path without a dot or cgo's
+// "C" does not. Then go list resolves what the allowed imports depend on.
 func TestImportsStayLight(t *testing.T) {
 	imports := sourceImports(t)
 	if len(imports) == 0 {
 		t.Fatal("found no imports under sdk/")
 	}
-	args := append([]string{"list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "./..."}, imports...)
+	std := standard(t, imports)
+	args := []string{"list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "./..."}
+	for _, imp := range imports {
+		switch {
+		case std[imp]:
+		case !allowed(imp):
+			t.Errorf("the SDK imports %s, which is not in allowedImports", imp)
+		default:
+			args = append(args, imp)
+		}
+	}
 	out, err := exec.Command("go", args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, out)
@@ -43,6 +55,24 @@ func TestImportsStayLight(t *testing.T) {
 			t.Errorf("the SDK depends on %s, which is not in allowedImports", dep)
 		}
 	}
+}
+
+// standard reports which import paths are in the standard library, as the
+// go command knows it for every platform, so syscall/js counts on Linux too.
+// A module path without a dot, or cgo's "C", is not standard.
+func standard(t *testing.T, paths []string) map[string]bool {
+	t.Helper()
+	args := append([]string{"list", "-e", "-f", "{{.ImportPath}} {{.Standard}}"}, paths...)
+	out, err := exec.Command("go", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	std := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		path, isStd, _ := strings.Cut(line, " ")
+		std[path] = isStd == "true"
+	}
+	return std
 }
 
 // sourceImports parses every non-test Go file under the current directory,
@@ -82,6 +112,18 @@ func allowed(dep string) bool {
 		}
 	}
 	return false
+}
+
+func TestStandard(t *testing.T) {
+	got := standard(t, []string{"fmt", "syscall/js", "C", "example/foo", "connectrpc.com/connect", "github.com/galaxy-io/latchkey/engine"})
+	for path, want := range map[string]bool{
+		"fmt": true, "syscall/js": true,
+		"C": false, "example/foo": false, "connectrpc.com/connect": false, "github.com/galaxy-io/latchkey/engine": false,
+	} {
+		if got[path] != want {
+			t.Errorf("standard %q = %v, want %v", path, got[path], want)
+		}
+	}
 }
 
 func TestAllowedMatchesWholePaths(t *testing.T) {
