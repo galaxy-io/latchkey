@@ -5,7 +5,6 @@ import { DenyReason, type EffectiveBinding } from "@/gen/latchkey/v1/authorizati
 import type { Group } from "@/gen/latchkey/v1/groups_pb";
 
 import BindingScope from "@/components/binding/BindingScope";
-import { BINDING_SCOPE_MIN_WIDTH } from "@/components/binding/constants";
 import GroupLabel from "@/components/group/GroupLabel";
 import GroupSourceLabel from "@/components/group/GroupSourceLabel";
 import MemberLabel from "@/components/member/MemberLabel";
@@ -37,7 +36,6 @@ export const MEMBER_DRAWER_ACCESS_COLUMNS: TableColumn<EffectiveBinding>[] = [
   {
     id: "scope",
     header: "Scope",
-    minWidth: BINDING_SCOPE_MIN_WIDTH,
     cell: ({ row }) => <BindingScope scope={row.binding?.scope} />,
   },
   {

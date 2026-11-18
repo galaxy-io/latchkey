@@ -42,6 +42,7 @@ const MemberDrawerAccess: FC<MemberDrawerAccessProps> = ({
           columns={MEMBER_DRAWER_ACCESS_COLUMNS}
           data={bindings}
           getRowId={(row) => row.binding?.id ?? ""}
+          hasHeader={false}
         />
       </DrawerSection>
       <DrawerSection header="Groups" count={memberGroups.length} emptyHeader="No groups" isFlush>

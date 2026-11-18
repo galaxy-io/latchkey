@@ -1,7 +1,8 @@
 import { type FC, useState } from "react";
 
-import Button, { ButtonVariant } from "@galaxy-io/dls/buttons/Button";
-import SelectInput from "@galaxy-io/dls/inputs/SelectInput";
+import Button, { ButtonSize, ButtonVariant } from "@galaxy-io/dls/buttons/Button";
+import { InputSize } from "@galaxy-io/dls/inputs/Input";
+import SelectInput, { SelectInputSize } from "@galaxy-io/dls/inputs/SelectInput";
 import TextInput from "@galaxy-io/dls/inputs/TextInput";
 import Flex, { AlignItems, FlexDirection } from "@galaxy-io/dls/layout/Flex";
 import FlexItem from "@galaxy-io/dls/layout/FlexItem";
@@ -148,6 +149,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
               options={createKindOptions(kinds, domains)}
               value={state.kind}
               onChange={(next) => setState((prev) => ({ ...prev, kind: next, action: null }))}
+              size={SelectInputSize.SMALL}
               isSearchable
               fillWidth
             />
@@ -168,6 +170,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
                 }))
               }
               isDisabled={!kind}
+              size={SelectInputSize.SMALL}
               fillWidth
             />
           </FlexItem>
@@ -180,6 +183,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
                 value={state.resourceId}
                 onChange={(resourceId) => setState((prev) => ({ ...prev, resourceId }))}
                 onEnter={handleCheck}
+                size={InputSize.SMALL}
                 fillWidth
               />
             </FlexItem>
@@ -187,6 +191,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
           <Button
             label="Check"
             variant={ButtonVariant.SECONDARY}
+            size={ButtonSize.SMALL}
             isDisabled={!canCheck}
             isLoading={!!state.submitted && isLoading}
             onClick={handleCheck}

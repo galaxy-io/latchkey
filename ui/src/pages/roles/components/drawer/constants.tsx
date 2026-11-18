@@ -5,6 +5,7 @@ import type { Binding } from "@/gen/latchkey/v1/bindings_pb";
 import ActionChips from "@/components/action/ActionChips";
 import { BINDING_MEMBER_COLUMN, BINDING_SCOPE_COLUMN } from "@/components/binding/constants";
 import KindName from "@/components/kind/KindName";
+import MemberLabel from "@/components/member/MemberLabel";
 
 import type { RolePermissionGroup } from "@/pages/roles/types";
 
@@ -29,6 +30,6 @@ export const ROLE_DRAWER_PERMISSIONS_COLUMNS: TableColumn<RolePermissionGroup>[]
 ];
 
 export const ROLE_DRAWER_BINDINGS_COLUMNS: TableColumn<Binding>[] = [
-  BINDING_MEMBER_COLUMN,
+  { ...BINDING_MEMBER_COLUMN, cell: ({ row }) => <MemberLabel member={row.member} /> },
   { ...BINDING_SCOPE_COLUMN, align: "right" },
 ];

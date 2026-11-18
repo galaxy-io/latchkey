@@ -82,6 +82,7 @@ const RoleDrawerContent: FC<RoleDrawerContentProps> = ({ role, onBindingClick })
           data={bindings}
           getRowId={(row) => row.id}
           onRowClick={onBindingClick}
+          hasHeader={false}
         />
       </DrawerSection>
     </Flex>

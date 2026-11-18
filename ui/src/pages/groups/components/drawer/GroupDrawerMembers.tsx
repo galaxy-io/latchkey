@@ -2,7 +2,7 @@ import type { FC } from "react";
 
 import { create } from "@bufbuild/protobuf";
 
-import SelectInput from "@galaxy-io/dls/inputs/SelectInput";
+import SelectInput, { SelectInputSize } from "@galaxy-io/dls/inputs/SelectInput";
 import { MenuItem, MenuItemVariant } from "@galaxy-io/dls/menu/Menu";
 import InfiniteTable, { InfiniteTableSize } from "@galaxy-io/dls/table/InfiniteTable";
 import { ToastVariant } from "@galaxy-io/dls/toast/Toast";
@@ -107,6 +107,7 @@ const GroupDrawerMembers: FC<GroupDrawerMembersProps> = ({
             value={null}
             onChange={handleAdd}
             isLoading={isAdding}
+            size={SelectInputSize.SMALL}
             isSearchable
             fillWidth
           />

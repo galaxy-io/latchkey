@@ -26,7 +26,7 @@ import { LatchkeyNavItem } from "@/module/types";
 import { formatTimestamp } from "@/utils/format";
 
 const AUDIT_ENTRY_DRAWER_DIFF_CSS = css`
-  background: ${t.color.background.secondary};
+  background: ${t.color.background.primary};
 `;
 
 interface AuditEntryDrawerProps {
@@ -83,11 +83,11 @@ const AuditEntryDrawer: FC<AuditEntryDrawerProps> = ({ entry, isOpen, isLoading,
         </KeyValueList>
         <CodeBlock
           label="Changes"
-          content={createAuditDiff(entry.before, entry.after)}
           language={CodeBlockLanguage.JSON}
+          content={createAuditDiff(entry.before, entry.after)}
+          hasHeader={false}
           isDiff
           className={AUDIT_ENTRY_DRAWER_DIFF_CSS}
-          canCopy
         />
       </Flex>
     )}

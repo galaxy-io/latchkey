@@ -144,6 +144,7 @@ const GroupDrawer: FC<GroupDrawerProps> = ({
             data={bindings}
             getRowId={(row) => row.id}
             onRowClick={onOpenBinding}
+            hasHeader={false}
           />
         </DrawerSection>
       </Flex>

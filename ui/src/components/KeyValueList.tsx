@@ -8,7 +8,10 @@ import { Radius } from "@galaxy-io/dls/theme/enums";
 import { t } from "@galaxy-io/dls/theme/tokens/t";
 
 const ListItem = styled.div`
-  padding: ${t.space[12]};
+  display: flex;
+  align-items: center;
+  min-height: ${t.size.control.xLarge};
+  padding: ${t.space[4]} ${t.space[12]};
 
   &:not(:last-child) {
     border-bottom: ${HAIRLINE_WIDTH} solid ${t.color.border.primary};
