@@ -1,0 +1,24 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "ui",
+        "dev"
+      ],
+      "port": 5175
+    },
+    {
+      "name": "ui-live",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "API_PROXY_TARGET=${API_PROXY_TARGET:-http://localhost:8080} just ui-live"
+      ],
+      "port": 5175
+    }
+  ]
+}

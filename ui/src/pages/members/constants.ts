@@ -1,0 +1,2 @@
+export const MEMBERS_GRID_MIN_COLUMN_WIDTH = 200;
+export const MEMBER_CARD_AVATAR_SIZE = 56;
