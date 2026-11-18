@@ -22,7 +22,7 @@ type Explanation struct {
 	// usual cause of a surprising deny.
 	Known  bool
 	Active bool
-	// GroupIDs lists every group the subject is in, All members included.
+	// GroupIDs lists every group the subject is in, Everyone included.
 	// Names are resolved where the explanation is shown.
 	GroupIDs []string
 	Bindings []EffectiveBinding
@@ -62,7 +62,7 @@ func (s *Snapshot) Explain(tenantID string, subject Subject) (Explanation, error
 
 // IsAdmin reports whether subject is a known, active subject of tenant that
 // holds Admin at tenant scope, directly or through a group. An unseen user
-// is never an Admin, even where All members holds Admin.
+// is never an Admin, even where Everyone holds Admin.
 func (s *Snapshot) IsAdmin(tenantID string, subject Subject) bool {
 	tenant, ok := s.Tenants[tenantID]
 	if !ok {

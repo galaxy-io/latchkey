@@ -23,7 +23,7 @@ message Group {
 
 message CreateGroupRequest {
   string tenant = 1;
-  // "All members" is reserved.
+  // "Everyone" is reserved.
   string name = 2;
 }
 

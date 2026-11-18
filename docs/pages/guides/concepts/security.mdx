@@ -35,7 +35,11 @@ Two ship built in, and a deployment can supply its own.
   itself, must be an active subject of that tenant. That is a known subject
   or a user signing in for the first time, whom checks treat as known. A
   deactivated subject is refused even while its token is still valid. An
-  Admin must also be known. Instance-level
+  Admin must also be known.
+- Whether a caller is the tenant's Admin is read from the database in the
+  same transaction as each management request, never from a replica's
+  snapshot. A revoked Admin is refused from the next request on, on every
+  replica. Instance-level
   callers, which are domain owners, the directory owner and operators, are
   identified by their authenticated service identity and are not tenant
   subjects.
@@ -132,13 +136,19 @@ most one reload.
 
 When staff act as a subject, the check carries an `actor`. Until
 capabilities are designed, a check with an actor allows only `read`, and
-management writes are denied. The audit log records the staff member.
+management writes are denied. Management reads are allowed. The audit log
+records the staff member.
 
 ## Admin UI
 
 The UI holds no authorization logic. Write-time validation, the guard against
 removing the last Admin and the read-only rules for directory records all
-come back from the server as errors. The UI keeps its token in memory and
+come back from the server as errors. A management write that would leave a
+tenant with no active Admin is refused with `FAILED_PRECONDITION`, whether it
+deletes a binding, deactivates a subject or removes one from a group. A
+tenant that never had an Admin can still be written, so a product can purge
+its bindings. Directory sync is not held to the guard, since the directory
+is the source of truth. The UI keeps its token in memory and
 sends it as a bearer header. It sets no cookies, so a cross-site request
 carries no credentials. Management paths send no CORS headers, and the page
 ships a strict Content Security Policy.

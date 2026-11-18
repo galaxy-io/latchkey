@@ -16,11 +16,11 @@ needs, at a **scope** that covers the resource.
 | Action | One fixed vocabulary shared by every product. | `read`, `create`, `update`, `delete`, `invoke`, `use` |
 | Scope | Tenant scope covers every resource of a kind in the tenant, for the kinds the role holds. Resource scope covers one resource of one kind, by id. | tenant, `filament.pipeline/abc123` |
 | Subject | A user or a service, identified by `(type, id)`. The id is the one the request path carries. In Galaxy Cloud that is the platform user id from `ResolveCaller`, and standalone it is the IdP's immutable id. | `user:00u8f…`, `service:0oa2k…` |
-| Group | A flat set of subjects. Manual groups are edited in Latchkey. Directory groups are owned by the IdP, synced in and read only. The built-in All members group is computed and holds every active user. | `data-eng` |
+| Group | A flat set of subjects. Manual groups are edited in Latchkey. Directory groups are owned by the IdP, synced in and read only. The built-in Everyone group is computed and holds every active user. | `data-eng` |
 | Role | A named set of `(kind, action)` permissions. Built-in Admin, Creator and Viewer, plus custom roles. | Pipeline editor |
 | Binding | Gives a role to a subject or group at a scope. It is the only thing that grants access. | `derek` → Pipeline editor → `filament.pipeline/abc123` |
 
-Everyday read comes from a default binding that gives All members the Viewer
+Everyday read comes from a default binding that gives Everyone the Viewer
 role. Each tenant starts with it and can remove it.
 
 ## Actions and scope
@@ -60,7 +60,7 @@ with actions.
   and patterns never match them, even for a kind that becomes admin only
   later. Admin only always means Admin only.
 - The names `admin`, `creator` and `viewer` are reserved, as is the group
-  name All members.
+  name Everyone.
 - An edit takes effect at once on every binding of the role, bumps the access
   revision and is audited.
 - A role with bindings cannot be deleted. Remove its bindings first.
@@ -79,7 +79,7 @@ Check(tenant, subject, kind, action, resource_id?, min_revision?, min_instance_r
   → deny   if subject is an unknown service or is inactive
   → deny   anything but read when an actor (impersonation) is set
   → load   bindings for the subject and its groups in this tenant
-           (user subjects are always in All members, service subjects never are)
+           (user subjects are always in Everyone, service subjects never are)
   → allow  if a tenant-scoped binding's role holds (kind, action)
   → allow  if a resource-scoped binding for (kind, resource_id) holds (kind, action)
   → deny
@@ -102,7 +102,7 @@ One custom role, bound to one resource, lets Derek edit and run pipeline
 - A binding gives `user:derek` the Pipeline editor role on
   `filament.pipeline/abc123`. It is valid because `update` and `invoke` can be
   held on one resource.
-- Derek is an active user synced from the directory, so he is in All members
+- Derek is an active user synced from the directory, so he is in Everyone
   and holds Viewer through the default binding. He has no other bindings and
   no access to the connection `prod-db`.
 
@@ -110,11 +110,11 @@ One custom role, bound to one resource, lets Derek edit and run pipeline
 | --- | --- | --- | --- |
 | UpdatePipeline abc123 | pipeline update abc123 | Allow | Binding scope and role match |
 | RunPipeline abc123 | pipeline invoke abc123 | Allow | Binding scope and role match |
-| GetPipeline abc123 | pipeline read | Allow | All members → Viewer |
+| GetPipeline abc123 | pipeline read | Allow | Everyone → Viewer |
 | SignalRun r-9, a run of abc123 | resolver finds abc123, then pipeline invoke abc123 | Allow | Checked on the parent pipeline |
 | DeletePipeline abc123 | pipeline delete abc123 | Deny | Delete is not in the role |
 | UpdatePipeline def456 | pipeline update def456 | Deny | The binding is on a different pipeline |
 | CreatePipelineVersion abc123 with a graph that uses prod-db | pipeline update abc123 and connection use prod-db | Deny | No `use` on prod-db |
 | CreatePipelineSchedule on abc123 | pipeline update and invoke abc123 | Allow | The role holds both |
 | ListHosts | host read | Deny | Hosts are admin only, which Viewer excludes |
-| GetPipeline abc123 as `service:ci-deployer` | pipeline read | Deny | Services are never in All members |
+| GetPipeline abc123 as `service:ci-deployer` | pipeline read | Deny | Services are never in Everyone |

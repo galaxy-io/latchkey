@@ -19,9 +19,11 @@ import (
 
 // Store is the Postgres datastore. Runtime queries use the pgx pool; goose
 // needs database/sql, so migrations use a handle over the same pool. The
-// embedded Writer runs the shared write rules over s.write.
+// embedded Writer runs the shared write rules over s.write, and the embedded
+// Reader the management reads over s.readTenant.
 type Store struct {
 	write.Writer
+	write.Reader
 	pool *pgxpool.Pool
 	db   *sql.DB
 }
@@ -43,6 +45,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	}
 	s := &Store{pool: pool, db: stdlib.OpenDBFromPool(pool)}
 	s.Writer = write.NewWriter(s.write)
+	s.Reader = write.NewReader(s.readTenant)
 	return s, nil
 }
 

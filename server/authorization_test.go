@@ -28,15 +28,15 @@ var (
 
 // acme is the tenant the authorization tests share. Filament has
 // registered pipelines and their runs, and retired filament.legacy. Derek is
-// acme's first Admin, every user reads through All members -> viewer, and
+// acme's first Admin, every user reads through Everyone -> viewer, and
 // Bob is a creator on pipeline p1 only. Eve has been deactivated, though her
 // token still works. Alice has never been seen.
 type acme struct {
 	api
 	rev        uint64 // acme's access revision once seeded
-	viewerID   string // the All members -> viewer binding
+	viewerID   string // the Everyone -> viewer binding
 	bobOnP1ID  string // bob's binding on p1
-	allMembers string // the All members group id
+	everyoneID string // the Everyone group id
 }
 
 func seedAcme(t *testing.T, opts ...server.Option) acme {
@@ -81,8 +81,8 @@ func seedAcme(t *testing.T, opts ...server.Option) acme {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, _ := tenant.AllMembers()
-	a.allMembers = all.ID
+	all, _ := tenant.Everyone()
+	a.everyoneID = all.ID
 	for _, b := range tenant.Bindings {
 		if b.RoleID == engine.ViewerRoleID {
 			a.viewerID = b.ID
@@ -123,7 +123,7 @@ func TestCheck(t *testing.T) {
 		binding string
 		reason  latchkeyv1.DenyReason
 	}{
-		{"an unseen user reads through All members", a.on(alice, pipeline, read, ""), true, a.viewerID, 0},
+		{"an unseen user reads through Everyone", a.on(alice, pipeline, read, ""), true, a.viewerID, 0},
 		{"viewer cannot update", a.on(alice, pipeline, update, "p1"), false, "", latchkeyv1.DenyReason_DENY_REASON_NO_BINDING},
 		{"creator on p1 updates p1", a.on(bob, pipeline, update, "p1"), true, a.bobOnP1ID, 0},
 		{"creator on p1 cannot update p2", a.on(bob, pipeline, update, "p2"), false, "", latchkeyv1.DenyReason_DENY_REASON_NO_BINDING},
@@ -264,7 +264,7 @@ func TestCheckReadsYourWrites(t *testing.T) {
 	other := a.on(alice, pipeline, read, "")
 	other.Tenant, other.MinRevision = "initech", 0
 	if d := a.check(t, "filament", other); !d.GetAllowed() {
-		t.Errorf("new tenant = %v, want allowed through its All members", d)
+		t.Errorf("new tenant = %v, want allowed through its Everyone", d)
 	}
 }
 
@@ -440,15 +440,15 @@ func TestExplainAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !e.GetSubjectKnown() || !e.GetSubject().GetActive() || !slices.Contains(e.GetGroupIds(), a.allMembers) {
+	if !e.GetSubjectKnown() || !e.GetSubject().GetActive() || !slices.Contains(e.GetGroupIds(), a.everyoneID) {
 		t.Errorf("subject = known %v, %v, groups %v", e.GetSubjectKnown(), e.GetSubject(), e.GetGroupIds())
 	}
 	roles := map[string]*latchkeyv1.EffectiveBinding{}
 	for _, b := range e.GetBindings() {
 		roles[b.GetBinding().GetRole()] = b
 	}
-	if v := roles["viewer"]; v == nil || v.GetViaGroupId() != a.allMembers || v.GetBinding().GetScope().GetTenant() == nil {
-		t.Errorf("viewer binding = %v, want tenant scope through All members", v)
+	if v := roles["viewer"]; v == nil || v.GetViaGroupId() != a.everyoneID || v.GetBinding().GetScope().GetTenant() == nil {
+		t.Errorf("viewer binding = %v, want tenant scope through Everyone", v)
 	}
 	if c := roles["creator"]; c == nil || c.GetBinding().GetId() != a.bobOnP1ID ||
 		c.GetBinding().GetScope().GetResource().GetId() != "p1" || c.GetBinding().GetMember().GetSubject().GetId() != "bob" {
@@ -461,7 +461,7 @@ func TestExplainAccess(t *testing.T) {
 		t.Errorf("revision = %d, want %d", e.GetRevision(), a.rev)
 	}
 
-	// An unseen user is not known, still reads through All members, and is
+	// An unseen user is not known, still reads through Everyone, and is
 	// not saved for having been explained.
 	carol := engine.Subject{Type: engine.User, ID: "carol"}
 	e, err = explain(&latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(carol)})

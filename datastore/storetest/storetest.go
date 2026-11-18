@@ -22,7 +22,7 @@ const (
 	Unprovisioned = "aaaaaaaa-0000-0000-0000-000000000003" // rows, but no revision row
 	Unknown       = "aaaaaaaa-0000-0000-0000-00000000ffff" // no rows at all
 
-	viewerAll      = "bbbbbbbb-0000-0000-0000-000000000001" // All members -> Viewer
+	viewerAll      = "bbbbbbbb-0000-0000-0000-000000000001" // Everyone -> Viewer
 	derekEdits     = "bbbbbbbb-0000-0000-0000-000000000002" // Derek edits pipeline abc123
 	creatorDataEng = "bbbbbbbb-0000-0000-0000-000000000005" // created before ...04
 	editorRole     = "cccccccc-0000-0000-0000-000000000001" // Pipeline editor
@@ -36,9 +36,14 @@ var (
 )
 
 // WorkedExample checks that the worked example, once stored, reads back
-// through r by every rule in the Reader contract, and gets the same answers
-// from the engine as its own fixture.
-func WorkedExample(t *testing.T, r datastore.Reader) {
+// through r by every rule in the Reader and TenantReader contracts, and gets
+// the same answers from the engine as its own fixture.
+func WorkedExample(t *testing.T, r interface {
+	datastore.Reader
+	datastore.TenantReader
+	datastore.Writer
+},
+) {
 	t.Helper()
 	snap, err := r.LoadSnapshot(t.Context())
 	if err != nil {
@@ -59,6 +64,8 @@ func WorkedExample(t *testing.T, r datastore.Reader) {
 	t.Run("checks", func(t *testing.T) { checkDecisions(t, snap) })
 	t.Run("load tenant", func(t *testing.T) { checkLoadTenant(t, r, acme) })
 	t.Run("revisions", func(t *testing.T) { checkRevisions(t, r) })
+	t.Run("tenant reads", func(t *testing.T) { checkTenantReads(t, r, snap) })
+	t.Run("directory records", func(t *testing.T) { checkDirectoryReadOnly(t, r) })
 }
 
 func checkKinds(t *testing.T, snap *engine.Snapshot) {
@@ -86,12 +93,12 @@ func checkDecisions(t *testing.T, snap *engine.Snapshot) {
 	}{
 		{"derek updates abc123", pipeline(derek, engine.Update, "abc123"), true, derekEdits, engine.NotDenied},
 		{"derek runs abc123", pipeline(derek, engine.Invoke, "abc123"), true, derekEdits, engine.NotDenied},
-		{"derek reads through All members", pipeline(derek, engine.Read, ""), true, viewerAll, engine.NotDenied},
+		{"derek reads through Everyone", pipeline(derek, engine.Read, ""), true, viewerAll, engine.NotDenied},
 		{"a deleted group grants nothing", pipeline(derek, engine.Delete, "abc123"), false, "", engine.NoBinding},
 		{"derek cannot update def456", pipeline(derek, engine.Update, "def456"), false, "", engine.NoBinding},
 		{"the earliest created grant is reported", pipeline(rickastley, engine.Update, "xyz"), true, creatorDataEng, engine.NotDenied},
 		{"inactive subjects are denied", pipeline(former, engine.Read, ""), false, "", engine.SubjectInactive},
-		{"services are not in All members", pipeline(ci, engine.Read, ""), false, "", engine.NoBinding},
+		{"services are not in Everyone", pipeline(ci, engine.Read, ""), false, "", engine.NoBinding},
 		{"admin-only kinds stay closed", engine.Request{Tenant: Acme, Subject: derek, Kind: "filament.host", Action: engine.Read}, false, "", engine.NoBinding},
 		{"acme's bindings stay in acme", engine.Request{Tenant: Globex, Subject: derek, Kind: "filament.pipeline", Action: engine.Update, ResourceID: "abc123"}, false, "", engine.NoBinding},
 	}

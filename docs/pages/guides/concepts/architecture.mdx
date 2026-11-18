@@ -4,7 +4,9 @@ sidebarTitle: "Architecture"
 description: "How Latchkey answers checks from memory, keeps every replica current through the access revision, and behaves when parts fail."
 ---
 
-Every check is answered from memory. Postgres holds the truth. In service
+Every check is answered from memory. Postgres holds the truth. The
+management API's lists, and its check that the caller is an Admin, read the
+database directly, so an Admin always sees their own last write. In service
 mode a Go binary runs as one or more replicas over a single Postgres 15 or
 later database. Products call the Check API, register their kinds when they
 start and purge bindings after deletes. Admins write through the management

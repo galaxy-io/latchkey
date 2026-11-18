@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -134,6 +135,26 @@ func (r Role) GrantsOnResource(kind Kind) bool {
 	})
 }
 
+// Grants lists every kind and action r holds among kinds, one exact kind
+// per permission, by kind name and then action. Retired kinds grant
+// nothing, so they are left out. It is how a built-in role's permissions
+// are shown.
+func (r Role) Grants(kinds map[string]Kind) []Permission {
+	var grants []Permission
+	for _, name := range slices.Sorted(maps.Keys(kinds)) {
+		kind := kinds[name]
+		if kind.Retired {
+			continue
+		}
+		for _, a := range kind.Actions {
+			if r.holds(kind, a) {
+				grants = append(grants, Permission{KindPattern: kind.Name, Action: a})
+			}
+		}
+	}
+	return grants
+}
+
 // holds reports whether the role grants action on kind. The caller has
 // already checked that the kind supports the action.
 func (r Role) holds(kind Kind, action Action) bool {
@@ -195,7 +216,7 @@ type SubjectRecord struct {
 	Active  bool
 }
 
-// Group is a flat set of subjects. The built-in All members group holds
+// Group is a flat set of subjects. The built-in Everyone group holds
 // every active user and is computed, never stored.
 type Group struct {
 	ID      string
@@ -209,7 +230,7 @@ type Tenant struct {
 	Revision uint64
 	Subjects map[Subject]SubjectRecord
 	Groups   map[string]Group
-	// Memberships lists each subject's stored groups. All members is
+	// Memberships lists each subject's stored groups. Everyone is
 	// implied for every user and never listed here.
 	Memberships map[Subject][]string
 	// Roles holds the tenant's custom roles by id.
@@ -217,8 +238,8 @@ type Tenant struct {
 	Bindings []Binding
 }
 
-// AllMembers returns the tenant's built-in All members group.
-func (t *Tenant) AllMembers() (Group, bool) {
+// Everyone returns the tenant's built-in Everyone group.
+func (t *Tenant) Everyone() (Group, bool) {
 	for _, g := range t.Groups {
 		if g.Builtin {
 			return g, true

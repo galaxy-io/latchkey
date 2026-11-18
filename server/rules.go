@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -39,6 +40,52 @@ var rules = map[string]rule{
 	latchkeyv1connect.AuthorizationServiceCheckProcedure:         ownerOrSelfCheck,
 	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    ownerOrSelfCheck,
 	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: adminOrSelfExplain,
+
+	// The management API. inTenant only matches identities. Its handlers
+	// require an Admin, in the request's own transaction (management.go).
+	latchkeyv1connect.RoleServiceListRolesProcedure:  inTenant,
+	latchkeyv1connect.RoleServiceGetRoleProcedure:    inTenant,
+	latchkeyv1connect.RoleServiceCreateRoleProcedure: inTenant,
+	latchkeyv1connect.RoleServiceUpdateRoleProcedure: inTenant,
+	latchkeyv1connect.RoleServiceDeleteRoleProcedure: inTenant,
+
+	latchkeyv1connect.BindingServiceListBindingsProcedure:  inTenant,
+	latchkeyv1connect.BindingServiceCreateBindingProcedure: inTenant,
+	latchkeyv1connect.BindingServiceDeleteBindingProcedure: inTenant,
+	latchkeyv1connect.BindingServicePurgeResourceProcedure: ownsPurgedKind,
+
+	latchkeyv1connect.GroupServiceListGroupsProcedure:    inTenant,
+	latchkeyv1connect.GroupServiceCreateGroupProcedure:   inTenant,
+	latchkeyv1connect.GroupServiceUpdateGroupProcedure:   inTenant,
+	latchkeyv1connect.GroupServiceDeleteGroupProcedure:   inTenant,
+	latchkeyv1connect.GroupServiceListMembersProcedure:   inTenant,
+	latchkeyv1connect.GroupServiceAddMembersProcedure:    inTenant,
+	latchkeyv1connect.GroupServiceRemoveMembersProcedure: inTenant,
+
+	latchkeyv1connect.SubjectServiceListSubjectsProcedure:     inTenant,
+	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       inTenant,
+	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       inTenant,
+	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: inTenant,
+}
+
+// inTenant allows a caller acting from inside the tenant its request names.
+// Instance-level callers, which belong to no tenant, never match.
+func inTenant(_ *Server, c call) bool {
+	req, ok := c.msg.(interface{ GetTenant() string })
+	return ok && c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant()
+}
+
+// ownsPurgedKind allows the owner of the domain whose kind a PurgeResource
+// names, calling as itself rather than from inside a tenant, so a product
+// purges bindings on its own kinds only.
+func ownsPurgedKind(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.PurgeResourceRequest)
+	if !ok || !isOwner(s, c) {
+		return false
+	}
+	domain, typ, found := strings.Cut(req.GetKind(), ".")
+	owner, claimed := s.authority.Owners[domain]
+	return found && typ != "" && claimed && owner == c.caller.Subject
 }
 
 // anyCaller allows every authenticated caller.
@@ -194,5 +241,5 @@ type callerKey struct{}
 // the caller in ctx before the handler ran.
 func actor(ctx context.Context) datastore.Actor {
 	caller, _ := ctx.Value(callerKey{}).(identity.Caller)
-	return datastore.Actor{ID: caller.Subject.String()}
+	return datastore.Actor{ID: caller.Subject.String(), Impersonator: caller.Impersonator}
 }

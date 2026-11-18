@@ -24,9 +24,11 @@ import (
 var migrations embed.FS
 
 // Store is the SQLite datastore. The embedded Writer runs the shared write
-// rules over s.write.
+// rules over s.write, and the embedded Reader the management reads over
+// s.readTenant.
 type Store struct {
 	write.Writer
+	write.Reader
 	db *sql.DB
 }
 
@@ -52,6 +54,7 @@ func Open(path string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
 	s.Writer = write.NewWriter(s.write)
+	s.Reader = write.NewReader(s.readTenant)
 	return s, nil
 }
 

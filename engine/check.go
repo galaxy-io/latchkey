@@ -191,7 +191,7 @@ func (m memberSet) has(b Binding) bool {
 	return false
 }
 
-// membersOf resolves a subject's groups. Users are always in All members;
+// membersOf resolves a subject's groups. Users are always in Everyone;
 // services never are.
 func (t *Tenant) membersOf(s Subject) memberSet {
 	m := memberSet{subject: s, groups: map[string]bool{}}
@@ -199,7 +199,7 @@ func (t *Tenant) membersOf(s Subject) memberSet {
 		m.groups[id] = true
 	}
 	if s.Type == User {
-		if all, ok := t.AllMembers(); ok {
+		if all, ok := t.Everyone(); ok {
 			m.groups[all.ID] = true
 		}
 	}

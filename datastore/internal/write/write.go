@@ -68,6 +68,18 @@ type Queries interface {
 	GetSubject(ctx context.Context, tenant string, s engine.Subject) (datastore.Subject, bool, error)
 	InsertSubject(ctx context.Context, tenant string, s datastore.Subject) (inserted bool, err error)
 	SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error
+
+	// Management reads. Each list returns one page and the total. Ids are
+	// canonical, and a lookup that finds nothing returns false.
+	TenantRevision(ctx context.Context, tenant string) (revision int64, found bool, err error)
+	IsAdmin(ctx context.Context, tenant string, s engine.Subject) (bool, error)
+	HasAdmin(ctx context.Context, tenant string) (bool, error)
+	ListRoles(ctx context.Context, tenant string, p datastore.Page) ([]datastore.Role, int, error)
+	ListBindings(ctx context.Context, tenant string, f datastore.BindingFilter, p datastore.Page) ([]datastore.Binding, int, error)
+	ListGroups(ctx context.Context, tenant, search string, p datastore.Page) ([]datastore.Group, int, error)
+	ListGroupMembers(ctx context.Context, tenant, groupID string, p datastore.Page) ([]engine.Subject, int, error)
+	ListActiveUsers(ctx context.Context, tenant string, p datastore.Page) ([]engine.Subject, int, error)
+	ListSubjects(ctx context.Context, tenant, search string, p datastore.Page) ([]datastore.Subject, int, error)
 }
 
 // Audit is one audit log entry.
@@ -204,12 +216,27 @@ func writeTenant(ctx context.Context, q Queries, tenantID string, actor datastor
 	if err != nil {
 		return 0, err
 	}
-	tx := &tenantTx{q: q, tenant: tenantID, actor: actor}
+	// The last-Admin guard compares the tenant before and after fn, so a
+	// write may hand Admin over within itself.
+	hadAdmin, err := q.HasAdmin(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	tx := &tenantTx{readTx: readTx{q: q, tenant: tenantID}, actor: actor}
 	if err := fn(tx); err != nil {
 		return 0, err
 	}
 	if tx.err != nil {
 		return 0, tx.err
+	}
+	if hadAdmin {
+		hasAdmin, err := q.HasAdmin(ctx, tenantID)
+		if err != nil {
+			return 0, err
+		}
+		if !hasAdmin {
+			return 0, fmt.Errorf("%w: the write would leave tenant %s with no Admin", datastore.ErrLastAdmin, tenantID)
+		}
 	}
 	return finish(ctx, q, tenantScope(q, tenantID), rev, actor, tx.changes)
 }
@@ -273,7 +300,7 @@ func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *e
 		}
 		return false, policy.Revision(rev), nil
 	}
-	tx := &tenantTx{q: q, tenant: tenantID, actor: actor}
+	tx := &tenantTx{readTx: readTx{q: q, tenant: tenantID}, actor: actor}
 	if err := tx.provision(ctx, firstAdmin); err != nil {
 		return false, 0, err
 	}

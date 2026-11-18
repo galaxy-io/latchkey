@@ -47,6 +47,9 @@ func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 		"kind parents":         testKindParents,
 		"retiring":             testRetiring,
 		"unscoping":            testUnscoping,
+		"read your writes":     testReadYourWrites,
+		"last admin":           testLastAdmin,
+		"admins not counted":   testAdminsThatDoNotCount,
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) { test(t, newFixture(t, s, audits)) })
@@ -280,7 +283,7 @@ func testEnsureTenant(t *testing.T, f *fixture) {
 
 	f.tenant = tenant
 	if d := f.check(t, user("anyone"), f.kind("pipeline"), engine.Read, ""); !d.Allowed {
-		t.Error("All members -> Viewer is missing: a new user cannot read")
+		t.Error("Everyone -> Viewer is missing: a new user cannot read")
 	}
 	if d := f.check(t, admin, f.kind("host"), engine.Update, "h1"); !d.Allowed {
 		t.Error("the first admin is not Admin")
@@ -596,7 +599,7 @@ func testGroups(t *testing.T, f *fixture) {
 		_, err = tx.CreateGroup(t.Context(), "ops")
 		return err
 	})
-	for _, name := range []string{"data-eng", "All members", "all members"} {
+	for _, name := range []string{"data-eng", "Everyone", "everyone"} {
 		f.wantErr(t, datastore.ErrConflict, func(tx datastore.TenantTx) error {
 			_, err := tx.CreateGroup(t.Context(), name)
 			return err
@@ -616,13 +619,13 @@ func testGroups(t *testing.T, f *fixture) {
 	f.mustWrite(t, 0, rename(g.ID, "data"))
 	f.wantErr(t, datastore.ErrConflict, rename(g.ID, "ops"))
 
-	var allMembers string
+	var everyone string
 	for id, group := range f.loadTenant(t).Groups {
 		if group.Builtin {
-			allMembers = id
+			everyone = id
 		}
 	}
-	f.wantErr(t, datastore.ErrReadOnly, rename(allMembers, "everyone"))
+	f.wantErr(t, datastore.ErrReadOnly, rename(everyone, "everyone"))
 
 	// Members: added once, skipped after; a missing subject fails the write.
 	members := []engine.Subject{derek}
@@ -663,9 +666,9 @@ func testGroups(t *testing.T, f *fixture) {
 	})
 	f.wantErr(t, datastore.ErrNotFound, func(tx datastore.TenantTx) error { return tx.RemoveMembers(t.Context(), g.ID, members) })
 
-	// All members is computed, so it takes no member writes and cannot go.
-	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.AddMembers(t.Context(), allMembers, members) })
-	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.DeleteGroup(t.Context(), allMembers) })
+	// Everyone is computed, so it takes no member writes and cannot go.
+	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.AddMembers(t.Context(), everyone, members) })
+	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.DeleteGroup(t.Context(), everyone) })
 }
 
 func testSubjects(t *testing.T, f *fixture) {

@@ -196,7 +196,7 @@ type CheckResponse struct {
 	Allowed bool                   `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
 	// The tenant's access revision the decision was made at.
 	Revision uint64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	// Binding that allowed it, e.g. All members -> Viewer.
+	// Binding that allowed it, e.g. Everyone -> Viewer.
 	BindingId string     `protobuf:"bytes,3,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
 	Reason    DenyReason `protobuf:"varint,4,opt,name=reason,proto3,enum=latchkey.v1.DenyReason" json:"reason,omitempty"`
 	// The instance revision (domains and kinds) the decision was made at.
@@ -515,7 +515,7 @@ type ExplainAccessResponse struct {
 	// sync stored.
 	SubjectKnown bool           `protobuf:"varint,1,opt,name=subject_known,json=subjectKnown,proto3" json:"subject_known,omitempty"`
 	Subject      *SubjectRecord `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	// Every group the subject is in, All members included.
+	// Every group the subject is in, Everyone included.
 	GroupIds []string `protobuf:"bytes,3,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
 	// Every binding that applies to the subject, directly or through a group.
 	Bindings []*EffectiveBinding `protobuf:"bytes,4,rep,name=bindings,proto3" json:"bindings,omitempty"`
