@@ -42,12 +42,22 @@ var (
 	alchemy  = engine.Subject{Type: engine.Service, ID: "alchemy"}
 	ops      = engine.Subject{Type: engine.Service, ID: "ops"}
 	alice    = engine.Subject{Type: engine.User, ID: "alice"}
+	derek    = engine.Subject{Type: engine.User, ID: "derek"}
+	bob      = engine.Subject{Type: engine.User, ID: "bob"}
+	eve      = engine.Subject{Type: engine.User, ID: "eve"}
+	ivan     = engine.Subject{Type: engine.User, ID: "ivan"}
+	robot    = engine.Subject{Type: engine.Service, ID: "robot"}
 
 	known = callers{
 		"filament": {Subject: filament},
 		"alchemy":  {Subject: alchemy},
 		"ops":      {Subject: ops},
 		"alice":    {Subject: alice, Tenant: "acme"},
+		"derek":    {Subject: derek, Tenant: "acme"},
+		"bob":      {Subject: bob, Tenant: "acme"},
+		"eve":      {Subject: eve, Tenant: "acme"},
+		"ivan":     {Subject: ivan, Tenant: "initech"},
+		"robot":    {Subject: robot, Tenant: "acme"},
 
 		"tenant-filament": {Subject: filament, Tenant: "acme"},
 		"tenant-ops":      {Subject: ops, Tenant: "acme"},
@@ -62,11 +72,13 @@ type api struct {
 	url     string
 	domains latchkeyv1connect.DomainServiceClient
 	tenants latchkeyv1connect.TenantServiceClient
+	authz   latchkeyv1connect.AuthorizationServiceClient
 	store   *sqlite.Store
 }
 
-// start serves the API over HTTP from a fresh SQLite store.
-func start(t *testing.T) api {
+// start serves the API over HTTP from a fresh SQLite store, with the
+// server's background work running.
+func start(t *testing.T, opts ...server.Option) api {
 	t.Helper()
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
 	if err != nil {
@@ -76,10 +88,17 @@ func start(t *testing.T) api {
 	if err := store.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := server.New(t.Context(), store, known, authority)
+	srv, err := server.New(t.Context(), store, known, authority, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, stop := context.WithCancel(context.Background())
+	ran := make(chan struct{})
+	go func() {
+		defer close(ran)
+		srv.Run(ctx)
+	}()
+	t.Cleanup(func() { stop(); <-ran })
 	mux := http.NewServeMux()
 	srv.Mount(mux)
 	ts := httptest.NewServer(mux)
@@ -88,6 +107,7 @@ func start(t *testing.T) api {
 		url:     ts.URL,
 		domains: latchkeyv1connect.NewDomainServiceClient(ts.Client(), ts.URL),
 		tenants: latchkeyv1connect.NewTenantServiceClient(ts.Client(), ts.URL),
+		authz:   latchkeyv1connect.NewAuthorizationServiceClient(ts.Client(), ts.URL),
 		store:   store,
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity/oidc"
@@ -18,7 +19,7 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_SERVER_ADDR", "LATCHKEY_DATASTORE", "LATCHKEY_POSTGRES_DSN", "LATCHKEY_SQLITE_PATH",
 		"LATCHKEY_OIDC_ISSUER", "LATCHKEY_OIDC_AUDIENCE", "LATCHKEY_OIDC_SUBJECT_CLAIM", "LATCHKEY_OIDC_TENANT_CLAIM",
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
-		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN",
+		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "LATCHKEY_MAX_STALENESS",
 	} {
 		t.Setenv(v, env[v])
 	}
@@ -39,6 +40,7 @@ func TestLoad(t *testing.T) {
 		"LATCHKEY_OPERATORS":          "service:ops, service:management",
 		"LATCHKEY_BOOTSTRAP_TENANT":   "org_01HACME",
 		"LATCHKEY_BOOTSTRAP_ADMIN":    "user:derek",
+		"LATCHKEY_MAX_STALENESS":      "90s",
 	})
 	cfg, err := Load()
 	if err != nil {
@@ -68,6 +70,9 @@ func TestLoad(t *testing.T) {
 	if !slices.Equal(cfg.Authority.Operators, wantOperators) {
 		t.Errorf("Operators = %v", cfg.Authority.Operators)
 	}
+	if cfg.MaxStaleness != 90*time.Second {
+		t.Errorf("MaxStaleness = %v, want 90s", cfg.MaxStaleness)
+	}
 	if cfg.Bootstrap == nil || *cfg.Bootstrap != (Bootstrap{Tenant: "org_01HACME", Admin: engine.Subject{Type: engine.User, ID: "derek"}}) {
 		t.Errorf("Bootstrap = %+v", cfg.Bootstrap)
 	}
@@ -83,6 +88,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.Addr != ":8080" || cfg.Datastore != (postgresStore{dsn: "postgresql://localhost/latchkey"}) {
 		t.Errorf("Load() = %+v", cfg)
+	}
+	if cfg.MaxStaleness != 5*time.Minute {
+		t.Errorf("MaxStaleness = %v, want 5m", cfg.MaxStaleness)
 	}
 	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Bootstrap != nil {
 		t.Errorf("Load() = %+v, want nobody configured", cfg)
@@ -100,16 +108,18 @@ func TestLoadRefuses(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"no postgres dsn":        {map[string]string{}, "LATCHKEY_DATASTORE"},
-		"no sqlite path":         {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
-		"unknown backend":        {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
-		"owner missing":          {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
-		"owner not typed":        {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
-		"owner with space":       {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
-		"domain twice":           {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
-		"operator a group":       {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
-		"bootstrap admin alone":  {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"bootstrap tenant alone": {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"no postgres dsn":          {map[string]string{}, "LATCHKEY_DATASTORE"},
+		"no sqlite path":           {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
+		"unknown backend":          {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
+		"owner missing":            {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
+		"owner not typed":          {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
+		"owner with space":         {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
+		"domain twice":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
+		"operator a group":         {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
+		"bootstrap admin alone":    {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap tenant alone":   {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"staleness not a duration": {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},
+		"staleness zero":           {with(map[string]string{"LATCHKEY_MAX_STALENESS": "0s"}), "LATCHKEY_MAX_STALENESS"},
 		"bootstrap admin untyped": {
 			with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_ADMIN": "derek"}),
 			"LATCHKEY_BOOTSTRAP_ADMIN",

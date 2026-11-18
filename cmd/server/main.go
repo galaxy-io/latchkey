@@ -78,13 +78,14 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err := bootstrap(ctx, store, cfg.Bootstrap); err != nil {
 		return err
 	}
-	api, err := server.New(ctx, store, authenticator, cfg.Authority)
+	api, err := server.New(ctx, store, authenticator, cfg.Authority, server.WithMaxStaleness(cfg.MaxStaleness))
 	if err != nil {
 		return err
 	}
-	// Keep the snapshot current. The poll stops, and is waited for, before
-	// the store closes.
-	pollCtx, stopPolling := context.WithCancel(ctx)
+	// Keep the snapshot current and save new users. This outlives the
+	// signal, through the drain and shutdown, and is stopped and waited for
+	// only after them, before the store closes.
+	pollCtx, stopPolling := context.WithCancel(context.WithoutCancel(ctx))
 	polled := make(chan struct{})
 	go func() {
 		defer close(polled)

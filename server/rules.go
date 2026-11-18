@@ -13,6 +13,7 @@ import (
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/api/latchkey/v1/latchkeyv1connect"
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity"
 )
 
@@ -34,6 +35,10 @@ var rules = map[string]rule{
 	latchkeyv1connect.DomainServiceRetireKindProcedure:     operator,
 	latchkeyv1connect.DomainServiceRestoreKindProcedure:    operator,
 	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   operatorOrOwner,
+
+	latchkeyv1connect.AuthorizationServiceCheckProcedure:         ownerOrSelfCheck,
+	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    ownerOrSelfCheck,
+	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: adminOrSelfExplain,
 }
 
 // anyCaller allows every authenticated caller.
@@ -61,6 +66,12 @@ func ownsRequestedDomain(s *Server, c call) bool {
 
 // operatorOrOwner allows an operator or the owner of any domain.
 func operatorOrOwner(s *Server, c call) bool {
+	return isOwner(s, c) || operator(s, c)
+}
+
+// isOwner reports whether the caller owns any domain. Products check on
+// behalf of their users, in any tenant.
+func isOwner(s *Server, c call) bool {
 	if c.caller.Tenant != "" {
 		return false
 	}
@@ -69,7 +80,66 @@ func operatorOrOwner(s *Server, c call) bool {
 			return true
 		}
 	}
-	return operator(s, c)
+	return false
+}
+
+// AuthorizationService is guarded in two halves. The rules below match
+// identities only: who may ask about whom. What the caller's state allows,
+// still active or still an Admin, is checked by the handler with mayAsk,
+// against the snapshot that answers, so the permission and the decision
+// always come from the same policy.
+
+// isSelf reports whether a request names the caller, in the caller's own
+// tenant.
+func isSelf(c call, tenant string, subject *latchkeyv1.Subject) bool {
+	named, err := subjectOf(subject)
+	return err == nil && c.caller.Tenant != "" && c.caller.Tenant == tenant && c.caller.Subject == named
+}
+
+// ownerOrSelfCheck allows a domain owner any check, and anyone else checks
+// on themselves only, every one of them in a batch.
+func ownerOrSelfCheck(s *Server, c call) bool {
+	if isOwner(s, c) {
+		return true
+	}
+	switch req := c.msg.(type) {
+	case *latchkeyv1.CheckRequest:
+		return isSelf(c, req.GetTenant(), req.GetSubject())
+	case *latchkeyv1.CheckBatchRequest:
+		for _, check := range req.GetChecks() {
+			if !isSelf(c, check.GetTenant(), check.GetSubject()) {
+				return false
+			}
+		}
+		return len(req.GetChecks()) > 0
+	}
+	return false
+}
+
+// adminOrSelfExplain allows a caller to explain anyone in its own tenant.
+// mayAsk then requires an Admin for anyone but itself.
+func adminOrSelfExplain(_ *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.ExplainAccessRequest)
+	return ok && c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant()
+}
+
+// mayAsk is the handler's half of the guard, judged on snap, the snapshot
+// about to answer. A domain owner may ask about anyone. Anyone else must be
+// admitted in the tenant, known and active or a first-time user, so a
+// deactivated subject whose token has not expired yet is refused. To ask
+// about someone else, the caller must be the tenant's Admin.
+func (s *Server) mayAsk(ctx context.Context, snap *engine.Snapshot, tenant string, about engine.Subject) error {
+	caller, _ := ctx.Value(callerKey{}).(identity.Caller)
+	switch {
+	case isOwner(s, call{caller: caller}):
+		return nil
+	case caller.Subject == about && snap.Admits(tenant, about):
+		return nil
+	case caller.Subject != about && snap.IsAdmin(tenant, caller.Subject):
+		return nil
+	}
+	return connect.NewError(connect.CodePermissionDenied,
+		fmt.Errorf("%s may not ask about %s in %s", caller.Subject, about, tenant))
 }
 
 // authenticate is the request gate. It runs once the headers arrive and

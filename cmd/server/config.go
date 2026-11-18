@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/datastore/postgres"
@@ -26,6 +27,10 @@ type Config struct {
 	Identity  oidc.Options     // LATCHKEY_OIDC_*, LATCHKEY_SERVICE_ISSUER
 	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS
 	Bootstrap *Bootstrap       // LATCHKEY_BOOTSTRAP_*; nil when neither is set
+	// MaxStaleness is how long the policy may go unconfirmed against the
+	// database before checks answer Unavailable. LATCHKEY_MAX_STALENESS, a
+	// Go duration such as 5m, which is the default.
+	MaxStaleness time.Duration
 }
 
 // Datastore opens the backend LATCHKEY_DATASTORE chose. Load picks the
@@ -92,6 +97,9 @@ func Load() (Config, error) {
 	}
 	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
 		fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
+	}
+	if cfg.MaxStaleness, err = loadDuration(os.Getenv("LATCHKEY_MAX_STALENESS"), 5*time.Minute); err != nil {
+		fail("LATCHKEY_MAX_STALENESS", err)
 	}
 	if len(problems) > 0 {
 		return Config{}, errors.New(strings.Join(problems, "; "))
@@ -176,6 +184,22 @@ func loadBootstrap() (*Bootstrap, error) {
 		return nil, err
 	}
 	return &Bootstrap{Tenant: tenant, Admin: subject}, nil
+}
+
+// loadDuration reads a positive Go duration, such as 90s or 5m. Empty
+// means fallback.
+func loadDuration(value string, fallback time.Duration) (time.Duration, error) {
+	if value == "" {
+		return fallback, nil
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, err
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s is not positive", value)
+	}
+	return d, nil
 }
 
 // list splits a comma-separated value and drops the space around each entry.

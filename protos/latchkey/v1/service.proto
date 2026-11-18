@@ -24,10 +24,13 @@ import "latchkey/v1/tenants.proto";
 // as min_revision and the second as min_instance_revision on a later Check.
 
 // AuthorizationService is the hot path. Called by interceptors and UIs.
+// Domain owners may check any subject. Anyone else may check only itself,
+// in its own tenant. UNAVAILABLE means the replica could not confirm its
+// policy against the database in time, and callers treat it as a deny.
 service AuthorizationService {
   rpc Check(CheckRequest) returns (CheckResponse);
   // All-must-pass requirements and UI button state, evaluated against one
-  // snapshot.
+  // snapshot of one tenant.
   rpc CheckBatch(CheckBatchRequest) returns (CheckBatchResponse);
   // Effective access for a subject, and why one check allows or denies.
   // About another subject, Admin only.

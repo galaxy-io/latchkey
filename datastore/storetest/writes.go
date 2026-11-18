@@ -358,6 +358,22 @@ func testRevisionRule(t *testing.T, f *fixture) {
 	if err := f.s.SaveJITSubject(t.Context(), f.tenant, engine.Subject{Type: engine.Service, ID: "svc"}); !errors.Is(err, datastore.ErrInvalid) {
 		t.Errorf("SaveJITSubject(service) = %v, want ErrInvalid", err)
 	}
+
+	// Saving a user that exists changes nothing: a deactivated user stays
+	// deactivated.
+	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
+		_, err := tx.SetSubjectActive(t.Context(), user("newcomer"), false)
+		return err
+	})
+	if err := f.s.SaveJITSubject(t.Context(), f.tenant, user("newcomer")); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.loadTenant(t).Subjects[user("newcomer")]; rec.Active {
+		t.Error("saving a deactivated user again reactivated it")
+	}
+	if got := f.revision(t); got != f.rev {
+		t.Errorf("saving an existing user moved the revision to %d", got)
+	}
 }
 
 // Writers to one tenant run one at a time: n concurrent changes are n

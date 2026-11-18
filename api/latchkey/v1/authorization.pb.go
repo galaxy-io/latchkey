@@ -89,16 +89,17 @@ type CheckRequest struct {
 	Action  Action                 `protobuf:"varint,4,opt,name=action,proto3,enum=latchkey.v1.Action" json:"action,omitempty"`
 	// Required for update, delete, invoke and use. Ignored for read and create.
 	ResourceId string `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	// Optional read-your-writes for a tenant write: wait (bounded) until the
-	// tenant's snapshot reaches this access revision, and deny on timeout.
+	// Optional read-your-writes for a tenant write: the access revision the
+	// write returned. A replica behind it reads the database at once, and
+	// denies with REVISION_TIMEOUT if the database has not reached it either.
 	MinRevision uint64 `protobuf:"varint,6,opt,name=min_revision,json=minRevision,proto3" json:"min_revision,omitempty"`
 	// Set when staff act as the subject (impersonation). Until capabilities
 	// are designed, a check with an actor allows only read, and management
 	// writes are denied.
 	Actor *Subject `protobuf:"bytes,7,opt,name=actor,proto3" json:"actor,omitempty"`
-	// Optional read-your-writes for a domain or kind write: wait (bounded)
-	// until the snapshot reaches this instance revision, and deny on timeout.
-	// The two revisions are separate counters, so each has its own field.
+	// Optional read-your-writes for a domain or kind write: the instance
+	// revision it returned, read the same way as min_revision. The two
+	// revisions are separate counters, so each has its own field.
 	MinInstanceRevision uint64 `protobuf:"varint,8,opt,name=min_instance_revision,json=minInstanceRevision,proto3" json:"min_instance_revision,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
@@ -270,8 +271,10 @@ func (x *CheckResponse) GetInstanceRevision() uint64 {
 }
 
 type CheckBatchRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Checks        []*CheckRequest        `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Every check names the same tenant. At most 1,000 checks. The batch reads
+	// for the highest min_revision and min_instance_revision among them.
+	Checks        []*CheckRequest `protobuf:"bytes,1,rep,name=checks,proto3" json:"checks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

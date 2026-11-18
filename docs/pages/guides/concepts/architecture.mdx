@@ -54,11 +54,17 @@ product replica.
    checking right after registering a new kind passes
    `min_instance_revision`. The two are separate counters, so a high tenant
    revision never stands in for a missing kind change. A replica that is
-   behind reads the revision at once rather than waiting for `NOTIFY`, then
-   waits up to 2 seconds before denying.
-6. A replica that cannot confirm its revision against Postgres for 5 minutes,
-   which is configurable, answers `UNAVAILABLE`. Callers treat that as a deny,
-   so a replica cut off from the database cannot keep serving revoked access.
+   behind reads the revisions at once rather than waiting for `NOTIFY`. A
+   write's revision is committed before its caller learns it, so if that read
+   does not reach it the check denies with `REVISION_TIMEOUT` at once. Only a
+   failed read is retried, backing off, for up to 2 seconds. If no read
+   succeeds the check answers `UNAVAILABLE`, because the answer is unknown
+   rather than a deny.
+6. A replica that cannot confirm a tenant's revision against Postgres for 5
+   minutes, which `LATCHKEY_MAX_STALENESS` configures, answers `UNAVAILABLE`
+   for that tenant. Callers treat that as a deny, so a replica cut off from
+   the database cannot keep serving revoked access. Each tenant is confirmed
+   on its own, so one tenant that fails to load does not stop the others.
 
 ## Failure behavior
 

@@ -32,7 +32,10 @@ Two ship built in, and a deployment can supply its own.
 - Unauthenticated calls are rejected, except health checks and the SCIM
   endpoint that comes after V1 with its own bearer token.
 - A caller acting inside a tenant, such as an Admin or a user asking about
-  itself, must be a known and active subject of that tenant. Instance-level
+  itself, must be an active subject of that tenant. That is a known subject
+  or a user signing in for the first time, whom checks treat as known. A
+  deactivated subject is refused even while its token is still valid. An
+  Admin must also be known. Instance-level
   callers, which are domain owners, the directory owner and operators, are
   identified by their authenticated service identity and are not tenant
   subjects.
@@ -47,7 +50,7 @@ Two ship built in, and a deployment can supply its own.
 | Caller | May |
 | --- | --- |
 | Tenant Admin | Manage roles, bindings, manual groups and subjects in the tenant, explain access for any subject in it, and read its audit log |
-| Any tenant subject | Explain its own access |
+| Any tenant subject | Check and explain its own access |
 | Domain owner, from `LATCHKEY_DOMAINS` | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
 | Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller |
 | Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, create tenants by hand, and read the instance-level audit log. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |
@@ -117,8 +120,11 @@ most one reload.
   errors are counted separately in metrics.
 - An unannotated RPC stops the product from starting, and anything the
   startup check missed is denied at request time.
-- A replica that cannot confirm its revision for 5 minutes answers
-  `UNAVAILABLE`, so revoked access cannot outlive a database outage.
+- A replica that cannot confirm a tenant's revision within
+  `LATCHKEY_MAX_STALENESS`, 5 minutes by default, answers `UNAVAILABLE` for
+  that tenant. A longer setting keeps revoked access honored for longer
+  during a database outage. See
+  [Configuration](/pages/guides/deployment/configuration).
 - `LATCHKEY_MODE` must be explicit once an identity provider is configured. A
   typo stops the product from starting instead of turning enforcement off.
 

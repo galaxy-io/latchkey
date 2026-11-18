@@ -59,3 +59,39 @@ func (s *Snapshot) Explain(tenantID string, subject Subject) (Explanation, error
 	}
 	return e, nil
 }
+
+// IsAdmin reports whether subject is a known, active subject of tenant that
+// holds Admin at tenant scope, directly or through a group. An unseen user
+// is never an Admin, even where All members holds Admin.
+func (s *Snapshot) IsAdmin(tenantID string, subject Subject) bool {
+	tenant, ok := s.Tenants[tenantID]
+	if !ok {
+		return false
+	}
+	if rec, known := tenant.Subjects[subject]; !known || !rec.Active {
+		return false
+	}
+	members := tenant.membersOf(subject)
+	for _, b := range tenant.Bindings {
+		if b.RoleID == AdminRoleID && b.TenantScoped() && members.has(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// Admits reports whether a check would evaluate subject in tenant rather
+// than deny it outright: a known, active subject, or an unseen user, whom a
+// check treats as both. An inactive subject, an unknown service and a tenant
+// the snapshot lacks are not admitted.
+func (s *Snapshot) Admits(tenantID string, subject Subject) bool {
+	tenant, ok := s.Tenants[tenantID]
+	if !ok {
+		return false
+	}
+	rec, known := tenant.Subjects[subject]
+	if !known {
+		return subject.Type == User
+	}
+	return rec.Active
+}

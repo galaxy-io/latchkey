@@ -3,6 +3,7 @@ package snapshot
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +31,7 @@ type fakeReader struct {
 	reading   chan struct{} // closed once a blocked LoadSnapshot has read
 	revReads  int           // calls to Revisions
 	tenantGet int           // calls to LoadTenant
+	loadDelay time.Duration // how long each LoadTenant takes
 }
 
 func (f *fakeReader) LoadSnapshot(context.Context) (*engine.Snapshot, error) {
@@ -49,6 +51,10 @@ func (f *fakeReader) LoadSnapshot(context.Context) (*engine.Snapshot, error) {
 }
 
 func (f *fakeReader) LoadTenant(_ context.Context, id string) (*engine.Tenant, error) {
+	f.mu.Lock()
+	delay := f.loadDelay
+	f.mu.Unlock()
+	time.Sleep(delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.tenantGet++
@@ -325,7 +331,7 @@ func TestRefresh(t *testing.T) {
 func TestConfirmed(t *testing.T) {
 	r := newReader()
 	h := New(r)
-	if !h.Confirmed().IsZero() {
+	if !h.Confirmed(acme).IsZero() {
 		t.Error("confirmed before the first load")
 	}
 	if err := h.Refresh(t.Context()); !errors.Is(err, ErrNotLoaded) {
@@ -335,41 +341,69 @@ func TestConfirmed(t *testing.T) {
 	if err := h.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	loadedAt := h.Confirmed()
+	loadedAt := h.Confirmed(acme)
 	if loadedAt.Before(start) {
 		t.Errorf("Confirmed = %v, before the load began at %v", loadedAt, start)
+	}
+	// The monotonic reading survives, so the staleness limit ignores
+	// wall-clock jumps. Time.String prints it as m=.
+	if !strings.Contains(loadedAt.String(), "m=") {
+		t.Errorf("Confirmed = %v lost its monotonic reading", loadedAt)
 	}
 
 	time.Sleep(time.Millisecond)
 	if err := h.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	refreshed := h.Confirmed()
+	refreshed := h.Confirmed(acme)
 	if !refreshed.After(loadedAt) {
 		t.Errorf("Confirmed = %v after a refresh, not past %v", refreshed, loadedAt)
+	}
+	// A tenant the snapshot lacks has the kinds' confirmation.
+	if h.Confirmed("nobody") != refreshed {
+		t.Errorf("an unheld tenant's Confirmed = %v, want the kinds' %v", h.Confirmed("nobody"), refreshed)
 	}
 
 	r.failWith(errors.New("database down"))
 	if err := h.Refresh(t.Context()); err == nil {
 		t.Error("Refresh hid a read error")
 	}
-	if h.Confirmed() != refreshed {
+	if h.Confirmed(acme) != refreshed {
 		t.Error("a failed refresh moved Confirmed")
 	}
 }
 
-// A refresh that read the revisions but failed to reload is not confirmed:
-// the replica knows it is behind.
+// A tenant whose reload fails keeps its older confirmation, and does not
+// hold back the others: one broken tenant cannot make the replica stale.
 func TestRefreshFailedReloadIsNotConfirmed(t *testing.T) {
 	h, r := loaded(t)
-	confirmed := h.Confirmed()
+	before := h.Confirmed(acme)
 	r.set(acme, 4)
 	h.r = failingLoads{r}
-	if err := h.Refresh(t.Context()); err == nil {
-		t.Error("Refresh hid a reload error")
+	time.Sleep(time.Millisecond)
+	if err := h.Refresh(t.Context()); err == nil || !strings.Contains(err.Error(), acme) {
+		t.Errorf("Refresh = %v, want an error naming %s", err, acme)
 	}
-	if h.Confirmed() != confirmed {
-		t.Error("a refresh whose reload failed moved Confirmed")
+	if h.Confirmed(acme) != before {
+		t.Error("a tenant whose reload failed was confirmed")
+	}
+	if !h.Confirmed(globex).After(before) {
+		t.Error("a current tenant was not confirmed because another failed")
+	}
+}
+
+// Every read confirms what it read: AtLeast's reads keep a tenant fresh
+// between polls, and a reload after a write does too.
+func TestReadsConfirm(t *testing.T) {
+	h, r := loaded(t)
+	before := h.Confirmed(acme)
+	time.Sleep(time.Millisecond)
+	r.set(acme, 4)
+	if _, err := h.AtLeast(t.Context(), acme, 4, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Confirmed(acme).After(before) {
+		t.Error("AtLeast's reload did not confirm the tenant")
 	}
 }
 
@@ -401,15 +435,14 @@ func TestAtLeast(t *testing.T) {
 		}
 	})
 
-	t.Run("waits for the database", func(t *testing.T) {
+	t.Run("a revision the database lacks is one read", func(t *testing.T) {
 		h, r := loaded(t)
-		go func() {
-			time.Sleep(3 * retryInterval / 2)
-			r.set(acme, 6)
-		}()
-		snap, err := h.AtLeast(t.Context(), acme, 6, 0)
-		if err != nil || snap.Tenants[acme].Revision != 6 {
-			t.Fatalf("AtLeast = %v, %v; want acme at 6", snap, err)
+		snap, err := h.AtLeast(t.Context(), acme, 99, 0)
+		if err != nil || snap.Tenants[acme].Revision != 3 {
+			t.Fatalf("AtLeast = %v, %v; want acme still at 3 and no error", snap, err)
+		}
+		if revs, _ := r.calls(); revs != 1 {
+			t.Errorf("read revisions %d times, want once", revs)
 		}
 	})
 
@@ -419,19 +452,6 @@ func TestAtLeast(t *testing.T) {
 		snap, err := h.AtLeast(t.Context(), acme, 0, 4)
 		if err != nil || snap.InstanceRevision != 4 {
 			t.Fatalf("AtLeast = %v, %v; want instance at 4", snap, err)
-		}
-	})
-
-	t.Run("times out with the newest snapshot", func(t *testing.T) {
-		h, _ := loaded(t)
-		ctx, cancel := context.WithTimeout(t.Context(), 3*retryInterval)
-		defer cancel()
-		snap, err := h.AtLeast(ctx, acme, 99, 0)
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("err = %v, want DeadlineExceeded", err)
-		}
-		if snap == nil || snap.Tenants[acme].Revision != 3 {
-			t.Errorf("snapshot = %v, want the current one", snap)
 		}
 	})
 
@@ -456,12 +476,143 @@ func TestAtLeast(t *testing.T) {
 		}
 	})
 
-	t.Run("a database error ends the wait", func(t *testing.T) {
-		h, r := loaded(t)
-		r.failWith(errors.New("database down"))
-		snap, err := h.AtLeast(t.Context(), acme, 99, 0)
-		if err == nil || snap == nil {
-			t.Fatalf("AtLeast = %v, %v; want the current snapshot and the error", snap, err)
+	t.Run("an unknown tenant ends a revision wait", func(t *testing.T) {
+		h, _ := loaded(t)
+		start := time.Now()
+		if _, err := h.AtLeast(t.Context(), "nobody", 5, 0); err != nil {
+			t.Fatal(err)
+		}
+		if waited := time.Since(start); waited >= retryInterval {
+			t.Errorf("waited %v for a tenant the database lacks", waited)
 		}
 	})
+
+	t.Run("a failed read is retried", func(t *testing.T) {
+		h, r := loaded(t)
+		r.set(acme, 5)
+		r.failWith(errors.New("database blip"))
+		go func() {
+			time.Sleep(3 * retryInterval / 2)
+			r.failWith(nil)
+		}()
+		snap, err := h.AtLeast(t.Context(), acme, 5, 0)
+		if err != nil || snap.Tenants[acme].Revision != 5 {
+			t.Fatalf("AtLeast = %v, %v; want acme at 5 once the read worked", snap, err)
+		}
+	})
+
+	t.Run("reads that keep failing end with ctx", func(t *testing.T) {
+		h, r := loaded(t)
+		r.failWith(errors.New("database down"))
+		ctx, cancel := context.WithTimeout(t.Context(), 3*retryInterval)
+		defer cancel()
+		snap, err := h.AtLeast(ctx, acme, 99, 0)
+		if !errors.Is(err, context.DeadlineExceeded) || snap == nil || snap.Tenants[acme].Revision != 3 {
+			t.Fatalf("AtLeast = %v, %v; want the current snapshot and DeadlineExceeded", snap, err)
+		}
+	})
+}
+
+// Callers waiting on the same write share one load of the tenant, rather
+// than each loading it in turn.
+func TestConcurrentWaitersShareALoad(t *testing.T) {
+	h, r := loaded(t)
+	r.set(acme, 9)
+	r.mu.Lock()
+	r.loadDelay = 20 * time.Millisecond // so the waiters overlap
+	r.mu.Unlock()
+	_, loadsBefore := r.calls()
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			if snap, err := h.AtLeast(context.Background(), acme, 9, 0); err != nil || snap.Tenants[acme].Revision != 9 {
+				t.Errorf("AtLeast = %v, %v", snap, err)
+			}
+		})
+	}
+	wg.Wait()
+	if _, loads := r.calls(); loads-loadsBefore != 1 {
+		t.Errorf("%d loads of acme for one write, want 1", loads-loadsBefore)
+	}
+}
+
+// A dropped tenant's confirmation goes with it, so the confirmations hold
+// one entry per tenant held.
+func TestDroppedTenantForgetsItsConfirmation(t *testing.T) {
+	h, r := loaded(t)
+	r.drop(globex)
+	if err := h.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := h.tenantConfirmed.Load(globex); ok {
+		t.Error("a dropped tenant kept its confirmation")
+	}
+	n := 0
+	h.tenantConfirmed.Range(func(any, any) bool { n++; return true })
+	if n != len(h.Current().Tenants) {
+		t.Errorf("%d confirmations for %d tenants held", n, len(h.Current().Tenants))
+	}
+}
+
+// Failed reads back off, so a waiter makes a handful of reads while the
+// database is down rather than one every retryInterval.
+func TestAtLeastBacksOff(t *testing.T) {
+	h, r := loaded(t)
+	r.failWith(errors.New("database down"))
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if _, err := h.AtLeast(ctx, acme, 99, 0); err == nil {
+		t.Fatal("AtLeast succeeded with the database down")
+	}
+	if revs, _ := r.calls(); revs > 6 {
+		t.Errorf("%d reads in 2s with the database down, want at most 6", revs)
+	}
+}
+
+// Confirmed is safe to call before the first Load has published.
+func TestConfirmedBeforeLoad(t *testing.T) {
+	h := New(newReader())
+	if !h.Confirmed(acme).IsZero() {
+		t.Error("confirmed before the first load")
+	}
+	now := time.Now()
+	confirm(&h.kindsConfirmed, now) // as Load does just before publishing
+	if !h.Confirmed(acme).IsZero() {
+		t.Error("confirmed with nothing published")
+	}
+}
+
+// A waiter whose own reads fail stops as soon as another caller's read has
+// published what it waits for.
+func TestAtLeastStopsWhenAnotherReadArrives(t *testing.T) {
+	h, r := loaded(t)
+	r.set(acme, 8)
+	failing := failingRevisions{r}
+	waiter := &Holder{r: failing, turn: h.turn}
+	waiter.cur.Store(h.Current())
+	go func() {
+		time.Sleep(3 * retryInterval / 2)
+		// Another caller, whose reads work, publishes revision 8.
+		if err := h.ReloadTenant(context.Background(), acme); err != nil {
+			t.Error(err)
+		}
+		waiter.cur.Store(h.Current())
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	start := time.Now()
+	snap, err := waiter.AtLeast(ctx, acme, 8, 0)
+	if err != nil || snap.Tenants[acme].Revision != 8 {
+		t.Fatalf("AtLeast = %v, %v; want acme at 8 and no error", snap, err)
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Errorf("waited %v after the revision was published", waited)
+	}
+}
+
+// failingRevisions fails every revision read.
+type failingRevisions struct{ *fakeReader }
+
+func (failingRevisions) Revisions(context.Context, []string) (datastore.Revisions, error) {
+	return datastore.Revisions{}, errors.New("read failed")
 }

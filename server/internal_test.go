@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,6 +175,170 @@ func TestRunPicksUpOtherWrites(t *testing.T) {
 	if _, ok := s.snap.Current().Kinds["filament.pipeline"]; !ok {
 		t.Error("the polled snapshot lacks the kind written elsewhere")
 	}
+}
+
+// A poll whose query hangs gives up after refreshTimeout, so the next poll
+// still runs and the replica can confirm again once the database answers.
+func TestPollSurvivesAHungQuery(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hung := &hangingRevisions{Store: store}
+	s, err := New(t.Context(), hung, noCallers{}, Authority{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pollInterval, s.refreshTimeout = 10*time.Millisecond, 20*time.Millisecond
+	ctx, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	s.poll(ctx)
+	if n := hung.calls.Load(); n < 3 {
+		t.Errorf("%d polls in 300ms with each hung query cut at 20ms; a hung poll blocked the rest", n)
+	}
+}
+
+// One tenant that cannot reload goes unavailable on its own; another tenant
+// on the same replica keeps answering.
+func TestOneBrokenTenantStaysContained(t *testing.T) {
+	ctx := t.Context()
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	filament := engine.Subject{Type: engine.Service, ID: "filament"}
+	if _, err := store.WriteInstance(ctx, datastore.Actor{ID: "test"}, func(tx datastore.InstanceTx) error {
+		if err := tx.SetDomainOwners(ctx, map[string]engine.Subject{"filament": filament}); err != nil {
+			return err
+		}
+		_, _, err := tx.RegisterDomain(ctx, datastore.DomainSpec{
+			Name: "filament", Version: "1.0.0", Kinds: []engine.Kind{{Name: "filament.pipeline", Actions: []engine.Action{engine.Read}}},
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"acme", "globex"} {
+		if _, _, err := store.EnsureTenant(ctx, id, nil, datastore.Actor{ID: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken := &brokenTenant{Store: store, tenant: "acme"}
+	s, err := New(ctx, broken, noCallers{}, Authority{Owners: map[string]engine.Subject{"filament": filament}}, WithMaxStaleness(300*time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pollInterval = 20 * time.Millisecond
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(runCtx) }()
+	t.Cleanup(func() { stop(); <-done })
+
+	// acme cannot be loaded from now on, and then changes. Failing first
+	// means no poll can load the change before the failure starts.
+	broken.fail.Store(true)
+	if _, err := store.WriteTenant(ctx, "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		_, err := tx.CreateGroup(ctx, "ops")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+
+	owner := context.WithValue(ctx, callerKey{}, identity.Caller{Subject: filament})
+	check := func(tenant string) error {
+		_, err := authorizationService{s}.Check(owner, connect.NewRequest(&latchkeyv1.CheckRequest{
+			Tenant: tenant, Subject: &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "alice"},
+			Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_READ,
+		}))
+		return err
+	}
+	if err := check("acme"); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("acme: %v, want unavailable", err)
+	}
+	if err := check("globex"); err != nil {
+		t.Errorf("globex: %v, want an answer", err)
+	}
+}
+
+// brokenTenant fails every load of one tenant once fail is set.
+type brokenTenant struct {
+	Store
+	tenant string
+	fail   atomic.Bool
+}
+
+func (b *brokenTenant) LoadTenant(ctx context.Context, id string) (*engine.Tenant, error) {
+	if b.fail.Load() && id == b.tenant {
+		return nil, errors.New("load failed")
+	}
+	return b.Store.LoadTenant(ctx, id)
+}
+
+// With the database down, a check that needs a read gives up after the
+// revision wait with Unavailable, retryable, rather than a final answer.
+// That holds for a tenant this replica has never loaded too.
+func TestDatabaseDownIsUnavailable(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	down := &downRevisions{Store: store}
+	filament := engine.Subject{Type: engine.Service, ID: "filament"}
+	s, err := New(t.Context(), down, noCallers{}, Authority{Owners: map[string]engine.Subject{"filament": filament}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	down.down.Store(true)
+	owner := context.WithValue(t.Context(), callerKey{}, identity.Caller{Subject: filament})
+	start := time.Now()
+	_, err = authorizationService{s}.Check(owner, connect.NewRequest(&latchkeyv1.CheckRequest{
+		Tenant: "initech", Subject: &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "alice"},
+		Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_READ,
+	}))
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("err = %v, want unavailable", err)
+	}
+	if waited := time.Since(start); waited < revisionWait-200*time.Millisecond || waited > revisionWait+time.Second {
+		t.Errorf("gave up after %v, want about %v", waited, revisionWait)
+	}
+}
+
+// downRevisions fails Revisions once down is set.
+type downRevisions struct {
+	Store
+	down atomic.Bool
+}
+
+func (d *downRevisions) Revisions(ctx context.Context, ids []string) (datastore.Revisions, error) {
+	if d.down.Load() {
+		return datastore.Revisions{}, errors.New("database down")
+	}
+	return d.Store.Revisions(ctx, ids)
+}
+
+// hangingRevisions never answers Revisions until its context ends.
+type hangingRevisions struct {
+	Store
+	calls atomic.Int32
+}
+
+func (h *hangingRevisions) Revisions(ctx context.Context, _ []string) (datastore.Revisions, error) {
+	h.calls.Add(1)
+	<-ctx.Done()
+	return datastore.Revisions{}, ctx.Err()
 }
 
 type noCallers struct{}
