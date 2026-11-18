@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -34,7 +35,7 @@ type Authority struct {
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
-// the snapshot, and the write path.
+// the snapshot, and the write paths.
 type Store interface {
 	datastore.Reader
 	datastore.Writer
@@ -52,6 +53,15 @@ type Server struct {
 	snap      *snapshot.Holder
 	// pollInterval is how often Run brings the snapshot up to the database.
 	pollInterval time.Duration
+	// revisionWait bounds a check's wait for min_revision and
+	// min_instance_revision.
+	revisionWait time.Duration
+	// maxStaleness is how long the snapshot may go unconfirmed before checks
+	// answer UNAVAILABLE.
+	maxStaleness time.Duration
+	// jit holds the just-in-time users already saved, or being saved, so a
+	// user is saved once rather than on every check.
+	jit sync.Map
 }
 
 const (
@@ -60,6 +70,13 @@ const (
 	// pollInterval is how often Run checks the database for changes made
 	// through other replicas, or missed here.
 	pollInterval = 5 * time.Second
+	// revisionWait is how long a check waits for the snapshot to reach the
+	// revision a caller wrote before it denies.
+	revisionWait = 2 * time.Second
+	// maxStaleness is how long a replica answers from a snapshot it cannot
+	// confirm against the database. Past it, checks answer UNAVAILABLE, so
+	// revoked access cannot outlive a database outage.
+	maxStaleness = 5 * time.Minute
 	// maxRequestBytes caps a request message. The largest request, a domain
 	// push, is far smaller.
 	maxRequestBytes = 4 << 20
@@ -91,6 +108,8 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 		},
 		snap:         snapshot.New(store),
 		pollInterval: pollInterval,
+		revisionWait: revisionWait,
+		maxStaleness: maxStaleness,
 	}
 	_, err := store.WriteInstance(ctx, configActor, func(tx datastore.InstanceTx) error {
 		return tx.SetDomainOwners(ctx, s.authority.Owners)
@@ -133,6 +152,11 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	)
 	mux.Handle(latchkeyv1connect.NewDomainServiceHandler(domainService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewTenantServiceHandler(tenantService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewRoleServiceHandler(roleService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewSubjectServiceHandler(subjectService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewGroupServiceHandler(groupService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewBindingServiceHandler(bindingService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewAuthorizationServiceHandler(authorizationService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

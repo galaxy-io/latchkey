@@ -3,7 +3,6 @@ package datastore
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -27,7 +26,7 @@ var (
 // transaction method returned one, even one fn ignored. fn must not call
 // the store itself.
 type Writer interface {
-	// EnsureTenant provisions a tenant with All members -> Viewer, and Admin
+	// EnsureTenant provisions a tenant with Everyone -> Viewer, and Admin
 	// for firstAdmin when set. A no-op when the tenant exists. ErrInvalid for
 	// a tenant id ValidTenantID refuses or a firstAdmin that is not a subject.
 	EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor Actor) (created bool, revision uint64, err error)
@@ -72,7 +71,7 @@ type TenantTx interface {
 	// many. An unknown kind or resource purges nothing.
 	PurgeResource(ctx context.Context, kind, resourceID string) (int, error)
 
-	// Group writes return ErrReadOnly for directory groups and All members.
+	// Group writes return ErrReadOnly for directory groups and Everyone.
 	CreateGroup(ctx context.Context, name string) (Group, error)
 	RenameGroup(ctx context.Context, groupID, name string) (Group, error)
 	// DeleteGroup returns ErrInUse while the group has bindings.
@@ -142,7 +141,6 @@ type RoleSpec struct {
 // Role is a stored role. Role.Builtin reports a built-in one.
 type Role struct {
 	engine.Role
-	Description string
 }
 
 // BindingSpec is a binding to write. Empty Kind and ResourceID mean tenant scope.
@@ -154,43 +152,18 @@ type BindingSpec struct {
 	ResourceID string
 }
 
-// Binding is a stored binding.
+// Binding is a stored binding, with its role's name. Who created it and
+// when are on engine.Binding, so the snapshot carries them.
 type Binding struct {
 	engine.Binding
-	Role      string
-	CreatedBy string
-	CreatedAt time.Time
+	Role string
 }
 
-// GroupSource says who manages a group.
-type GroupSource string
-
-// Group sources.
-const (
-	GroupManual    GroupSource = "manual"
-	GroupDirectory GroupSource = "directory"
-	GroupSCIM      GroupSource = "scim"
-	GroupBuiltin   GroupSource = "builtin"
-)
-
-// Group is a stored group.
+// Group is a stored group. Its source and external id are on engine.Group,
+// so the snapshot carries them.
 type Group struct {
 	engine.Group
-	Source     GroupSource
-	ExternalID string
 }
-
-// SubjectSource says how a subject was added.
-type SubjectSource string
-
-// Subject sources.
-const (
-	SubjectJIT       SubjectSource = "jit"
-	SubjectManual    SubjectSource = "manual"
-	SubjectDirectory SubjectSource = "directory"
-	SubjectSCIM      SubjectSource = "scim"
-	SubjectImport    SubjectSource = "import"
-)
 
 // SubjectSpec is a subject to write.
 type SubjectSpec struct {
@@ -199,12 +172,10 @@ type SubjectSpec struct {
 	Email       string
 }
 
-// Subject is a stored subject.
+// Subject is a stored subject. Its source, display name and email are on
+// engine.SubjectRecord, so the snapshot carries them.
 type Subject struct {
 	engine.SubjectRecord
-	Source      SubjectSource
-	DisplayName string
-	Email       string
 }
 
 // DomainSpec is one push from a product's SDK.

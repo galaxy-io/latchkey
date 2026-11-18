@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -34,6 +35,34 @@ var rules = map[string]rule{
 	latchkeyv1connect.DomainServiceRetireKindProcedure:     operator,
 	latchkeyv1connect.DomainServiceRestoreKindProcedure:    operator,
 	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   operatorOrOwner,
+
+	latchkeyv1connect.RoleServiceListRolesProcedure:  tenantAdmin,
+	latchkeyv1connect.RoleServiceGetRoleProcedure:    tenantAdmin,
+	latchkeyv1connect.RoleServiceCreateRoleProcedure: tenantAdmin,
+	latchkeyv1connect.RoleServiceUpdateRoleProcedure: tenantAdmin,
+	latchkeyv1connect.RoleServiceDeleteRoleProcedure: tenantAdmin,
+
+	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       tenantAdmin,
+	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       tenantAdmin,
+	latchkeyv1connect.SubjectServiceListSubjectsProcedure:     tenantAdmin,
+	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: tenantAdmin,
+
+	latchkeyv1connect.GroupServiceCreateGroupProcedure:   tenantAdmin,
+	latchkeyv1connect.GroupServiceUpdateGroupProcedure:   tenantAdmin,
+	latchkeyv1connect.GroupServiceDeleteGroupProcedure:   tenantAdmin,
+	latchkeyv1connect.GroupServiceListGroupsProcedure:    tenantAdmin,
+	latchkeyv1connect.GroupServiceAddMembersProcedure:    tenantAdmin,
+	latchkeyv1connect.GroupServiceRemoveMembersProcedure: tenantAdmin,
+	latchkeyv1connect.GroupServiceListMembersProcedure:   tenantAdmin,
+
+	latchkeyv1connect.BindingServiceCreateBindingProcedure: tenantAdmin,
+	latchkeyv1connect.BindingServiceDeleteBindingProcedure: tenantAdmin,
+	latchkeyv1connect.BindingServiceListBindingsProcedure:  tenantAdmin,
+	latchkeyv1connect.BindingServicePurgeResourceProcedure: ownsPurgedKind,
+
+	latchkeyv1connect.AuthorizationServiceCheckProcedure:         domainOwner,
+	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    domainOwner,
+	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: tenantAdminOrSelf,
 }
 
 // anyCaller allows every authenticated caller.
@@ -59,8 +88,24 @@ func ownsRequestedDomain(s *Server, c call) bool {
 	return claimed && owner == c.caller.Subject
 }
 
-// operatorOrOwner allows an operator or the owner of any domain.
-func operatorOrOwner(s *Server, c call) bool {
+// ownsPurgedKind allows the configured owner of the domain whose kind a
+// PurgeResource request names, so a product purges only its own kinds.
+func ownsPurgedKind(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.PurgeResourceRequest)
+	if !ok || c.caller.Tenant != "" {
+		return false
+	}
+	domain, _, found := strings.Cut(req.GetKind(), ".")
+	if !found {
+		return false
+	}
+	owner, claimed := s.authority.Owners[domain]
+	return claimed && owner == c.caller.Subject
+}
+
+// domainOwner allows the owner of any domain. A domain owner's rights cover
+// every tenant on the instance.
+func domainOwner(s *Server, c call) bool {
 	if c.caller.Tenant != "" {
 		return false
 	}
@@ -69,7 +114,37 @@ func operatorOrOwner(s *Server, c call) bool {
 			return true
 		}
 	}
-	return operator(s, c)
+	return false
+}
+
+// operatorOrOwner allows an operator or the owner of any domain.
+func operatorOrOwner(s *Server, c call) bool {
+	return domainOwner(s, c) || operator(s, c)
+}
+
+// tenantAdmin allows an Admin of the tenant the request names, calling from
+// inside that tenant. Instance-level callers are never tenant Admins.
+func tenantAdmin(s *Server, c call) bool {
+	req, ok := c.msg.(interface{ GetTenant() string })
+	if !ok || c.caller.Tenant == "" || c.caller.Tenant != req.GetTenant() {
+		return false
+	}
+	return s.snap.Current().IsAdmin(c.caller.Tenant, c.caller.Subject)
+}
+
+// tenantAdminOrSelf allows a tenant's Admin to ask about any subject in it,
+// and any active subject of the tenant to ask about itself, calling from
+// inside the tenant either way.
+func tenantAdminOrSelf(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.ExplainAccessRequest)
+	if !ok || c.caller.Tenant == "" || c.caller.Tenant != req.GetTenant() {
+		return false
+	}
+	if tenantAdmin(s, c) {
+		return true
+	}
+	subject, err := subjectOf(req.GetSubject())
+	return err == nil && subject == c.caller.Subject && s.snap.Current().IsActive(c.caller.Tenant, c.caller.Subject)
 }
 
 // authenticate is the request gate. It runs once the headers arrive and

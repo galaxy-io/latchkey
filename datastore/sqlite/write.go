@@ -169,7 +169,7 @@ func (q queries) GetRole(ctx context.Context, tenant, name string) (datastore.Ro
 	if err != nil {
 		return datastore.Role{}, false, err
 	}
-	role := datastore.Role{Role: engine.Role{ID: r.ID, Name: r.Name}, Description: r.Description.String}
+	role := datastore.Role{Role: engine.Role{ID: r.ID, Name: r.Name, Description: r.Description.String}}
 	for _, p := range perms {
 		role.Permissions = append(role.Permissions, engine.Permission{KindPattern: p.KindPattern, Action: engine.Action(p.Action)})
 	}
@@ -258,22 +258,22 @@ func (q queries) DeleteBinding(ctx context.Context, tenant, id string) (datastor
 	return stored, err == nil, err
 }
 
-// toBinding converts a binding row. created_at is the column default's
-// format, '%Y-%m-%dT%H:%M:%fZ'.
+// toBinding converts a binding row.
 func toBinding(b *sqlcgen.Binding) (datastore.Binding, error) {
-	created, err := time.Parse(time.RFC3339Nano, b.CreatedAt)
+	created, err := parseTime(b.CreatedAt)
 	if err != nil {
 		return datastore.Binding{}, fmt.Errorf("binding %s created_at: %w", b.ID, err)
 	}
-	return datastore.Binding{
-		Binding: engine.Binding{
-			ID: b.ID, RoleID: b.RoleID, MemberType: engine.MemberType(b.MemberType), MemberID: b.MemberID,
-			Kind: b.Kind.String, ResourceID: b.ResourceID.String,
-		},
-		CreatedBy: b.CreatedBy,
-		CreatedAt: created,
-	}, nil
+	return datastore.Binding{Binding: engine.Binding{
+		ID: b.ID, RoleID: b.RoleID, MemberType: engine.MemberType(b.MemberType), MemberID: b.MemberID,
+		Kind: b.Kind.String, ResourceID: b.ResourceID.String,
+		CreatedBy: b.CreatedBy, CreatedAt: created,
+	}}, nil
 }
+
+// parseTime reads a timestamp column, in the column default's format,
+// '%Y-%m-%dT%H:%M:%fZ'.
+func parseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339Nano, s) }
 
 func (q queries) PurgeResource(ctx context.Context, tenant, kind, resourceID string) (int64, error) {
 	return q.q.PurgeResource(ctx, sqlcgen.PurgeResourceParams{TenantID: tenant, Kind: kind, ResourceID: resourceID})
@@ -284,12 +284,9 @@ func (q queries) GetGroup(ctx context.Context, tenant, id string) (datastore.Gro
 	if ok, err := found(err); !ok {
 		return datastore.Group{}, false, err
 	}
-	source := datastore.GroupSource(g.Source)
-	return datastore.Group{
-		Group:      engine.Group{ID: g.ID, Name: g.Name, Builtin: source == datastore.GroupBuiltin},
-		Source:     source,
-		ExternalID: g.ExternalID.String,
-	}, true, nil
+	return datastore.Group{Group: engine.Group{
+		ID: g.ID, Name: g.Name, Source: engine.GroupSource(g.Source), ExternalID: g.ExternalID.String,
+	}}, true, nil
 }
 
 func (q queries) ManualGroupNamed(ctx context.Context, tenant, name string) (bool, error) {
@@ -329,12 +326,10 @@ func (q queries) GetSubject(ctx context.Context, tenant string, s engine.Subject
 	if ok, err := found(err); !ok {
 		return datastore.Subject{}, false, err
 	}
-	return datastore.Subject{
-		SubjectRecord: engine.SubjectRecord{Subject: s, Active: row.Active != 0},
-		Source:        datastore.SubjectSource(row.Source),
-		DisplayName:   row.DisplayName.String,
-		Email:         row.Email.String,
-	}, true, nil
+	return datastore.Subject{SubjectRecord: engine.SubjectRecord{
+		Subject: s, Active: row.Active != 0, Source: engine.SubjectSource(row.Source),
+		DisplayName: row.DisplayName.String, Email: row.Email.String,
+	}}, true, nil
 }
 
 func (q queries) InsertSubject(ctx context.Context, tenant string, s datastore.Subject) (bool, error) {

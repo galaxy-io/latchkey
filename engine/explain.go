@@ -22,7 +22,7 @@ type Explanation struct {
 	// usual cause of a surprising deny.
 	Known  bool
 	Active bool
-	// GroupIDs lists every group the subject is in, All members included.
+	// GroupIDs lists every group the subject is in, Everyone included.
 	// Names are resolved where the explanation is shown.
 	GroupIDs []string
 	Bindings []EffectiveBinding

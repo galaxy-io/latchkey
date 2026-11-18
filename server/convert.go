@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/datastore"
@@ -100,6 +102,121 @@ func subjectOf(s *latchkeyv1.Subject) (engine.Subject, error) {
 		return engine.Subject{Type: engine.Service, ID: s.GetId()}, nil
 	default:
 		return engine.Subject{}, fmt.Errorf("subject %q needs a type, user or service", s.GetId())
+	}
+}
+
+// subjectsOf reads a list of subjects with subjectOf.
+func subjectsOf(in []*latchkeyv1.Subject) ([]engine.Subject, error) {
+	out := make([]engine.Subject, len(in))
+	for i, s := range in {
+		subject, err := subjectOf(s)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = subject
+	}
+	return out, nil
+}
+
+var subjectTypeToProto = map[engine.SubjectType]latchkeyv1.SubjectType{
+	engine.User:    latchkeyv1.SubjectType_SUBJECT_TYPE_USER,
+	engine.Service: latchkeyv1.SubjectType_SUBJECT_TYPE_SERVICE,
+}
+
+func protoSubject(s engine.Subject) *latchkeyv1.Subject {
+	return &latchkeyv1.Subject{Type: subjectTypeToProto[s.Type], Id: s.ID}
+}
+
+var subjectSourceToProto = map[engine.SubjectSource]latchkeyv1.SubjectSource{
+	engine.SubjectJIT:       latchkeyv1.SubjectSource_SUBJECT_SOURCE_JIT,
+	engine.SubjectManual:    latchkeyv1.SubjectSource_SUBJECT_SOURCE_MANUAL,
+	engine.SubjectDirectory: latchkeyv1.SubjectSource_SUBJECT_SOURCE_DIRECTORY,
+	engine.SubjectSCIM:      latchkeyv1.SubjectSource_SUBJECT_SOURCE_SCIM,
+	engine.SubjectImport:    latchkeyv1.SubjectSource_SUBJECT_SOURCE_IMPORT,
+}
+
+func protoSubjectRecord(r engine.SubjectRecord) *latchkeyv1.SubjectRecord {
+	return &latchkeyv1.SubjectRecord{
+		Subject:     protoSubject(r.Subject),
+		Source:      subjectSourceToProto[r.Source],
+		Active:      r.Active,
+		DisplayName: r.DisplayName,
+		Email:       r.Email,
+	}
+}
+
+var groupSourceToProto = map[engine.GroupSource]latchkeyv1.GroupSource{
+	engine.GroupManual:    latchkeyv1.GroupSource_GROUP_SOURCE_MANUAL,
+	engine.GroupDirectory: latchkeyv1.GroupSource_GROUP_SOURCE_DIRECTORY,
+	engine.GroupSCIM:      latchkeyv1.GroupSource_GROUP_SOURCE_SCIM,
+	engine.GroupBuiltin:   latchkeyv1.GroupSource_GROUP_SOURCE_BUILTIN,
+}
+
+func protoGroup(g engine.Group) *latchkeyv1.Group {
+	return &latchkeyv1.Group{Id: g.ID, Name: g.Name, Source: groupSourceToProto[g.Source], ExternalId: g.ExternalID}
+}
+
+// memberOf reads a binding's member: a subject, or a group by id. The store
+// checks the member exists.
+func memberOf(m *latchkeyv1.Member) (engine.MemberType, string, error) {
+	switch m.GetMember().(type) {
+	case *latchkeyv1.Member_Subject:
+		s, err := subjectOf(m.GetSubject())
+		if err != nil {
+			return "", "", err
+		}
+		return engine.MemberType(s.Type), s.ID, nil
+	case *latchkeyv1.Member_GroupId:
+		return engine.MemberGroup, m.GetGroupId(), nil
+	default:
+		return "", "", errors.New("member needs a subject or a group id")
+	}
+}
+
+func protoMember(memberType engine.MemberType, id string) *latchkeyv1.Member {
+	if memberType == engine.MemberGroup {
+		return &latchkeyv1.Member{Member: &latchkeyv1.Member_GroupId{GroupId: id}}
+	}
+	return &latchkeyv1.Member{Member: &latchkeyv1.Member_Subject{
+		Subject: protoSubject(engine.Subject{Type: engine.SubjectType(memberType), ID: id}),
+	}}
+}
+
+// scopeOf reads a binding's scope as the kind and resource id the store
+// takes, both empty for tenant scope. A scope must say which it is, so a
+// missing scope never widens to the whole tenant, and a resource scope needs
+// both its kind and its id for the same reason.
+func scopeOf(sc *latchkeyv1.Scope) (kind, resourceID string, err error) {
+	switch sc.GetScope().(type) {
+	case *latchkeyv1.Scope_Tenant:
+		return "", "", nil
+	case *latchkeyv1.Scope_Resource:
+		r := sc.GetResource()
+		if r.GetKind() == "" || r.GetId() == "" {
+			return "", "", errors.New("a resource scope needs a kind and an id")
+		}
+		return r.GetKind(), r.GetId(), nil
+	default:
+		return "", "", errors.New("scope needs tenant or a resource")
+	}
+}
+
+func protoScope(kind, resourceID string) *latchkeyv1.Scope {
+	if kind == "" && resourceID == "" {
+		return &latchkeyv1.Scope{Scope: &latchkeyv1.Scope_Tenant{Tenant: &emptypb.Empty{}}}
+	}
+	return &latchkeyv1.Scope{Scope: &latchkeyv1.Scope_Resource{Resource: &latchkeyv1.ResourceRef{Kind: kind, Id: resourceID}}}
+}
+
+// protoBinding converts a binding, named by its role's name.
+func protoBinding(b engine.Binding, role string) *latchkeyv1.Binding {
+	return &latchkeyv1.Binding{
+		Id:        b.ID,
+		Role:      role,
+		Member:    protoMember(b.MemberType, b.MemberID),
+		Scope:     protoScope(b.Kind, b.ResourceID),
+		CreatedBy: b.CreatedBy,
+		CreatedAt: timestamppb.New(b.CreatedAt),
 	}
 }
 

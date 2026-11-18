@@ -14,15 +14,18 @@ INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_ki
 
 -- acme
 INSERT INTO access_revision (tenant_id, revision) VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 42);
-INSERT INTO subjects (tenant_id, type, id, source) VALUES
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'user',    'derek',       'manual'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'user',    'rickastley',  'manual'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', 'service', 'ci-deployer', 'manual');
+-- derek carries a display name and email, and ci-deployer comes from the
+-- directory, so the snapshot shows it reads both.
+INSERT INTO subjects (tenant_id, type, id, source, display_name, email) VALUES
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'user',    'derek',       'manual',    'Derek', 'derek@example.com'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'user',    'rickastley',  'manual',    NULL,    NULL),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'service', 'ci-deployer', 'directory', NULL,    NULL);
 INSERT INTO groups (tenant_id, id, name, source, external_id, deleted_at) VALUES
-  ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', 'All members', 'builtin',   NULL, NULL),
+  ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', 'Everyone', 'builtin',   NULL, NULL),
   ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000002', 'data-eng',    'manual',    NULL, NULL),
   ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000003', 'old-team',    'directory', 'x1', '2026-01-01T00:00:00.000Z'),
-  ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000006', 'platform',    'manual',    NULL, NULL);
+  ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000006', 'platform',    'manual',    NULL, NULL),
+  ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000007', 'eng',         'directory', 'x2', NULL);
 -- rickastley's platform membership goes in first, so only an ORDER BY
 -- returns data-eng before platform.
 INSERT INTO group_members (tenant_id, group_id, subject_type, subject_id) VALUES
@@ -36,7 +39,7 @@ INSERT INTO role_permissions (role_id, kind_pattern, action) VALUES
   ('cccccccc-0000-0000-0000-000000000001', 'filament.pipeline', 'update'),
   ('cccccccc-0000-0000-0000-000000000001', 'filament.pipeline', 'invoke');
 INSERT INTO bindings (tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at) VALUES
-  -- All members -> Viewer, the default every tenant gets
+  -- Everyone -> Viewer, the default every tenant gets
   ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003',
    'group', '99999999-0000-0000-0000-000000000001', NULL, NULL, 'test', '2026-01-01T00:00:00.000Z'),
   -- Derek edits pipeline abc123
@@ -49,7 +52,7 @@ INSERT INTO bindings (tenant_id, id, role_id, member_type, member_id, kind, reso
 -- globex: provisioned, no policy of its own
 INSERT INTO access_revision (tenant_id, revision) VALUES ('org_01HGLOBEX0000000000000000', 7);
 INSERT INTO groups (tenant_id, id, name, source) VALUES
-  ('org_01HGLOBEX0000000000000000', '99999999-0000-0000-0000-000000000004', 'All members', 'builtin');
+  ('org_01HGLOBEX0000000000000000', '99999999-0000-0000-0000-000000000004', 'Everyone', 'builtin');
 
 -- acme: an inactive user, and two tenant-wide grants whose creation order
 -- differs from their id order, inserted out of order. Creation order wins.
@@ -67,7 +70,7 @@ INSERT INTO bindings (tenant_id, id, role_id, member_type, member_id, kind, reso
 INSERT INTO subjects (tenant_id, type, id, source) VALUES
   ('aaaaaaaa-0000-0000-0000-000000000003', 'user', 'derek', 'manual');
 INSERT INTO groups (tenant_id, id, name, source) VALUES
-  ('aaaaaaaa-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000005', 'All members', 'builtin');
+  ('aaaaaaaa-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000005', 'Everyone', 'builtin');
 INSERT INTO group_members (tenant_id, group_id, subject_type, subject_id) VALUES
   ('aaaaaaaa-0000-0000-0000-000000000003', '99999999-0000-0000-0000-000000000005', 'user', 'derek');
 INSERT INTO roles (id, tenant_id, name, builtin) VALUES

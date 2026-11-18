@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Errors mean a misconfigured product, not a denied caller. The interceptor
@@ -173,6 +174,35 @@ func (t *Tenant) grants(b Binding, kind Kind, action Action) bool {
 	return ok && role.holds(kind, action)
 }
 
+// IsAdmin reports whether subject holds Admin across tenantID, directly or
+// through a group. As in Check, an unknown service and an inactive subject
+// hold nothing, and a user not yet saved is treated as active.
+func (s *Snapshot) IsAdmin(tenantID string, subject Subject) bool {
+	if !s.IsActive(tenantID, subject) {
+		return false
+	}
+	tenant := s.Tenants[tenantID]
+	members := tenant.membersOf(subject)
+	return slices.ContainsFunc(tenant.Bindings, func(b Binding) bool {
+		return b.RoleID == AdminRoleID && b.TenantScoped() && members.has(b)
+	})
+}
+
+// IsActive reports whether subject may act in tenantID at all: it is a
+// known, active subject of the tenant, or a user not yet saved, which Check
+// treats as active. An unknown service and an inactive subject are not.
+func (s *Snapshot) IsActive(tenantID string, subject Subject) bool {
+	tenant, ok := s.Tenants[tenantID]
+	if !ok {
+		return false
+	}
+	record, known := tenant.Subjects[subject]
+	if !known {
+		return subject.Type == User
+	}
+	return record.Active
+}
+
 // memberSet is a subject plus every group it belongs to.
 type memberSet struct {
 	subject Subject
@@ -191,7 +221,7 @@ func (m memberSet) has(b Binding) bool {
 	return false
 }
 
-// membersOf resolves a subject's groups. Users are always in All members;
+// membersOf resolves a subject's groups. Users are always in Everyone;
 // services never are.
 func (t *Tenant) membersOf(s Subject) memberSet {
 	m := memberSet{subject: s, groups: map[string]bool{}}

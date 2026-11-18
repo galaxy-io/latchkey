@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -22,7 +23,7 @@ var (
 
 // fixture is the worked example from docs/pages/guides/concepts/overview.mdx.
 // Derek holds a resource-scoped Pipeline editor role on pipeline abc123 and
-// reads everything else through the default All members -> Viewer binding.
+// reads everything else through the default Everyone -> Viewer binding.
 func fixture() *Snapshot {
 	all := []Action{Read, Create, Update, Delete, Invoke}
 	return &Snapshot{
@@ -44,7 +45,7 @@ func fixture() *Snapshot {
 					ci:         {Subject: ci, Active: true},
 				},
 				Groups: map[string]Group{
-					allMembersID: {ID: allMembersID, Name: "All members", Builtin: true},
+					allMembersID: {ID: allMembersID, Name: "Everyone", Source: GroupBuiltin},
 					dataEngID:    {ID: dataEngID, Name: "data-eng"},
 				},
 				Memberships: map[Subject][]string{rickastley: {dataEngID}},
@@ -59,7 +60,7 @@ func fixture() *Snapshot {
 					{ID: "b-derek-abc123", RoleID: editorRoleID, MemberType: MemberUser, MemberID: "derek", Kind: "filament.pipeline", ResourceID: "abc123"},
 				},
 			},
-			"globex": {ID: "globex", Revision: 7, Groups: map[string]Group{allMembersID: {ID: allMembersID, Name: "All members", Builtin: true}}},
+			"globex": {ID: "globex", Revision: 7, Groups: map[string]Group{allMembersID: {ID: allMembersID, Name: "Everyone", Source: GroupBuiltin}}},
 		},
 		InstanceRevision: 9,
 	}
@@ -199,7 +200,7 @@ func TestCustomRoles(t *testing.T) {
 func TestReadAndCreateNeedTenantScope(t *testing.T) {
 	s := fixture()
 	acmeT := s.Tenants[acme]
-	acmeT.Bindings = acmeT.Bindings[1:] // remove All members -> Viewer
+	acmeT.Bindings = acmeT.Bindings[1:] // remove Everyone -> Viewer
 	acmeT.Roles[opRoleID] = Role{ID: opRoleID, Name: "Pipeline operator", Permissions: []Permission{
 		{KindPattern: "filament.pipeline", Action: Read},
 		{KindPattern: "filament.pipeline", Action: Invoke},
@@ -228,7 +229,7 @@ func TestSubjects(t *testing.T) {
 
 	d := check(t, s, Request{Subject: newcomer, Kind: "filament.pipeline", Action: Read})
 	if !d.Allowed || !d.JustInTime {
-		t.Errorf("unseen user should be known, active and in All members: %+v", d)
+		t.Errorf("unseen user should be known, active and in Everyone: %+v", d)
 	}
 	if d := check(t, s, Request{Subject: Subject{Type: Service, ID: "stranger"}, Kind: "filament.pipeline", Action: Read}); d.Allowed || d.Reason != SubjectUnknown {
 		t.Errorf("unknown service: %+v", d)
@@ -335,6 +336,109 @@ func TestGrantsOnResource(t *testing.T) {
 	for name, c := range cases {
 		if got := c.role.GrantsOnResource(c.kind); got != c.want {
 			t.Errorf("%s: GrantsOnResource = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// An Admin holds the role across the tenant, directly or through a group,
+// and only while active. A resource-scoped Admin binding is not enough.
+func TestIsAdmin(t *testing.T) {
+	s := fixture()
+	acmeT := s.Tenants[acme]
+	inactive := Subject{Type: User, ID: "gone"}
+	acmeT.Subjects[inactive] = SubjectRecord{Subject: inactive, Active: false}
+	acmeT.Bindings = append(acmeT.Bindings,
+		Binding{ID: "b-data-eng-admin", RoleID: AdminRoleID, MemberType: MemberGroup, MemberID: dataEngID},
+		Binding{ID: "b-ci-admin", RoleID: AdminRoleID, MemberType: MemberService, MemberID: "ci-deployer"},
+		Binding{ID: "b-gone-admin", RoleID: AdminRoleID, MemberType: MemberUser, MemberID: "gone"},
+		Binding{ID: "b-derek-abc123-admin", RoleID: AdminRoleID, MemberType: MemberUser, MemberID: "derek", Kind: "filament.pipeline", ResourceID: "abc123"},
+	)
+	for _, c := range []struct {
+		name    string
+		tenant  string
+		subject Subject
+		want    bool
+	}{
+		{"through a group", acme, rickastley, true},
+		{"a service bound directly", acme, ci, true},
+		{"an inactive subject", acme, inactive, false},
+		{"bound on one resource only", acme, derek, false},
+		{"a user with no binding", acme, newcomer, false},
+		{"an unknown service", acme, Subject{Type: Service, ID: "stranger"}, false},
+		{"another tenant", "globex", rickastley, false},
+		{"a tenant that is not provisioned", "initech", rickastley, false},
+	} {
+		if got := s.IsAdmin(c.tenant, c.subject); got != c.want {
+			t.Errorf("%s: IsAdmin = %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	// Everyone bound to Admin makes every user, even one not yet saved,
+	// an Admin, as Check would.
+	acmeT.Bindings = append(acmeT.Bindings, Binding{ID: "b-all-admin", RoleID: AdminRoleID, MemberType: MemberGroup, MemberID: allMembersID})
+	if !s.IsAdmin(acme, newcomer) {
+		t.Error("a new user is not an Admin through Everyone")
+	}
+}
+
+// A built-in role's grants are every kind and action it holds, retired kinds
+// left out. A custom role's grants expand its wildcards.
+func TestGrants(t *testing.T) {
+	kinds := fixture().Kinds
+	count := func(perms []Permission, kind string) int {
+		n := 0
+		for _, p := range perms {
+			if p.KindPattern == kind {
+				n++
+			}
+		}
+		return n
+	}
+	admin := BuiltinRoles[AdminRoleID].Grants(kinds)
+	if count(admin, "filament.host") != 2 || count(admin, "latchkey.binding") != 3 || count(admin, "filament.legacy") != 0 {
+		t.Errorf("admin grants = %v", admin)
+	}
+	creator := BuiltinRoles[CreatorRoleID].Grants(kinds)
+	if count(creator, "filament.pipeline") != 5 || count(creator, "filament.host") != 0 || count(creator, "latchkey.binding") != 0 {
+		t.Errorf("creator grants = %v", creator)
+	}
+	viewer := BuiltinRoles[ViewerRoleID].Grants(kinds)
+	for _, p := range viewer {
+		if p.Action != Read {
+			t.Errorf("viewer grants %v", p)
+		}
+	}
+	if len(viewer) != 3 {
+		t.Errorf("viewer grants = %v, want read on pipeline, run and connection", viewer)
+	}
+	custom := Role{ID: "r", Permissions: []Permission{{KindPattern: "filament.*", Action: Update}}}.Grants(kinds)
+	want := []Permission{{KindPattern: "filament.connection", Action: Update}, {KindPattern: "filament.pipeline", Action: Update}}
+	if !slices.Equal(custom, want) {
+		t.Errorf("custom grants = %v, want %v", custom, want)
+	}
+}
+
+// IsActive matches what Check lets act: a known active subject, or a user
+// not yet saved, in a provisioned tenant.
+func TestIsActive(t *testing.T) {
+	s := fixture()
+	gone := Subject{Type: User, ID: "gone"}
+	s.Tenants[acme].Subjects[gone] = SubjectRecord{Subject: gone, Active: false}
+	for _, c := range []struct {
+		name    string
+		tenant  string
+		subject Subject
+		want    bool
+	}{
+		{"a known user", acme, derek, true},
+		{"a known service", acme, ci, true},
+		{"a user not yet saved", acme, newcomer, true},
+		{"an inactive subject", acme, gone, false},
+		{"an unknown service", acme, Subject{Type: Service, ID: "stranger"}, false},
+		{"a tenant that is not provisioned", "initech", derek, false},
+	} {
+		if got := s.IsActive(c.tenant, c.subject); got != c.want {
+			t.Errorf("%s: IsActive = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

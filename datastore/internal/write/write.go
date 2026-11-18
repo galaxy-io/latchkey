@@ -238,8 +238,7 @@ func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Su
 		return err
 	}
 	_, err := q.InsertSubject(ctx, tenantID, datastore.Subject{
-		SubjectRecord: engine.SubjectRecord{Subject: s, Active: true},
-		Source:        datastore.SubjectJIT,
+		SubjectRecord: engine.SubjectRecord{Subject: s, Active: true, Source: engine.SubjectJIT},
 	})
 	return err
 }

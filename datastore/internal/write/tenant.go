@@ -14,7 +14,7 @@ import (
 )
 
 // AllMembers is the built-in group every tenant has.
-const AllMembers = "All members"
+const AllMembers = "Everyone"
 
 type tenantTx struct {
 	q      Queries
@@ -25,13 +25,10 @@ type tenantTx struct {
 
 var _ datastore.TenantTx = (*tenantTx)(nil)
 
-// provision creates a new tenant's All members group, its Viewer binding,
+// provision creates a new tenant's Everyone group, its Viewer binding,
 // and the first Admin, each audited as its own change.
 func (t *tenantTx) provision(ctx context.Context, firstAdmin *engine.Subject) error {
-	all := datastore.Group{
-		Group:  engine.Group{ID: uuid.NewString(), Name: AllMembers, Builtin: true},
-		Source: datastore.GroupBuiltin,
-	}
+	all := datastore.Group{Group: engine.Group{ID: uuid.NewString(), Name: AllMembers, Source: engine.GroupBuiltin}}
 	if err := t.q.InsertGroup(ctx, t.tenant, all); err != nil {
 		return err
 	}
@@ -42,10 +39,7 @@ func (t *tenantTx) provision(ctx context.Context, firstAdmin *engine.Subject) er
 	if firstAdmin == nil {
 		return nil
 	}
-	admin := datastore.Subject{
-		SubjectRecord: engine.SubjectRecord{Subject: *firstAdmin, Active: true},
-		Source:        datastore.SubjectManual,
-	}
+	admin := datastore.Subject{SubjectRecord: engine.SubjectRecord{Subject: *firstAdmin, Active: true, Source: engine.SubjectManual}}
 	if _, err := t.q.InsertSubject(ctx, t.tenant, admin); err != nil {
 		return err
 	}
@@ -86,8 +80,7 @@ func (t *tenantTx) CreateRole(ctx context.Context, r datastore.RoleSpec) (_ data
 		return datastore.Role{}, err
 	}
 	role := datastore.Role{
-		Role:        engine.Role{ID: uuid.NewString(), Name: r.Name, Permissions: perms},
-		Description: r.Description,
+		Role: engine.Role{ID: uuid.NewString(), Name: r.Name, Description: r.Description, Permissions: perms},
 	}
 	if err := t.q.InsertRole(ctx, t.tenant, role, t.actor.ID); err != nil {
 		return datastore.Role{}, err
@@ -324,7 +317,7 @@ func (t *tenantTx) CreateGroup(ctx context.Context, name string) (_ datastore.Gr
 	if err := t.checkGroupName(ctx, name); err != nil {
 		return datastore.Group{}, err
 	}
-	g := datastore.Group{Group: engine.Group{ID: uuid.NewString(), Name: name}, Source: datastore.GroupManual}
+	g := datastore.Group{Group: engine.Group{ID: uuid.NewString(), Name: name, Source: engine.GroupManual}}
 	if err := t.q.InsertGroup(ctx, t.tenant, g); err != nil {
 		return datastore.Group{}, err
 	}
@@ -437,7 +430,7 @@ func (t *tenantTx) manualGroup(ctx context.Context, groupID string) (datastore.G
 	if !found {
 		return datastore.Group{}, fmt.Errorf("%w: group %s", datastore.ErrNotFound, id)
 	}
-	if g.Source != datastore.GroupManual {
+	if g.Source != engine.GroupManual {
 		return datastore.Group{}, fmt.Errorf("%w: group %q is %s", datastore.ErrReadOnly, g.Name, g.Source)
 	}
 	return g, nil
@@ -467,12 +460,13 @@ func (t *tenantTx) AddSubject(ctx context.Context, spec datastore.SubjectSpec) (
 	if err := checkSubject(spec.Subject); err != nil {
 		return datastore.Subject{}, err
 	}
-	s := datastore.Subject{
-		SubjectRecord: engine.SubjectRecord{Subject: spec.Subject, Active: true},
-		Source:        datastore.SubjectManual,
-		DisplayName:   spec.DisplayName,
-		Email:         spec.Email,
-	}
+	s := datastore.Subject{SubjectRecord: engine.SubjectRecord{
+		Subject:     spec.Subject,
+		Active:      true,
+		Source:      engine.SubjectManual,
+		DisplayName: spec.DisplayName,
+		Email:       spec.Email,
+	}}
 	inserted, err := t.q.InsertSubject(ctx, t.tenant, s)
 	if err != nil {
 		return datastore.Subject{}, err
@@ -493,7 +487,7 @@ func (t *tenantTx) SetSubjectActive(ctx context.Context, s engine.Subject, activ
 	if !found {
 		return datastore.Subject{}, fmt.Errorf("%w: subject %v", datastore.ErrNotFound, s)
 	}
-	if before.Source == datastore.SubjectDirectory || before.Source == datastore.SubjectSCIM {
+	if before.Source.Synced() {
 		return datastore.Subject{}, fmt.Errorf("%w: subject %v is synced from the directory", datastore.ErrReadOnly, s)
 	}
 	if before.Active == active {

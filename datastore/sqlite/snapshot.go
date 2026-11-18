@@ -143,14 +143,14 @@ func loadTenants(ctx context.Context, q *sqlcgen.Queries, tenant string) (map[st
 		return nil, err
 	}
 	for _, r := range subjects {
-		b.Subject(r.TenantID, r.Type, r.ID, r.Active != 0)
+		b.Subject(r.TenantID, r.Type, r.ID, r.Active != 0, r.Source, r.DisplayName.String, r.Email.String)
 	}
 	groups, err := q.ListGroups(ctx, tenant)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range groups {
-		b.Group(r.TenantID, r.ID, r.Name, r.Source == "builtin")
+		b.Group(r.TenantID, r.ID, r.Name, r.Source, r.ExternalID.String)
 	}
 	members, err := q.ListGroupMembers(ctx, tenant)
 	if err != nil {
@@ -164,7 +164,7 @@ func loadTenants(ctx context.Context, q *sqlcgen.Queries, tenant string) (map[st
 		return nil, err
 	}
 	for _, r := range roles {
-		b.Role(r.TenantID.String, r.ID, r.Name)
+		b.Role(r.TenantID.String, r.ID, r.Name, r.Description.String)
 	}
 	perms, err := q.ListRolePermissions(ctx, tenant)
 	if err != nil {
@@ -178,7 +178,11 @@ func loadTenants(ctx context.Context, q *sqlcgen.Queries, tenant string) (map[st
 		return nil, err
 	}
 	for _, r := range bindings {
-		b.Binding(r.TenantID, r.ID, r.RoleID, r.MemberType, r.MemberID, r.Kind.String, r.ResourceID.String)
+		created, err := parseTime(r.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("binding %s created_at: %w", r.ID, err)
+		}
+		b.Binding(r.TenantID, r.ID, r.RoleID, r.MemberType, r.MemberID, r.Kind.String, r.ResourceID.String, r.CreatedBy, created)
 	}
 	return b.Tenants, nil
 }

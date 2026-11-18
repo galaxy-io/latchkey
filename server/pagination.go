@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 
 	"google.golang.org/protobuf/proto"
@@ -22,27 +23,42 @@ const (
 // cursor is an offset, so items must be in a stable order.
 func paginate[T any](items []T, p *latchkeyv1.PaginationRequest) ([]T, *latchkeyv1.PaginationResponse, error) {
 	total := len(items)
-	resp := &latchkeyv1.PaginationResponse{Total: int32(total)} //nolint:gosec // a list holds far fewer than 2^31 items
 	if p == nil {
-		return items, resp, nil
+		return items, pageResponse(0, total, total), nil
 	}
-	offset, err := decodeCursor(p.GetCursor())
+	offset, size, err := pageOf(p)
 	if err != nil {
 		return nil, nil, err
 	}
-	size := defaultPageSize
+	offset = min(offset, total)
+	end := min(offset+size, total)
+	return items[offset:end], pageResponse(offset, size, total), nil
+}
+
+// pageOf reads the offset and size of the page p asks for. A nil p asks for
+// the first page at the default size.
+func pageOf(p *latchkeyv1.PaginationRequest) (offset, size int, err error) {
+	offset, err = decodeCursor(p.GetCursor())
+	if err != nil {
+		return 0, 0, err
+	}
+	size = defaultPageSize
 	if n := int(p.GetPageSize()); n > 0 {
 		size = min(n, maxPageSize)
 	}
-	offset = min(offset, total)
-	end := min(offset+size, total)
+	return offset, size, nil
+}
+
+// pageResponse describes the page of size at offset, out of total items.
+func pageResponse(offset, size, total int) *latchkeyv1.PaginationResponse {
+	resp := &latchkeyv1.PaginationResponse{Total: int32(min(total, math.MaxInt32))} //nolint:gosec // capped to fit
 	if offset > 0 {
-		resp.PreviousCursor = proto.String(encodeCursor(max(offset-size, 0)))
+		resp.PreviousCursor = proto.String(encodeCursor(max(min(offset, total)-size, 0)))
 	}
-	if end < total {
+	if end := offset + size; end < total {
 		resp.NextCursor = proto.String(encodeCursor(end))
 	}
-	return items[offset:end], resp, nil
+	return resp
 }
 
 // encodeCursor encodes an offset as an opaque cursor.

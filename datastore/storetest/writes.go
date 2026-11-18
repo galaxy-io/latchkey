@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -280,7 +281,7 @@ func testEnsureTenant(t *testing.T, f *fixture) {
 
 	f.tenant = tenant
 	if d := f.check(t, user("anyone"), f.kind("pipeline"), engine.Read, ""); !d.Allowed {
-		t.Error("All members -> Viewer is missing: a new user cannot read")
+		t.Error("Everyone -> Viewer is missing: a new user cannot read")
 	}
 	if d := f.check(t, admin, f.kind("host"), engine.Update, "h1"); !d.Allowed {
 		t.Error("the first admin is not Admin")
@@ -406,10 +407,16 @@ func testConcurrentWrites(t *testing.T, f *fixture) {
 }
 
 func testRoles(t *testing.T, f *fixture) {
-	editor := datastore.RoleSpec{Name: "Pipeline editor", Permissions: []engine.Permission{
+	editor := datastore.RoleSpec{Name: "Pipeline editor", Description: "Edits pipelines", Permissions: []engine.Permission{
 		{KindPattern: f.kind("pipeline"), Action: engine.Update},
 	}}
 	f.mustWrite(t, 1, createRole(t, editor))
+	// The snapshot carries the description, so the API reads it from there.
+	if !slices.ContainsFunc(slices.Collect(maps.Values(f.loadTenant(t).Roles)), func(r engine.Role) bool {
+		return r.Name == editor.Name && r.Description == editor.Description
+	}) {
+		t.Errorf("roles = %v, want %q described as %q", f.loadTenant(t).Roles, editor.Name, editor.Description)
+	}
 	f.wantErr(t, datastore.ErrConflict, createRole(t, editor))
 	f.wantErr(t, datastore.ErrConflict, createRole(t, datastore.RoleSpec{Name: "Admin"}))
 	f.wantErr(t, datastore.ErrInvalid, createRole(t, datastore.RoleSpec{Name: ""}))
@@ -500,18 +507,32 @@ func testBindings(t *testing.T, f *fixture) {
 	onTenant := datastore.BindingSpec{Role: "viewer", MemberType: engine.MemberUser, MemberID: derek.ID}
 	specs := []datastore.BindingSpec{onPipeline, onTenant}
 	ids := make([]string, len(specs))
+	created := make([]datastore.Binding, len(specs))
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
 		for i, spec := range specs {
 			b, err := tx.CreateBinding(t.Context(), spec)
 			if err != nil {
 				return err
 			}
-			ids[i] = b.ID
+			ids[i], created[i] = b.ID, b
 		}
 		return nil
 	})
+	for i, b := range created {
+		if b.CreatedBy != actor.ID || b.CreatedAt.IsZero() {
+			t.Errorf("binding %d was returned as made by %q at %v", i, b.CreatedBy, b.CreatedAt)
+		}
+	}
 	if d := f.check(t, derek, f.kind("pipeline"), engine.Delete, "abc123"); !d.Allowed || d.BindingID != ids[0] {
 		t.Errorf("the new binding does not grant: %+v", d)
+	}
+	// The snapshot carries who made each binding and when, as the write
+	// returned them.
+	for _, b := range f.loadTenant(t).Bindings {
+		if i := slices.Index(ids, b.ID); i >= 0 && (b.CreatedBy != actor.ID || !b.CreatedAt.Equal(created[i].CreatedAt)) {
+			t.Errorf("binding %s loaded as made by %q at %v, the write returned %q at %v",
+				b.ID, b.CreatedBy, b.CreatedAt, created[i].CreatedBy, created[i].CreatedAt)
+		}
 	}
 
 	// Creating them again returns them and changes nothing, at tenant scope
@@ -580,7 +601,7 @@ func testGroups(t *testing.T, f *fixture) {
 		_, err = tx.CreateGroup(t.Context(), "ops")
 		return err
 	})
-	for _, name := range []string{"data-eng", "All members", "all members"} {
+	for _, name := range []string{"data-eng", "Everyone", "everyone"} {
 		f.wantErr(t, datastore.ErrConflict, func(tx datastore.TenantTx) error {
 			_, err := tx.CreateGroup(t.Context(), name)
 			return err
@@ -590,6 +611,9 @@ func testGroups(t *testing.T, f *fixture) {
 		_, err := tx.CreateGroup(t.Context(), "data-eng ")
 		return err
 	})
+	if got := f.loadTenant(t).Groups[g.ID]; got != g.Group || got.Source != engine.GroupManual {
+		t.Errorf("loaded group = %+v, want %+v from the write, a manual group", got, g.Group)
+	}
 	rename := func(id, name string) func(datastore.TenantTx) error {
 		return func(tx datastore.TenantTx) error {
 			_, err := tx.RenameGroup(t.Context(), id, name)
@@ -602,7 +626,7 @@ func testGroups(t *testing.T, f *fixture) {
 
 	var allMembers string
 	for id, group := range f.loadTenant(t).Groups {
-		if group.Builtin {
+		if group.Builtin() {
 			allMembers = id
 		}
 	}
@@ -647,7 +671,7 @@ func testGroups(t *testing.T, f *fixture) {
 	})
 	f.wantErr(t, datastore.ErrNotFound, func(tx datastore.TenantTx) error { return tx.RemoveMembers(t.Context(), g.ID, members) })
 
-	// All members is computed, so it takes no member writes and cannot go.
+	// Everyone is computed, so it takes no member writes and cannot go.
 	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.AddMembers(t.Context(), allMembers, members) })
 	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.DeleteGroup(t.Context(), allMembers) })
 }
@@ -656,11 +680,17 @@ func testSubjects(t *testing.T, f *fixture) {
 	derek := datastore.SubjectSpec{Subject: user("derek"), DisplayName: "Derek", Email: "derek@example.com"}
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
 		got, err := tx.AddSubject(t.Context(), derek)
-		if err == nil && (got.Source != datastore.SubjectManual || !got.Active) {
+		if err == nil && (got.Source != engine.SubjectManual || !got.Active) {
 			t.Errorf("added subject = %+v, want an active manual subject", got)
 		}
 		return err
 	})
+	// The snapshot carries the source and profile, so the API reads them
+	// from there.
+	want := engine.SubjectRecord{Subject: derek.Subject, Active: true, Source: engine.SubjectManual, DisplayName: "Derek", Email: "derek@example.com"}
+	if got := f.loadTenant(t).Subjects[derek.Subject]; got != want {
+		t.Errorf("loaded subject = %+v, want %+v", got, want)
+	}
 	add := func(spec datastore.SubjectSpec) func(datastore.TenantTx) error {
 		return func(tx datastore.TenantTx) error {
 			_, err := tx.AddSubject(t.Context(), spec)

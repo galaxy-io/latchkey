@@ -2,10 +2,12 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -35,22 +37,33 @@ func (c callers) Authenticate(_ context.Context, h http.Header) (identity.Caller
 }
 
 // The callers every test shares. filament and alchemy each own their domain,
-// ops is the operator, and alice is a user with no instance rights. The
-// tenant-* callers carry a configured service's id from inside a tenant.
+// ops is the operator, mgmt is a service with no rights, and alice is a user with
+// no instance rights. The tenant-* callers carry a configured service's id
+// from inside a tenant. bob and carol are other users in acme, and
+// alice-globex is alice in another tenant.
 var (
 	filament = engine.Subject{Type: engine.Service, ID: "filament"}
 	alchemy  = engine.Subject{Type: engine.Service, ID: "alchemy"}
 	ops      = engine.Subject{Type: engine.Service, ID: "ops"}
+	mgmt     = engine.Subject{Type: engine.Service, ID: "management"}
 	alice    = engine.Subject{Type: engine.User, ID: "alice"}
+	bob      = engine.Subject{Type: engine.User, ID: "bob"}
+	carol    = engine.Subject{Type: engine.User, ID: "carol"}
 
 	known = callers{
 		"filament": {Subject: filament},
 		"alchemy":  {Subject: alchemy},
 		"ops":      {Subject: ops},
+		"mgmt":     {Subject: mgmt},
 		"alice":    {Subject: alice, Tenant: "acme"},
+		"bob":      {Subject: bob, Tenant: "acme"},
+		"carol":    {Subject: carol, Tenant: "acme"},
+
+		"alice-globex": {Subject: alice, Tenant: "globex"},
 
 		"tenant-filament": {Subject: filament, Tenant: "acme"},
 		"tenant-ops":      {Subject: ops, Tenant: "acme"},
+		"tenant-mgmt":     {Subject: mgmt, Tenant: "acme"},
 	}
 	authority = server.Authority{
 		Owners:    map[string]engine.Subject{"filament": filament, "alchemy": alchemy},
@@ -59,16 +72,23 @@ var (
 )
 
 type api struct {
-	url     string
-	domains latchkeyv1connect.DomainServiceClient
-	tenants latchkeyv1connect.TenantServiceClient
-	store   *sqlite.Store
+	url      string
+	domains  latchkeyv1connect.DomainServiceClient
+	tenants  latchkeyv1connect.TenantServiceClient
+	roles    latchkeyv1connect.RoleServiceClient
+	subjects latchkeyv1connect.SubjectServiceClient
+	groups   latchkeyv1connect.GroupServiceClient
+	bindings latchkeyv1connect.BindingServiceClient
+	authz    latchkeyv1connect.AuthorizationServiceClient
+	store    *sqlite.Store
+	path     string // the store's database file
 }
 
 // start serves the API over HTTP from a fresh SQLite store.
 func start(t *testing.T) api {
 	t.Helper()
-	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	path := filepath.Join(t.TempDir(), "latchkey.db")
+	store, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,11 +105,64 @@ func start(t *testing.T) api {
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return api{
-		url:     ts.URL,
-		domains: latchkeyv1connect.NewDomainServiceClient(ts.Client(), ts.URL),
-		tenants: latchkeyv1connect.NewTenantServiceClient(ts.Client(), ts.URL),
-		store:   store,
+		url:      ts.URL,
+		domains:  latchkeyv1connect.NewDomainServiceClient(ts.Client(), ts.URL),
+		tenants:  latchkeyv1connect.NewTenantServiceClient(ts.Client(), ts.URL),
+		roles:    latchkeyv1connect.NewRoleServiceClient(ts.Client(), ts.URL),
+		subjects: latchkeyv1connect.NewSubjectServiceClient(ts.Client(), ts.URL),
+		groups:   latchkeyv1connect.NewGroupServiceClient(ts.Client(), ts.URL),
+		bindings: latchkeyv1connect.NewBindingServiceClient(ts.Client(), ts.URL),
+		authz:    latchkeyv1connect.NewAuthorizationServiceClient(ts.Client(), ts.URL),
+		store:    store,
+		path:     path,
 	}
+}
+
+// exec runs SQL straight against the test database, for rows the API cannot
+// write, such as the ones directory sync owns. The server sees them after
+// its next reload of the tenant.
+func (a api) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	dsn := (&url.URL{Scheme: "file", OmitHost: true, Path: a.path, RawQuery: url.Values{
+		"_pragma": {"busy_timeout(5000)", "foreign_keys(1)"},
+	}.Encode()}).String()
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.ExecContext(t.Context(), query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tenantAdminOnly checks that each call, made with a caller's token, is
+// allowed for acme's Admin and denied to everyone else: a member who is not
+// an Admin, the Admin's id from another tenant, the operator and a domain
+// owner. An allowed call may still fail for its own reasons.
+func tenantAdminOnly(t *testing.T, calls map[string]func(token string) error) {
+	t.Helper()
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			if code := codeOf(call("alice")); code == connect.CodePermissionDenied || code == connect.CodeUnauthenticated {
+				t.Errorf("admin: code = %v, want allowed", code)
+			}
+			for _, token := range []string{"bob", "alice-globex", "ops", "filament", "tenant-filament"} {
+				if code := codeOf(call(token)); code != connect.CodePermissionDenied {
+					t.Errorf("%s: code = %v, want permission_denied", token, code)
+				}
+			}
+		})
+	}
+}
+
+// user and service build API subjects.
+func user(id string) *latchkeyv1.Subject {
+	return &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: id}
+}
+
+func service(id string) *latchkeyv1.Subject {
+	return &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_SERVICE, Id: id}
 }
 
 // as builds a request carrying the caller's token. An empty token sends none.

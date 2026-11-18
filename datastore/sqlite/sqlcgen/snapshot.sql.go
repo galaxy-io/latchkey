@@ -28,31 +28,21 @@ func (q *Queries) InstanceRevision(ctx context.Context) (int64, error) {
 }
 
 const listBindings = `-- name: ListBindings :many
-SELECT tenant_id, id, role_id, member_type, member_id, kind, resource_id FROM bindings
+SELECT tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at FROM bindings
  WHERE CAST(?1 AS TEXT) = '' OR tenant_id = CAST(?1 AS TEXT)
  ORDER BY created_at, id
 `
 
-type ListBindingsRow struct {
-	TenantID   string
-	ID         string
-	RoleID     string
-	MemberType string
-	MemberID   string
-	Kind       sql.NullString
-	ResourceID sql.NullString
-}
-
 // Ordered so the engine reports the same granting binding every time.
-func (q *Queries) ListBindings(ctx context.Context, tenantID string) ([]*ListBindingsRow, error) {
+func (q *Queries) ListBindings(ctx context.Context, tenantID string) ([]*Binding, error) {
 	rows, err := q.db.QueryContext(ctx, listBindings, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*ListBindingsRow
+	var items []*Binding
 	for rows.Next() {
-		var i ListBindingsRow
+		var i Binding
 		if err := rows.Scan(
 			&i.TenantID,
 			&i.ID,
@@ -61,6 +51,8 @@ func (q *Queries) ListBindings(ctx context.Context, tenantID string) ([]*ListBin
 			&i.MemberID,
 			&i.Kind,
 			&i.ResourceID,
+			&i.CreatedBy,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -76,15 +68,16 @@ func (q *Queries) ListBindings(ctx context.Context, tenantID string) ([]*ListBin
 }
 
 const listCustomRoles = `-- name: ListCustomRoles :many
-SELECT tenant_id, id, name FROM roles
+SELECT tenant_id, id, name, description FROM roles
  WHERE builtin = 0
    AND (CAST(?1 AS TEXT) = '' OR tenant_id = CAST(?1 AS TEXT))
 `
 
 type ListCustomRolesRow struct {
-	TenantID sql.NullString
-	ID       string
-	Name     string
+	TenantID    sql.NullString
+	ID          string
+	Name        string
+	Description sql.NullString
 }
 
 // Built-in roles are computed by the engine, so only custom roles load.
@@ -97,7 +90,12 @@ func (q *Queries) ListCustomRoles(ctx context.Context, tenantID string) ([]*List
 	var items []*ListCustomRolesRow
 	for rows.Next() {
 		var i ListCustomRolesRow
-		if err := rows.Scan(&i.TenantID, &i.ID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Description,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -148,16 +146,17 @@ func (q *Queries) ListGroupMembers(ctx context.Context, tenantID string) ([]*Gro
 }
 
 const listGroups = `-- name: ListGroups :many
-SELECT tenant_id, id, name, source FROM groups
+SELECT tenant_id, id, name, source, external_id FROM groups
  WHERE deleted_at IS NULL
    AND (CAST(?1 AS TEXT) = '' OR tenant_id = CAST(?1 AS TEXT))
 `
 
 type ListGroupsRow struct {
-	TenantID string
-	ID       string
-	Name     string
-	Source   string
+	TenantID   string
+	ID         string
+	Name       string
+	Source     string
+	ExternalID sql.NullString
 }
 
 // Directory groups are soft deleted. A deleted group grants nothing, but its
@@ -176,6 +175,7 @@ func (q *Queries) ListGroups(ctx context.Context, tenantID string) ([]*ListGroup
 			&i.ID,
 			&i.Name,
 			&i.Source,
+			&i.ExternalID,
 		); err != nil {
 			return nil, err
 		}
@@ -271,15 +271,18 @@ func (q *Queries) ListRolePermissions(ctx context.Context, tenantID string) ([]*
 }
 
 const listSubjects = `-- name: ListSubjects :many
-SELECT tenant_id, type, id, active FROM subjects
+SELECT tenant_id, type, id, active, source, display_name, email FROM subjects
  WHERE CAST(?1 AS TEXT) = '' OR tenant_id = CAST(?1 AS TEXT)
 `
 
 type ListSubjectsRow struct {
-	TenantID string
-	Type     string
-	ID       string
-	Active   int64
+	TenantID    string
+	Type        string
+	ID          string
+	Active      int64
+	Source      string
+	DisplayName sql.NullString
+	Email       sql.NullString
 }
 
 func (q *Queries) ListSubjects(ctx context.Context, tenantID string) ([]*ListSubjectsRow, error) {
@@ -296,6 +299,9 @@ func (q *Queries) ListSubjects(ctx context.Context, tenantID string) ([]*ListSub
 			&i.Type,
 			&i.ID,
 			&i.Active,
+			&i.Source,
+			&i.DisplayName,
+			&i.Email,
 		); err != nil {
 			return nil, err
 		}

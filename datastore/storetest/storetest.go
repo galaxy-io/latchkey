@@ -5,8 +5,10 @@ package storetest
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
@@ -22,10 +24,14 @@ const (
 	Unprovisioned = "aaaaaaaa-0000-0000-0000-000000000003" // rows, but no revision row
 	Unknown       = "aaaaaaaa-0000-0000-0000-00000000ffff" // no rows at all
 
-	viewerAll      = "bbbbbbbb-0000-0000-0000-000000000001" // All members -> Viewer
+	viewerAll      = "bbbbbbbb-0000-0000-0000-000000000001" // Everyone -> Viewer
 	derekEdits     = "bbbbbbbb-0000-0000-0000-000000000002" // Derek edits pipeline abc123
 	creatorDataEng = "bbbbbbbb-0000-0000-0000-000000000005" // created before ...04
 	editorRole     = "cccccccc-0000-0000-0000-000000000001" // Pipeline editor
+
+	allMembers = "99999999-0000-0000-0000-000000000001"
+	dataEng    = "99999999-0000-0000-0000-000000000002"
+	eng        = "99999999-0000-0000-0000-000000000007" // a live directory group
 )
 
 var (
@@ -86,12 +92,12 @@ func checkDecisions(t *testing.T, snap *engine.Snapshot) {
 	}{
 		{"derek updates abc123", pipeline(derek, engine.Update, "abc123"), true, derekEdits, engine.NotDenied},
 		{"derek runs abc123", pipeline(derek, engine.Invoke, "abc123"), true, derekEdits, engine.NotDenied},
-		{"derek reads through All members", pipeline(derek, engine.Read, ""), true, viewerAll, engine.NotDenied},
+		{"derek reads through Everyone", pipeline(derek, engine.Read, ""), true, viewerAll, engine.NotDenied},
 		{"a deleted group grants nothing", pipeline(derek, engine.Delete, "abc123"), false, "", engine.NoBinding},
 		{"derek cannot update def456", pipeline(derek, engine.Update, "def456"), false, "", engine.NoBinding},
 		{"the earliest created grant is reported", pipeline(rickastley, engine.Update, "xyz"), true, creatorDataEng, engine.NotDenied},
 		{"inactive subjects are denied", pipeline(former, engine.Read, ""), false, "", engine.SubjectInactive},
-		{"services are not in All members", pipeline(ci, engine.Read, ""), false, "", engine.NoBinding},
+		{"services are not in Everyone", pipeline(ci, engine.Read, ""), false, "", engine.NoBinding},
 		{"admin-only kinds stay closed", engine.Request{Tenant: Acme, Subject: derek, Kind: "filament.host", Action: engine.Read}, false, "", engine.NoBinding},
 		{"acme's bindings stay in acme", engine.Request{Tenant: Globex, Subject: derek, Kind: "filament.pipeline", Action: engine.Update, ResourceID: "abc123"}, false, "", engine.NoBinding},
 	}
@@ -134,11 +140,46 @@ func checkLoadTenant(t *testing.T, r datastore.Reader, fromSnapshot *engine.Tena
 	if got := tenant.Roles[editorRole].Permissions; !reflect.DeepEqual(got, wantPerms) {
 		t.Errorf("editor permissions = %v, want %v", got, wantPerms)
 	}
+	checkRecords(t, tenant)
 	// Ids are compared exactly, so another spelling is another tenant.
 	for _, id := range []string{Unprovisioned, Unknown, strings.ToUpper(Acme), strings.ToLower(Globex), "acme", "", "not valid"} {
 		if _, err := r.LoadTenant(ctx, id); !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 			t.Errorf("LoadTenant(%q) = %v, want ErrTenantNotProvisioned", id, err)
 		}
+	}
+}
+
+// checkRecords checks the snapshot carries what the management API reads
+// from it: subjects' sources and profiles, groups' sources and external ids,
+// and who made each binding and when.
+func checkRecords(t *testing.T, tenant *engine.Tenant) {
+	wantDerek := engine.SubjectRecord{Subject: derek, Active: true, Source: engine.SubjectManual, DisplayName: "Derek", Email: "derek@example.com"}
+	if got := tenant.Subjects[derek]; got != wantDerek {
+		t.Errorf("derek = %+v, want %+v", got, wantDerek)
+	}
+	if got := tenant.Subjects[ci]; got.Source != engine.SubjectDirectory || got.DisplayName != "" {
+		t.Errorf("ci-deployer = %+v, want a directory subject with no display name", got)
+	}
+	wantGroups := map[string]engine.Group{
+		allMembers: {ID: allMembers, Name: "Everyone", Source: engine.GroupBuiltin},
+		dataEng:    {ID: dataEng, Name: "data-eng", Source: engine.GroupManual},
+		eng:        {ID: eng, Name: "eng", Source: engine.GroupDirectory, ExternalID: "x2"},
+	}
+	for id, want := range wantGroups {
+		if got := tenant.Groups[id]; got != want {
+			t.Errorf("group %s = %+v, want %+v", id, got, want)
+		}
+	}
+	if g, ok := tenant.AllMembers(); !ok || g.ID != allMembers || !g.Builtin() {
+		t.Errorf("Everyone = %+v, %v", g, ok)
+	}
+	created := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	i := slices.IndexFunc(tenant.Bindings, func(b engine.Binding) bool { return b.ID == derekEdits })
+	if i < 0 {
+		t.Fatalf("binding %s did not load", derekEdits)
+	}
+	if b := tenant.Bindings[i]; b.CreatedBy != "test" || !b.CreatedAt.Equal(created) {
+		t.Errorf("derek's binding was made by %q at %v, want test at %v", b.CreatedBy, b.CreatedAt, created)
 	}
 }
 

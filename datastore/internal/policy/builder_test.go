@@ -9,7 +9,7 @@ import (
 func TestMemberOfUnloadedGroupIsDropped(t *testing.T) {
 	b := NewBuilder()
 	b.Tenant("t1", 1)
-	b.Group("t1", "g1", "data-eng", false)
+	b.Group("t1", "g1", "data-eng", "manual", "")
 	b.Member("t1", "g1", "user", "derek")
 	b.Member("t1", "g-deleted", "user", "derek")
 	got := b.Tenants["t1"].Memberships

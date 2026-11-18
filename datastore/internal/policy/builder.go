@@ -4,6 +4,8 @@
 package policy
 
 import (
+	"time"
+
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -34,17 +36,24 @@ func (b *Builder) Tenant(id string, revision int64) {
 }
 
 // Subject adds a known subject.
-func (b *Builder) Subject(tenant, subjectType, id string, active bool) {
+func (b *Builder) Subject(tenant, subjectType, id string, active bool, source, displayName, email string) {
 	if t, ok := b.Tenants[tenant]; ok {
 		s := engine.Subject{Type: engine.SubjectType(subjectType), ID: id}
-		t.Subjects[s] = engine.SubjectRecord{Subject: s, Active: active}
+		t.Subjects[s] = engine.SubjectRecord{
+			Subject:     s,
+			Active:      active,
+			Source:      engine.SubjectSource(source),
+			DisplayName: displayName,
+			Email:       email,
+		}
 	}
 }
 
-// Group adds a group that is not deleted. builtin marks All members.
-func (b *Builder) Group(tenant, id, name string, builtin bool) {
+// Group adds a group that is not deleted. The source "builtin" marks All
+// members.
+func (b *Builder) Group(tenant, id, name, source, externalID string) {
 	if t, ok := b.Tenants[tenant]; ok {
-		t.Groups[id] = engine.Group{ID: id, Name: name, Builtin: builtin}
+		t.Groups[id] = engine.Group{ID: id, Name: name, Source: engine.GroupSource(source), ExternalID: externalID}
 	}
 }
 
@@ -61,9 +70,9 @@ func (b *Builder) Member(tenant, groupID, subjectType, subjectID string) {
 }
 
 // Role adds a custom role. Built-in roles are computed by the engine.
-func (b *Builder) Role(tenant, id, name string) {
+func (b *Builder) Role(tenant, id, name, description string) {
 	if t, ok := b.Tenants[tenant]; ok {
-		t.Roles[id] = engine.Role{ID: id, Name: name}
+		t.Roles[id] = engine.Role{ID: id, Name: name, Description: description}
 		b.roleTenant[id] = t
 	}
 }
@@ -80,7 +89,7 @@ func (b *Builder) Permission(roleID, kindPattern, action string) {
 // Binding adds a binding. Empty kind and resource id mean tenant scope.
 // Add bindings in a stable order, so every replica reports the same
 // granting binding.
-func (b *Builder) Binding(tenant, id, roleID, memberType, memberID, kind, resourceID string) {
+func (b *Builder) Binding(tenant, id, roleID, memberType, memberID, kind, resourceID, createdBy string, createdAt time.Time) {
 	if t, ok := b.Tenants[tenant]; ok {
 		t.Bindings = append(t.Bindings, engine.Binding{
 			ID:         id,
@@ -89,6 +98,8 @@ func (b *Builder) Binding(tenant, id, roleID, memberType, memberID, kind, resour
 			MemberID:   memberID,
 			Kind:       kind,
 			ResourceID: resourceID,
+			CreatedBy:  createdBy,
+			CreatedAt:  createdAt,
 		})
 	}
 }

@@ -2,8 +2,10 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Action is the one fixed vocabulary every product shares.
@@ -117,6 +119,7 @@ func (p Permission) matches(kind string) bool {
 type Role struct {
 	ID          string
 	Name        string
+	Description string
 	Permissions []Permission
 }
 
@@ -153,12 +156,34 @@ func (r Role) holds(kind Kind, action Action) bool {
 	})
 }
 
-// BuiltinRoles are the three roles every tenant shares, named as the API and
-// the schema name them.
+// BuiltinRoles are the three roles every tenant shares, named and described
+// as the migrations seed them.
 var BuiltinRoles = map[string]Role{
-	AdminRoleID:   {ID: AdminRoleID, Name: "admin"},
-	CreatorRoleID: {ID: CreatorRoleID, Name: "creator"},
-	ViewerRoleID:  {ID: ViewerRoleID, Name: "viewer"},
+	AdminRoleID:   {ID: AdminRoleID, Name: "admin", Description: "Every action on every kind"},
+	CreatorRoleID: {ID: CreatorRoleID, Name: "creator", Description: "Every action on every kind that is not admin only"},
+	ViewerRoleID:  {ID: ViewerRoleID, Name: "viewer", Description: "Read on every kind that is not admin only"},
+}
+
+// BuiltinRoleOrder lists the built-in roles from most to least access.
+var BuiltinRoleOrder = []string{AdminRoleID, CreatorRoleID, ViewerRoleID}
+
+// Grants lists every kind and action r holds among kinds, one exact kind per
+// permission, in kind name and then action order. Retired kinds grant
+// nothing, so they are left out. A built-in role's permissions are these.
+func (r Role) Grants(kinds map[string]Kind) []Permission {
+	var grants []Permission
+	for _, name := range slices.Sorted(maps.Keys(kinds)) {
+		kind := kinds[name]
+		if kind.Retired {
+			continue
+		}
+		for _, a := range kind.Actions {
+			if r.holds(kind, a) {
+				grants = append(grants, Permission{KindPattern: kind.Name, Action: a})
+			}
+		}
+	}
+	return grants
 }
 
 // MemberType is who a binding names. It folds the subject type in, so user
@@ -181,6 +206,10 @@ type Binding struct {
 	MemberID   string
 	Kind       string
 	ResourceID string
+	// CreatedBy and CreatedAt say who made the binding and when. Checks
+	// never read them.
+	CreatedBy string
+	CreatedAt time.Time
 }
 
 // TenantScoped reports whether the binding covers the whole tenant. A
@@ -188,20 +217,55 @@ type Binding struct {
 // neither tenant nor resource scoped, so it grants nothing.
 func (b Binding) TenantScoped() bool { return b.Kind == "" && b.ResourceID == "" }
 
+// SubjectSource says how a subject was added.
+type SubjectSource string
+
+// Subject sources.
+const (
+	SubjectJIT       SubjectSource = "jit"
+	SubjectManual    SubjectSource = "manual"
+	SubjectDirectory SubjectSource = "directory"
+	SubjectSCIM      SubjectSource = "scim"
+	SubjectImport    SubjectSource = "import"
+)
+
+// Synced reports whether the directory manages subjects from s, so the
+// management API may not change them.
+func (s SubjectSource) Synced() bool { return s == SubjectDirectory || s == SubjectSCIM }
+
 // SubjectRecord is a subject the tenant knows, synced from the directory,
-// added by hand or saved just in time.
+// added by hand or saved just in time. Checks read only Subject and Active.
 type SubjectRecord struct {
-	Subject Subject
-	Active  bool
+	Subject     Subject
+	Active      bool
+	Source      SubjectSource
+	DisplayName string
+	Email       string
 }
 
-// Group is a flat set of subjects. The built-in All members group holds
+// GroupSource says who manages a group.
+type GroupSource string
+
+// Group sources.
+const (
+	GroupManual    GroupSource = "manual"
+	GroupDirectory GroupSource = "directory"
+	GroupSCIM      GroupSource = "scim"
+	GroupBuiltin   GroupSource = "builtin"
+)
+
+// Group is a flat set of subjects. The built-in Everyone group holds
 // every active user and is computed, never stored.
 type Group struct {
-	ID      string
-	Name    string
-	Builtin bool
+	ID     string
+	Name   string
+	Source GroupSource
+	// ExternalID is the directory's or SCIM's id for a synced group.
+	ExternalID string
 }
+
+// Builtin reports whether g is the built-in Everyone group.
+func (g Group) Builtin() bool { return g.Source == GroupBuiltin }
 
 // Tenant is one tenant's slice of the snapshot.
 type Tenant struct {
@@ -209,7 +273,7 @@ type Tenant struct {
 	Revision uint64
 	Subjects map[Subject]SubjectRecord
 	Groups   map[string]Group
-	// Memberships lists each subject's stored groups. All members is
+	// Memberships lists each subject's stored groups. Everyone is
 	// implied for every user and never listed here.
 	Memberships map[Subject][]string
 	// Roles holds the tenant's custom roles by id.
@@ -217,10 +281,10 @@ type Tenant struct {
 	Bindings []Binding
 }
 
-// AllMembers returns the tenant's built-in All members group.
+// AllMembers returns the tenant's built-in Everyone group.
 func (t *Tenant) AllMembers() (Group, bool) {
 	for _, g := range t.Groups {
-		if g.Builtin {
+		if g.Builtin() {
 			return g, true
 		}
 	}
