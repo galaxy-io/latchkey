@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestEveryServedRPCHasARule(t *testing.T) {
 		}
 		served++
 		for j := range service.Methods().Len() {
-			if procedure := prefix + string(service.Methods().Get(j).Name()); rules[procedure] == nil {
+			if procedure := prefix + string(service.Methods().Get(j).Name()); rules[procedure].rule == nil {
 				t.Errorf("%s is served with no rule", procedure)
 			}
 		}
@@ -345,4 +346,191 @@ type noCallers struct{}
 
 func (noCallers) Authenticate(context.Context, http.Header) (identity.Caller, error) {
 	return identity.Caller{}, errors.New("no callers")
+}
+
+// countWrites counts the tenant writes that reach the store, each of which
+// takes the tenant's lock.
+// before, when set, runs first, as another replica's write would land
+// between the server's read and its write.
+type countWrites struct {
+	Store
+	writes atomic.Int32
+	before func()
+}
+
+func (c *countWrites) WriteTenant(ctx context.Context, tenant string, actor datastore.Actor, fn func(datastore.TenantTx) error) (uint64, error) {
+	c.writes.Add(1)
+	if c.before != nil {
+		c.before()
+	}
+	return c.Store.WriteTenant(ctx, tenant, actor, fn)
+}
+
+// A caller who is not the tenant's Admin is refused before the write starts,
+// so they never take the lock that real writes and just-in-time saves wait
+// on. An Admin's write still goes through.
+func TestNonAdminWritesTakeNoLock(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	derek := engine.Subject{Type: engine.User, ID: "derek"}
+	bob := engine.Subject{Type: engine.User, ID: "bob"}
+	if _, _, err := store.EnsureTenant(t.Context(), "acme", &derek, datastore.Actor{ID: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		_, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: bob, DisplayName: "Bob"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countWrites{Store: store}
+	s, err := New(t.Context(), counted, noCallers{}, Authority{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(caller engine.Subject) error {
+		ctx := context.WithValue(t.Context(), callerKey{}, identity.Caller{Subject: caller, Tenant: "acme"})
+		_, err := groupService{s}.CreateGroup(ctx, connect.NewRequest(&latchkeyv1.CreateGroupRequest{Tenant: "acme", Name: "ops-" + caller.ID}))
+		return err
+	}
+	for _, who := range []engine.Subject{bob, {Type: engine.User, ID: "never-seen"}} {
+		if err := create(who); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%v: %v, want PermissionDenied", who, err)
+		}
+	}
+	if n := counted.writes.Load(); n != 0 {
+		t.Errorf("refused callers started %d writes, want none", n)
+	}
+	if err := create(derek); err != nil {
+		t.Fatalf("the Admin: %v", err)
+	}
+	if n := counted.writes.Load(); n != 1 {
+		t.Errorf("the Admin's create started %d writes, want 1", n)
+	}
+
+	// An Admin revoked after the read but before the write is still refused,
+	// by the check inside the write. Bob becomes an Admin first, so derek is
+	// not the last one.
+	var grant datastore.Binding
+	if _, err := store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		var err error
+		grant, err = tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "admin", MemberType: engine.MemberUser, MemberID: bob.ID})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	counted.before = func() {
+		if _, err := store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+			return tx.DeleteBinding(t.Context(), grant.ID)
+		}); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := create(bob); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("an Admin revoked between the read and the write: %v, want PermissionDenied", err)
+	}
+}
+
+// A List request with no pagination gets the first maxPageSize items and a
+// cursor to the rest, never an unbounded list. Every List handler reads its
+// request through pageOf, the database lists answer with pageResponse, and
+// ListKinds, served from memory, cuts its page with slicePage, so these three
+// decide it for all of them.
+func TestNoPaginationIsTheFirstFullPage(t *testing.T) {
+	items := make([]int, maxPageSize+1)
+	for i := range items {
+		items[i] = i
+	}
+	p, err := pageOf(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := slicePage(items, p)
+	resp := pageResponse(p, len(got), len(items))
+	if len(got) != maxPageSize || got[0] != 0 || got[len(got)-1] != maxPageSize-1 {
+		t.Errorf("page = %d items from %d, want the first %d", len(got), got[0], maxPageSize)
+	}
+	if resp.GetTotal() != int32(len(items)) || resp.PreviousCursor != nil || resp.GetNextCursor() != encodeCursor(maxPageSize) {
+		t.Errorf("pagination = %v, want total %d and a next cursor at %d", resp, len(items), maxPageSize)
+	}
+	rest, err := pageOf(&latchkeyv1.PaginationRequest{PageSize: maxPageSize, Cursor: resp.NextCursor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := slicePage(items, rest); len(last) != 1 || last[0] != maxPageSize {
+		t.Errorf("the next page = %v, want the last item", last)
+	}
+	if past := slicePage(items, datastore.Page{Offset: 5000, Limit: 10}); len(past) != 0 {
+		t.Errorf("a page past the end = %v, want none", past)
+	}
+}
+
+// security.mdx: when staff act as a subject, "management writes are denied"
+// and "management reads are allowed". The guard applies that to every RPC,
+// before its rule: a write is refused to any caller acting as someone else,
+// however the rule would answer, and a read is left to its rule. An RPC is a
+// read exactly when its name starts with List, Get, Check or Explain, so a
+// new RPC classified the wrong way fails here.
+func TestImpersonatorsOnlyRead(t *testing.T) {
+	s := &Server{}
+	staff := identity.Caller{Subject: engine.Subject{Type: engine.Service, ID: "anyone"}, Impersonator: "staff:sam"}
+	for procedure, a := range rules {
+		name := procedure[strings.LastIndex(procedure, "/")+1:]
+		isRead := strings.HasPrefix(name, "List") || strings.HasPrefix(name, "Get") ||
+			strings.HasPrefix(name, "Check") || strings.HasPrefix(name, "Explain")
+		if a.reads != isRead {
+			t.Errorf("%s is classified reads=%v, want %v", procedure, a.reads, isRead)
+		}
+		if a.reads {
+			continue
+		}
+		// The rule is never asked, so a write is refused even to a caller
+		// it would allow.
+		err := s.admit(procedure, call{caller: staff})
+		if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, errImpersonatedWrite) {
+			t.Errorf("%s by an impersonated caller: %v, want the impersonation refusal", procedure, err)
+		}
+	}
+}
+
+// failReads fails every tenant read, as a database outage would.
+type failReads struct{ Store }
+
+func (failReads) ReadTenant(context.Context, string, func(datastore.TenantReadTx) error) (uint64, error) {
+	return 0, errors.New("connection refused")
+}
+
+// Explaining someone else needs the database to say the caller is an Admin.
+// When it cannot be read, the answer is Unavailable, which the caller may
+// retry, as for every other read a check makes, and never an allow.
+func TestExplainOthersWithoutTheDatabaseIsUnavailable(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	derek := engine.Subject{Type: engine.User, ID: "derek"}
+	if _, _, err := store.EnsureTenant(t.Context(), "acme", &derek, datastore.Actor{ID: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(t.Context(), failReads{store}, noCallers{}, Authority{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(t.Context(), callerKey{}, identity.Caller{Subject: derek, Tenant: "acme"})
+	_, err = authorizationService{s}.ExplainAccess(ctx, connect.NewRequest(&latchkeyv1.ExplainAccessRequest{
+		Tenant: "acme", Subject: &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "bob"},
+	}))
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("explaining bob with no database: %v, want Unavailable", err)
+	}
 }

@@ -42,7 +42,7 @@ message CheckResponse {
   bool allowed = 1;
   // The tenant's access revision the decision was made at.
   uint64 revision = 2;
-  // Binding that allowed it, e.g. All members -> Viewer.
+  // Binding that allowed it, e.g. Everyone -> Viewer.
   string binding_id = 3;
   DenyReason reason = 4;
   // The instance revision (domains and kinds) the decision was made at.
@@ -84,7 +84,7 @@ message ExplainAccessResponse {
   // sync stored.
   bool subject_known = 1;
   SubjectRecord subject = 2;
-  // Every group the subject is in, All members included.
+  // Every group the subject is in, Everyone included.
   repeated string group_ids = 3;
   // Every binding that applies to the subject, directly or through a group.
   repeated EffectiveBinding bindings = 4;

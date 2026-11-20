@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -27,18 +28,103 @@ type call struct {
 // configuration and the snapshot, never the database.
 type rule func(s *Server, c call) bool
 
+// access is an RPC's rule, and whether the RPC only reads. Every entry in
+// rules says which, so a new RPC cannot be left unclassified. A caller acting
+// as someone else, staff impersonating a user or a product, may make read
+// calls only, as security.mdx's impersonation rule says. The guard refuses
+// their writes before the rule runs, and is the one place that does: no
+// handler checks again. So an RPC marked reads must change nothing for such
+// a caller, not even as a side effect; Check and CheckBatch save a new user
+// only for a caller acting as themselves.
+type access struct {
+	rule  rule
+	reads bool
+}
+
+// reads marks an RPC that changes nothing, which an impersonated caller may
+// make when r allows it.
+func reads(r rule) access { return access{rule: r, reads: true} }
+
+// writes marks an RPC that changes something, which an impersonated caller
+// may never make.
+func writes(r rule) access { return access{rule: r} }
+
+// errImpersonatedWrite is refused to a caller acting as someone else.
+var errImpersonatedWrite = errors.New("writes are not allowed while acting as someone else")
+
+// admit reports whether the caller may make a call to procedure, as a
+// PermissionDenied error when it may not.
+func (s *Server) admit(procedure string, c call) error {
+	a, ok := rules[procedure]
+	switch {
+	case !ok:
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s may not call %s", c.caller.Subject, procedure))
+	case c.caller.Impersonator != "" && !a.reads:
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s as %s: %w", c.caller.Impersonator, c.caller.Subject, errImpersonatedWrite))
+	case !a.rule(s, c):
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s may not call %s", c.caller.Subject, procedure))
+	}
+	return nil
+}
+
 // rules is the one place that says who may call what. An RPC missing from it
 // is denied.
-var rules = map[string]rule{
-	latchkeyv1connect.DomainServiceRegisterDomainProcedure: ownsRequestedDomain,
-	latchkeyv1connect.DomainServiceListKindsProcedure:      anyCaller,
-	latchkeyv1connect.DomainServiceRetireKindProcedure:     operator,
-	latchkeyv1connect.DomainServiceRestoreKindProcedure:    operator,
-	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   operatorOrOwner,
+var rules = map[string]access{
+	latchkeyv1connect.DomainServiceRegisterDomainProcedure: writes(ownsRequestedDomain),
+	latchkeyv1connect.DomainServiceListKindsProcedure:      reads(anyCaller),
+	latchkeyv1connect.DomainServiceRetireKindProcedure:     writes(operator),
+	latchkeyv1connect.DomainServiceRestoreKindProcedure:    writes(operator),
+	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   writes(operatorOrOwner),
 
-	latchkeyv1connect.AuthorizationServiceCheckProcedure:         ownerOrSelfCheck,
-	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    ownerOrSelfCheck,
-	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: adminOrSelfExplain,
+	latchkeyv1connect.AuthorizationServiceCheckProcedure:         reads(ownerOrSelfCheck),
+	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    reads(ownerOrSelfCheck),
+	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: reads(adminOrSelfExplain),
+
+	// The management API. inTenant only matches identities. Its handlers
+	// require an Admin, in the request's own transaction (management.go).
+	latchkeyv1connect.RoleServiceListRolesProcedure:  reads(inTenant),
+	latchkeyv1connect.RoleServiceGetRoleProcedure:    reads(inTenant),
+	latchkeyv1connect.RoleServiceCreateRoleProcedure: writes(inTenant),
+	latchkeyv1connect.RoleServiceUpdateRoleProcedure: writes(inTenant),
+	latchkeyv1connect.RoleServiceDeleteRoleProcedure: writes(inTenant),
+
+	latchkeyv1connect.BindingServiceListBindingsProcedure:  reads(inTenant),
+	latchkeyv1connect.BindingServiceCreateBindingProcedure: writes(inTenant),
+	latchkeyv1connect.BindingServiceDeleteBindingProcedure: writes(inTenant),
+	latchkeyv1connect.BindingServicePurgeResourceProcedure: writes(ownsPurgedKind),
+
+	latchkeyv1connect.GroupServiceListGroupsProcedure:    reads(inTenant),
+	latchkeyv1connect.GroupServiceCreateGroupProcedure:   writes(inTenant),
+	latchkeyv1connect.GroupServiceUpdateGroupProcedure:   writes(inTenant),
+	latchkeyv1connect.GroupServiceDeleteGroupProcedure:   writes(inTenant),
+	latchkeyv1connect.GroupServiceListMembersProcedure:   reads(inTenant),
+	latchkeyv1connect.GroupServiceAddMembersProcedure:    writes(inTenant),
+	latchkeyv1connect.GroupServiceRemoveMembersProcedure: writes(inTenant),
+
+	latchkeyv1connect.SubjectServiceListSubjectsProcedure:     reads(inTenant),
+	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       reads(inTenant),
+	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       writes(inTenant),
+	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: writes(inTenant),
+}
+
+// inTenant allows a caller acting from inside the tenant its request names.
+// Instance-level callers, which belong to no tenant, never match.
+func inTenant(_ *Server, c call) bool {
+	req, ok := c.msg.(interface{ GetTenant() string })
+	return ok && c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant()
+}
+
+// ownsPurgedKind allows the owner of the domain whose kind a PurgeResource
+// names, calling as itself rather than from inside a tenant, so a product
+// purges bindings on its own kinds only.
+func ownsPurgedKind(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.PurgeResourceRequest)
+	if !ok || !isOwner(s, c) {
+		return false
+	}
+	domain, typ, found := strings.Cut(req.GetKind(), ".")
+	owner, claimed := s.authority.Owners[domain]
+	return found && typ != "" && claimed && owner == c.caller.Subject
 }
 
 // anyCaller allows every authenticated caller.
@@ -84,10 +170,12 @@ func isOwner(s *Server, c call) bool {
 }
 
 // AuthorizationService is guarded in two halves. The rules below match
-// identities only: who may ask about whom. What the caller's state allows,
-// still active or still an Admin, is checked by the handler with mayAsk,
-// against the snapshot that answers, so the permission and the decision
-// always come from the same policy.
+// identities only: who may ask about whom. What the caller's state allows is
+// checked by the handler with mayAsk: whether a caller asking about itself is
+// still active, against the snapshot that answers, so the permission and the
+// decision come from the same policy; and whether a caller asking about
+// someone else is still an Admin, against the database, as the management
+// API checks it.
 
 // isSelf reports whether a request names the caller, in the caller's own
 // tenant.
@@ -117,29 +205,51 @@ func ownerOrSelfCheck(s *Server, c call) bool {
 }
 
 // adminOrSelfExplain allows a caller to explain anyone in its own tenant.
-// mayAsk then requires an Admin for anyone but itself.
+// mayAsk then requires an Admin, read from the database, for anyone but
+// itself.
 func adminOrSelfExplain(_ *Server, c call) bool {
 	req, ok := c.msg.(*latchkeyv1.ExplainAccessRequest)
 	return ok && c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant()
 }
 
-// mayAsk is the handler's half of the guard, judged on snap, the snapshot
-// about to answer. A domain owner may ask about anyone. Anyone else must be
-// admitted in the tenant, known and active or a first-time user, so a
+// mayAsk is the handler's half of the guard. A domain owner may ask about
+// anyone. Anyone else asking about themselves must be admitted in snap, the
+// snapshot about to answer: known and active or a first-time user, so a
 // deactivated subject whose token has not expired yet is refused. To ask
-// about someone else, the caller must be the tenant's Admin.
+// about someone else, the caller must be the tenant's Admin, read from the
+// database as the management API reads it, not from snap. So an Admin
+// revoked through another replica learns nothing more about other subjects,
+// and a user who became an Admin by joining Everyone counts at once.
 func (s *Server) mayAsk(ctx context.Context, snap *engine.Snapshot, tenant string, about engine.Subject) error {
-	caller, _ := ctx.Value(callerKey{}).(identity.Caller)
+	caller := callerOf(ctx)
 	switch {
 	case isOwner(s, call{caller: caller}):
 		return nil
 	case caller.Subject == about && snap.Admits(tenant, about):
 		return nil
-	case caller.Subject != about && snap.IsAdmin(tenant, caller.Subject):
-		return nil
+	case caller.Subject != about:
+		if _, err := s.store.ReadTenant(ctx, tenant, func(tx datastore.TenantReadTx) error {
+			return requireAdmin(ctx, tx, caller)
+		}); err == nil {
+			return nil
+		} else if !errors.Is(err, errNotAdmin) && !errors.Is(err, datastore.ErrTenantNotProvisioned) {
+			return unavailable(ctx, err)
+		}
 	}
 	return connect.NewError(connect.CodePermissionDenied,
 		fmt.Errorf("%s may not ask about %s in %s", caller.Subject, about, tenant))
+}
+
+// unavailable is the error for a database read a check-path RPC could not
+// make: Unavailable, which the caller may retry, as snapshotFor answers
+// when it cannot reach the database. A cancelled or expired request keeps
+// its own code.
+func unavailable(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err() // Connect maps it to Canceled or DeadlineExceeded
+	}
+	slog.WarnContext(ctx, "reading the database for a check failed", "procedure", procedureOf(ctx), "error", err)
+	return connect.NewError(connect.CodeUnavailable, errors.New("policy could not be read from the database"))
 }
 
 // authenticate is the request gate. It runs once the headers arrive and
@@ -156,7 +266,7 @@ func (s *Server) authenticate(ctx context.Context, spec connect.Spec, _ connect.
 }
 
 // guard is the interceptor in front of every handler. It applies the RPC's
-// rule to the caller the gate authenticated. A request with no caller is
+// access to the caller the gate authenticated. A request with no caller is
 // refused, so a handler mounted without the gate still fails closed.
 type guard struct{ s *Server }
 
@@ -166,11 +276,8 @@ func (g guard) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if !ok {
 			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
 		}
-		procedure := req.Spec().Procedure
-		allowed, ok := rules[procedure]
-		if !ok || !allowed(g.s, call{caller: caller, msg: req.Any()}) {
-			return nil, connect.NewError(connect.CodePermissionDenied,
-				fmt.Errorf("%s may not call %s", caller.Subject, procedure))
+		if err := g.s.admit(req.Spec().Procedure, call{caller: caller, msg: req.Any()}); err != nil {
+			return nil, err
 		}
 		return next(ctx, req)
 	}
@@ -194,5 +301,5 @@ type callerKey struct{}
 // the caller in ctx before the handler ran.
 func actor(ctx context.Context) datastore.Actor {
 	caller, _ := ctx.Value(callerKey{}).(identity.Caller)
-	return datastore.Actor{ID: caller.Subject.String()}
+	return datastore.Actor{ID: caller.Subject.String(), Impersonator: caller.Impersonator}
 }

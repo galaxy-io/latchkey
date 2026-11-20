@@ -26,8 +26,10 @@ func apiError(ctx context.Context, err error) error {
 		code = connect.CodeNotFound
 	case errors.Is(err, datastore.ErrConflict):
 		code = connect.CodeAlreadyExists
-	case errors.Is(err, datastore.ErrInUse), errors.Is(err, datastore.ErrReadOnly):
+	case errors.Is(err, datastore.ErrInUse), errors.Is(err, datastore.ErrReadOnly), errors.Is(err, datastore.ErrLastAdmin):
 		code = connect.CodeFailedPrecondition
+	case errors.Is(err, datastore.ErrNotOwner):
+		code = connect.CodePermissionDenied
 	case errors.Is(err, context.Canceled):
 		code = connect.CodeCanceled
 	case errors.Is(err, context.DeadlineExceeded):
@@ -93,7 +95,7 @@ func protoKind(k engine.Kind) *latchkeyv1.Kind {
 }
 
 // subjectOf reads a subject. It needs a type and an id: an empty id would
-// match no binding of its own but still read through All members.
+// match no binding of its own but still read through Everyone.
 func subjectOf(s *latchkeyv1.Subject) (engine.Subject, error) {
 	if s.GetId() == "" {
 		return engine.Subject{}, errors.New("subject needs an id")

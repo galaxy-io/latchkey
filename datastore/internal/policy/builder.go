@@ -41,7 +41,7 @@ func (b *Builder) Subject(tenant, subjectType, id string, active bool) {
 	}
 }
 
-// Group adds a group that is not deleted. builtin marks All members.
+// Group adds a group that is not deleted. builtin marks Everyone.
 func (b *Builder) Group(tenant, id, name string, builtin bool) {
 	if t, ok := b.Tenants[tenant]; ok {
 		t.Groups[id] = engine.Group{ID: id, Name: name, Builtin: builtin}

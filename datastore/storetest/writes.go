@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -33,20 +34,24 @@ type AuditFunc func(t *testing.T, tenant string) []Audit
 // against data other tests left.
 func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 	cases := map[string]func(*testing.T, *fixture){
-		"ensure tenant":        testEnsureTenant,
-		"revision rule":        testRevisionRule,
-		"concurrent writes":    testConcurrentWrites,
-		"roles":                testRoles,
-		"role updates":         testRoleUpdates,
-		"bindings":             testBindings,
-		"groups":               testGroups,
-		"subjects":             testSubjects,
-		"tenant isolation":     testTenantIsolation,
-		"unprovisioned tenant": testUnprovisioned,
-		"domains":              testDomains,
-		"kind parents":         testKindParents,
-		"retiring":             testRetiring,
-		"unscoping":            testUnscoping,
+		"ensure tenant":         testEnsureTenant,
+		"revision rule":         testRevisionRule,
+		"concurrent writes":     testConcurrentWrites,
+		"roles":                 testRoles,
+		"role updates":          testRoleUpdates,
+		"bindings":              testBindings,
+		"groups":                testGroups,
+		"subjects":              testSubjects,
+		"tenant isolation":      testTenantIsolation,
+		"unprovisioned tenant":  testUnprovisioned,
+		"domains":               testDomains,
+		"kind parents":          testKindParents,
+		"retiring":              testRetiring,
+		"unscoping":             testUnscoping,
+		"read your writes":      testReadYourWrites,
+		"last admin":            testLastAdmin,
+		"admins not counted":    testAdminsThatDoNotCount,
+		"admins through groups": testAdminsThroughGroups,
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) { test(t, newFixture(t, s, audits)) })
@@ -70,7 +75,7 @@ func newFixture(t *testing.T, s datastore.Store, audits AuditFunc) *fixture {
 	f := &fixture{s: s, audits: audits, tenant: newTenantID(), domain: "d" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]}
 	all := []engine.Action{engine.Read, engine.Create, engine.Update, engine.Delete, engine.Invoke}
 	f.mustInstance(t, 1, func(tx datastore.InstanceTx) error {
-		if err := tx.SetDomainOwners(t.Context(), map[string]engine.Subject{f.domain: {Type: engine.Service, ID: f.domain}}); err != nil {
+		if err := tx.SetDomainOwners(t.Context(), map[string]engine.Subject{f.domain: f.owner()}); err != nil {
 			return err
 		}
 		_, _, err := tx.RegisterDomain(t.Context(), datastore.DomainSpec{Name: f.domain, Version: "v1.0.0", Kinds: []engine.Kind{
@@ -88,6 +93,9 @@ func newFixture(t *testing.T, s datastore.Store, audits AuditFunc) *fixture {
 }
 
 func (f *fixture) kind(name string) string { return f.domain + "." + name }
+
+// owner is the fixture domain's owner, as newFixture records it.
+func (f *fixture) owner() engine.Subject { return engine.Subject{Type: engine.Service, ID: f.domain} }
 
 // newTenantID returns a fresh tenant id shaped like an identity provider's
 // organization id, upper case included, since tenant ids are opaque.
@@ -108,14 +116,75 @@ func (f *fixture) mustWrite(t *testing.T, want uint64, fn func(datastore.TenantT
 }
 
 // wantErr runs fn as a tenant write and checks it fails with want and
-// changes nothing.
+// changes nothing: not the revision, the audit log or any of the tenant's
+// rows, even when fn changed some before it failed.
 func (f *fixture) wantErr(t *testing.T, want error, fn func(datastore.TenantTx) error) {
 	t.Helper()
 	n := len(f.audits(t, f.tenant))
+	before := policyOf(t, f.s, f.tenant)
 	if _, err := f.s.WriteTenant(t.Context(), f.tenant, actor, fn); !errors.Is(err, want) {
 		t.Fatalf("error = %v, want %v", err, want)
 	}
 	checkUnchanged(t, f.rev, f.revision(t), n, len(f.audits(t, f.tenant)))
+	checkSamePolicy(t, before, policyOf(t, f.s, f.tenant))
+}
+
+// tenantRows is everything stored for one tenant: the policy the snapshot
+// loads, and the records the management API reads, which add sources,
+// display names, emails, descriptions, external ids and who made each
+// binding.
+type tenantRows struct {
+	Policy   *engine.Tenant
+	Subjects []datastore.Subject
+	Groups   []datastore.Group
+	Roles    []datastore.Role
+	Bindings []datastore.Binding
+}
+
+// policyOf reads a tenant's rows, in an order that does not depend on how
+// the backend returned them.
+func policyOf(t *testing.T, r interface {
+	datastore.Reader
+	datastore.TenantReader
+}, tenant string,
+) tenantRows {
+	t.Helper()
+	p, err := r.LoadTenant(t.Context(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for s := range p.Memberships {
+		slices.Sort(p.Memberships[s])
+	}
+	slices.SortFunc(p.Bindings, func(a, b engine.Binding) int { return strings.Compare(a.ID, b.ID) })
+	rows := tenantRows{Policy: p}
+	all := datastore.Page{Limit: 100000}
+	if _, err := r.ReadTenant(t.Context(), tenant, func(tx datastore.TenantReadTx) error {
+		var err error
+		if rows.Subjects, _, err = tx.ListSubjects(t.Context(), "", all); err != nil {
+			return err
+		}
+		if rows.Groups, _, err = tx.ListGroups(t.Context(), "", all); err != nil {
+			return err
+		}
+		if rows.Roles, _, err = tx.ListRoles(t.Context(), all); err != nil {
+			return err
+		}
+		rows.Bindings, _, err = tx.ListBindings(t.Context(), datastore.BindingFilter{}, all)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+// checkSamePolicy fails when a refused write left any of the tenant's rows
+// changed.
+func checkSamePolicy(t *testing.T, before, after tenantRows) {
+	t.Helper()
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("a failed write changed the tenant's rows:\nbefore %+v\nafter  %+v", before, after)
+	}
 }
 
 // mustInstance runs fn as an instance write and checks it as checkChange
@@ -131,14 +200,17 @@ func (f *fixture) mustInstance(t *testing.T, want uint64, fn func(datastore.Inst
 }
 
 // instanceErr runs fn as an instance write and checks it fails with want and
-// changes nothing.
+// changes nothing: not the revision, the audit log or any kind.
 func (f *fixture) instanceErr(t *testing.T, want error, fn func(datastore.InstanceTx) error) {
 	t.Helper()
-	before, n := f.instanceRevision(t), len(f.audits(t, ""))
+	before, n, kinds := f.instanceRevision(t), len(f.audits(t, "")), f.kinds(t)
 	if _, err := f.s.WriteInstance(t.Context(), actor, fn); !errors.Is(err, want) {
 		t.Fatalf("error = %v, want %v", err, want)
 	}
 	checkUnchanged(t, before, f.instanceRevision(t), n, len(f.audits(t, "")))
+	if after := f.kinds(t); !reflect.DeepEqual(kinds, after) {
+		t.Fatalf("a failed instance write changed the kinds:\nbefore %+v\nafter  %+v", kinds, after)
+	}
 }
 
 // checkChange checks a write moved the revision from before by want, 1 for
@@ -280,7 +352,7 @@ func testEnsureTenant(t *testing.T, f *fixture) {
 
 	f.tenant = tenant
 	if d := f.check(t, user("anyone"), f.kind("pipeline"), engine.Read, ""); !d.Allowed {
-		t.Error("All members -> Viewer is missing: a new user cannot read")
+		t.Error("Everyone -> Viewer is missing: a new user cannot read")
 	}
 	if d := f.check(t, admin, f.kind("host"), engine.Update, "h1"); !d.Allowed {
 		t.Error("the first admin is not Admin")
@@ -565,16 +637,34 @@ func testBindings(t *testing.T, f *fixture) {
 		t.Run(name, func(t *testing.T) { f.wantErr(t, c.want, createBinding(t, c.spec)) })
 	}
 
+	// Only the domain's stored owner may purge, and a refused purge removes
+	// nothing.
+	for name, who := range map[string]engine.Subject{
+		"another service":         {Type: engine.Service, ID: "someone-else"},
+		"a user with the same id": {Type: engine.User, ID: f.domain},
+	} {
+		t.Run("purge by "+name, func(t *testing.T) {
+			f.wantErr(t, datastore.ErrNotOwner, func(tx datastore.TenantTx) error {
+				_, err := tx.PurgeResource(t.Context(), who, f.kind("pipeline"), "abc123")
+				return err
+			})
+		})
+	}
+	f.wantErr(t, datastore.ErrNotOwner, func(tx datastore.TenantTx) error {
+		_, err := tx.PurgeResource(t.Context(), f.owner(), "nodomain.pipeline", "abc123")
+		return err
+	})
+
 	// Purging a deleted resource removes its bindings; purging again is a no-op.
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
-		n, err := tx.PurgeResource(t.Context(), f.kind("pipeline"), "abc123")
+		n, err := tx.PurgeResource(t.Context(), f.owner(), f.kind("pipeline"), "abc123")
 		if err == nil && n != 1 {
 			t.Errorf("purged %d bindings, want 1", n)
 		}
 		return err
 	})
 	f.mustWrite(t, 0, func(tx datastore.TenantTx) error {
-		_, err := tx.PurgeResource(t.Context(), f.kind("pipeline"), "abc123")
+		_, err := tx.PurgeResource(t.Context(), f.owner(), f.kind("pipeline"), "abc123")
 		return err
 	})
 	if d := f.check(t, derek, f.kind("pipeline"), engine.Delete, "abc123"); d.Allowed {
@@ -596,7 +686,7 @@ func testGroups(t *testing.T, f *fixture) {
 		_, err = tx.CreateGroup(t.Context(), "ops")
 		return err
 	})
-	for _, name := range []string{"data-eng", "All members", "all members"} {
+	for _, name := range []string{"data-eng", "Everyone", "everyone"} {
 		f.wantErr(t, datastore.ErrConflict, func(tx datastore.TenantTx) error {
 			_, err := tx.CreateGroup(t.Context(), name)
 			return err
@@ -616,13 +706,13 @@ func testGroups(t *testing.T, f *fixture) {
 	f.mustWrite(t, 0, rename(g.ID, "data"))
 	f.wantErr(t, datastore.ErrConflict, rename(g.ID, "ops"))
 
-	var allMembers string
+	var everyone string
 	for id, group := range f.loadTenant(t).Groups {
 		if group.Builtin {
-			allMembers = id
+			everyone = id
 		}
 	}
-	f.wantErr(t, datastore.ErrReadOnly, rename(allMembers, "everyone"))
+	f.wantErr(t, datastore.ErrReadOnly, rename(everyone, "everyone"))
 
 	// Members: added once, skipped after; a missing subject fails the write.
 	members := []engine.Subject{derek}
@@ -663,9 +753,9 @@ func testGroups(t *testing.T, f *fixture) {
 	})
 	f.wantErr(t, datastore.ErrNotFound, func(tx datastore.TenantTx) error { return tx.RemoveMembers(t.Context(), g.ID, members) })
 
-	// All members is computed, so it takes no member writes and cannot go.
-	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.AddMembers(t.Context(), allMembers, members) })
-	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.DeleteGroup(t.Context(), allMembers) })
+	// Everyone is computed, so it takes no member writes and cannot go.
+	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.AddMembers(t.Context(), everyone, members) })
+	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error { return tx.DeleteGroup(t.Context(), everyone) })
 }
 
 func testSubjects(t *testing.T, f *fixture) {

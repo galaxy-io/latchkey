@@ -422,7 +422,7 @@ func (UnimplementedDomainServiceHandler) RestoreKind(context.Context, *connect.R
 
 // TenantServiceClient is a client for the latchkey.v1.TenantService service.
 type TenantServiceClient interface {
-	// Creates the tenant's revision row and binds All members to Viewer and
+	// Creates the tenant's revision row and binds Everyone to Viewer and
 	// the first Admin. A no-op when the tenant exists.
 	EnsureTenant(context.Context, *connect.Request[v1.EnsureTenantRequest]) (*connect.Response[v1.EnsureTenantResponse], error)
 }
@@ -459,7 +459,7 @@ func (c *tenantServiceClient) EnsureTenant(ctx context.Context, req *connect.Req
 
 // TenantServiceHandler is an implementation of the latchkey.v1.TenantService service.
 type TenantServiceHandler interface {
-	// Creates the tenant's revision row and binds All members to Viewer and
+	// Creates the tenant's revision row and binds Everyone to Viewer and
 	// the first Admin. A no-op when the tenant exists.
 	EnsureTenant(context.Context, *connect.Request[v1.EnsureTenantRequest]) (*connect.Response[v1.EnsureTenantResponse], error)
 }

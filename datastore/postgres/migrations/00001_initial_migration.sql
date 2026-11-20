@@ -65,7 +65,7 @@ CREATE TABLE roles (
 -- Built-in roles are shared by every tenant. Their permissions are computed
 -- from the registered kinds, never stored.
 INSERT INTO roles (id, tenant_id, name, builtin, description) VALUES
-  ('00000000-0000-0000-0000-000000000001', NULL, 'admin',   true, 'Every action on every kind, including latchkey.* kinds'),
+  ('00000000-0000-0000-0000-000000000001', NULL, 'admin',   true, 'Every action on every kind'),
   ('00000000-0000-0000-0000-000000000002', NULL, 'creator', true, 'Every action on every kind that is not admin only'),
   ('00000000-0000-0000-0000-000000000003', NULL, 'viewer',  true, 'Read on every kind that is not admin only');
 
@@ -93,7 +93,7 @@ CREATE TABLE groups (
   tenant_id      text NOT NULL,
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  -- The All members group is a 'builtin' row; its membership is computed
+  -- The Everyone group is a 'builtin' row; its membership is computed
   -- and never stored in group_members.
   source         text NOT NULL CHECK (source IN ('manual','directory','scim','builtin')),
   external_id    text,                        -- directory or SCIM id; directory groups upsert by it

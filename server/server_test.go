@@ -61,6 +61,16 @@ var (
 
 		"tenant-filament": {Subject: filament, Tenant: "acme"},
 		"tenant-ops":      {Subject: ops, Tenant: "acme"},
+
+		// ivan, initech's Admin, with a token from inside acme.
+		"ivan-in-acme": {Subject: ivan, Tenant: "acme"},
+
+		// Staff acting as derek, acme's Admin.
+		"derek-as-staff": {Subject: derek, Tenant: "acme", Impersonator: "staff:sam"},
+		// A user no seed stores, for tests that store her themselves.
+		"nora": {Subject: engine.Subject{Type: engine.User, ID: "nora"}, Tenant: "acme"},
+		// Staff acting as filament, the owner of the filament domain.
+		"filament-as-staff": {Subject: filament, Impersonator: "staff:sam"},
 	}
 	authority = server.Authority{
 		Owners:    map[string]engine.Subject{"filament": filament, "alchemy": alchemy},
@@ -69,11 +79,15 @@ var (
 )
 
 type api struct {
-	url     string
-	domains latchkeyv1connect.DomainServiceClient
-	tenants latchkeyv1connect.TenantServiceClient
-	authz   latchkeyv1connect.AuthorizationServiceClient
-	store   *sqlite.Store
+	url      string
+	domains  latchkeyv1connect.DomainServiceClient
+	tenants  latchkeyv1connect.TenantServiceClient
+	authz    latchkeyv1connect.AuthorizationServiceClient
+	roles    latchkeyv1connect.RoleServiceClient
+	bindings latchkeyv1connect.BindingServiceClient
+	groups   latchkeyv1connect.GroupServiceClient
+	subjects latchkeyv1connect.SubjectServiceClient
+	store    *sqlite.Store
 }
 
 // start serves the API over HTTP from a fresh SQLite store, with the
@@ -104,11 +118,15 @@ func start(t *testing.T, opts ...server.Option) api {
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return api{
-		url:     ts.URL,
-		domains: latchkeyv1connect.NewDomainServiceClient(ts.Client(), ts.URL),
-		tenants: latchkeyv1connect.NewTenantServiceClient(ts.Client(), ts.URL),
-		authz:   latchkeyv1connect.NewAuthorizationServiceClient(ts.Client(), ts.URL),
-		store:   store,
+		url:      ts.URL,
+		domains:  latchkeyv1connect.NewDomainServiceClient(ts.Client(), ts.URL),
+		tenants:  latchkeyv1connect.NewTenantServiceClient(ts.Client(), ts.URL),
+		authz:    latchkeyv1connect.NewAuthorizationServiceClient(ts.Client(), ts.URL),
+		roles:    latchkeyv1connect.NewRoleServiceClient(ts.Client(), ts.URL),
+		bindings: latchkeyv1connect.NewBindingServiceClient(ts.Client(), ts.URL),
+		groups:   latchkeyv1connect.NewGroupServiceClient(ts.Client(), ts.URL),
+		subjects: latchkeyv1connect.NewSubjectServiceClient(ts.Client(), ts.URL),
+		store:    store,
 	}
 }
 

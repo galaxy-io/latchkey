@@ -7,7 +7,7 @@ import (
 
 const (
 	acme         = "acme"
-	allMembersID = "g-all"
+	everyoneID   = "g-all"
 	dataEngID    = "g-data-eng"
 	editorRoleID = "r-pipeline-editor"
 	opRoleID     = "r-pipeline-operator"
@@ -22,7 +22,7 @@ var (
 
 // fixture is the worked example from docs/pages/guides/concepts/overview.mdx.
 // Derek holds a resource-scoped Pipeline editor role on pipeline abc123 and
-// reads everything else through the default All members -> Viewer binding.
+// reads everything else through the default Everyone -> Viewer binding.
 func fixture() *Snapshot {
 	all := []Action{Read, Create, Update, Delete, Invoke}
 	return &Snapshot{
@@ -44,8 +44,8 @@ func fixture() *Snapshot {
 					ci:         {Subject: ci, Active: true},
 				},
 				Groups: map[string]Group{
-					allMembersID: {ID: allMembersID, Name: "All members", Builtin: true},
-					dataEngID:    {ID: dataEngID, Name: "data-eng"},
+					everyoneID: {ID: everyoneID, Name: "Everyone", Builtin: true},
+					dataEngID:  {ID: dataEngID, Name: "data-eng"},
 				},
 				Memberships: map[Subject][]string{rickastley: {dataEngID}},
 				Roles: map[string]Role{
@@ -55,11 +55,11 @@ func fixture() *Snapshot {
 					}},
 				},
 				Bindings: []Binding{
-					{ID: "b-default-viewer", RoleID: ViewerRoleID, MemberType: MemberGroup, MemberID: allMembersID},
+					{ID: "b-default-viewer", RoleID: ViewerRoleID, MemberType: MemberGroup, MemberID: everyoneID},
 					{ID: "b-derek-abc123", RoleID: editorRoleID, MemberType: MemberUser, MemberID: "derek", Kind: "filament.pipeline", ResourceID: "abc123"},
 				},
 			},
-			"globex": {ID: "globex", Revision: 7, Groups: map[string]Group{allMembersID: {ID: allMembersID, Name: "All members", Builtin: true}}},
+			"globex": {ID: "globex", Revision: 7, Groups: map[string]Group{everyoneID: {ID: everyoneID, Name: "Everyone", Builtin: true}}},
 		},
 		InstanceRevision: 9,
 	}
@@ -199,7 +199,7 @@ func TestCustomRoles(t *testing.T) {
 func TestReadAndCreateNeedTenantScope(t *testing.T) {
 	s := fixture()
 	acmeT := s.Tenants[acme]
-	acmeT.Bindings = acmeT.Bindings[1:] // remove All members -> Viewer
+	acmeT.Bindings = acmeT.Bindings[1:] // remove Everyone -> Viewer
 	acmeT.Roles[opRoleID] = Role{ID: opRoleID, Name: "Pipeline operator", Permissions: []Permission{
 		{KindPattern: "filament.pipeline", Action: Read},
 		{KindPattern: "filament.pipeline", Action: Invoke},
@@ -228,7 +228,7 @@ func TestSubjects(t *testing.T) {
 
 	d := check(t, s, Request{Subject: newcomer, Kind: "filament.pipeline", Action: Read})
 	if !d.Allowed || !d.JustInTime {
-		t.Errorf("unseen user should be known, active and in All members: %+v", d)
+		t.Errorf("unseen user should be known, active and in Everyone: %+v", d)
 	}
 	if d := check(t, s, Request{Subject: Subject{Type: Service, ID: "stranger"}, Kind: "filament.pipeline", Action: Read}); d.Allowed || d.Reason != SubjectUnknown {
 		t.Errorf("unknown service: %+v", d)
@@ -304,10 +304,10 @@ func TestExplain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !e.Known || !e.Active || len(e.Bindings) != 2 || e.GroupIDs[0] != allMembersID {
+	if !e.Known || !e.Active || len(e.Bindings) != 2 || e.GroupIDs[0] != everyoneID {
 		t.Fatalf("explain derek: %+v", e)
 	}
-	if e.Bindings[0].ViaGroupID != allMembersID || e.Bindings[1].Role.Name != "Pipeline editor" {
+	if e.Bindings[0].ViaGroupID != everyoneID || e.Bindings[1].Role.Name != "Pipeline editor" {
 		t.Errorf("bindings: %+v", e.Bindings)
 	}
 	if e, _ := s.Explain(acme, Subject{Type: User, ID: "typo"}); e.Known {
@@ -365,15 +365,15 @@ func TestIsAdmin(t *testing.T) {
 		}
 	}
 
-	// Inactive subjects lose Admin, and All members holding Admin does not
+	// Inactive subjects lose Admin, and Everyone holding Admin does not
 	// make an unseen user an Admin.
 	acmeTenant.Subjects[derek] = SubjectRecord{Subject: derek, Active: false}
-	acmeTenant.Bindings = append(acmeTenant.Bindings, Binding{ID: "b-all-admin", RoleID: AdminRoleID, MemberType: MemberGroup, MemberID: allMembersID})
+	acmeTenant.Bindings = append(acmeTenant.Bindings, Binding{ID: "b-all-admin", RoleID: AdminRoleID, MemberType: MemberGroup, MemberID: everyoneID})
 	if s.IsAdmin(acme, derek) {
 		t.Error("an inactive subject is an Admin")
 	}
 	if s.IsAdmin(acme, newcomer) {
-		t.Error("an unseen user is an Admin through All members")
+		t.Error("an unseen user is an Admin through Everyone")
 	}
 }
 

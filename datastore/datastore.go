@@ -26,6 +26,7 @@ var (
 type Store interface {
 	Lifecycle
 	Reader
+	TenantReader
 	Writer
 }
 

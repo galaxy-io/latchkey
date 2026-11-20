@@ -9,40 +9,56 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
+	"github.com/galaxy-io/latchkey/datastore"
 )
 
 const (
 	// defaultPageSize applies when a pagination request omits a size.
 	defaultPageSize = 25
-	// maxPageSize caps the size a pagination request may ask for.
+	// maxPageSize caps the size a pagination request may ask for, and is
+	// the page a request with no pagination gets.
 	maxPageSize = 1000
 )
 
-// paginate cuts items to the page p asks for. A nil p means all of them. The
-// cursor is an offset, so items must be in a stable order.
-func paginate[T any](items []T, p *latchkeyv1.PaginationRequest) ([]T, *latchkeyv1.PaginationResponse, error) {
-	total := len(items)
-	resp := &latchkeyv1.PaginationResponse{Total: int32(total)} //nolint:gosec // a list holds far fewer than 2^31 items
+// pageOf reads a list request's pagination as a page, for every List RPC,
+// so they all agree on what a request means. No pagination asks for the
+// first maxPageSize items, never an unbounded list: the response's
+// next_cursor says whether more remain.
+func pageOf(p *latchkeyv1.PaginationRequest) (datastore.Page, error) {
 	if p == nil {
-		return items, resp, nil
+		return datastore.Page{Limit: maxPageSize}, nil
 	}
 	offset, err := decodeCursor(p.GetCursor())
 	if err != nil {
-		return nil, nil, err
+		return datastore.Page{}, invalid(err)
 	}
 	size := defaultPageSize
 	if n := int(p.GetPageSize()); n > 0 {
 		size = min(n, maxPageSize)
 	}
-	offset = min(offset, total)
-	end := min(offset+size, total)
-	if offset > 0 {
-		resp.PreviousCursor = proto.String(encodeCursor(max(offset-size, 0)))
+	return datastore.Page{Offset: offset, Limit: size}, nil
+}
+
+// pageResponse describes the page p of a list with total items, n of them
+// on this page.
+func pageResponse(p datastore.Page, n, total int) *latchkeyv1.PaginationResponse {
+	resp := &latchkeyv1.PaginationResponse{Total: int32(total)} //nolint:gosec // a tenant holds far fewer than 2^31 of anything
+	// A cursor past the end gives an empty page, whose previous page is the
+	// last full one, not another empty one.
+	if p.Offset > 0 {
+		resp.PreviousCursor = proto.String(encodeCursor(max(min(p.Offset, total)-p.Limit, 0)))
 	}
-	if end < total {
-		resp.NextCursor = proto.String(encodeCursor(end))
+	if p.Offset+n < total {
+		resp.NextCursor = proto.String(encodeCursor(p.Offset + n))
 	}
-	return items[offset:end], resp, nil
+	return resp
+}
+
+// slicePage cuts items, already in a stable order, to the page p. It is
+// for lists served from memory, such as the kinds in the snapshot.
+func slicePage[T any](items []T, p datastore.Page) []T {
+	start := min(p.Offset, len(items))
+	return items[start:min(start+p.Limit, len(items))]
 }
 
 // encodeCursor encodes an offset as an opaque cursor.

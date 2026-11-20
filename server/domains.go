@@ -58,13 +58,14 @@ func (d domainService) ListKinds(_ context.Context, req *connect.Request[latchke
 		kinds = append(kinds, k)
 	}
 	slices.SortFunc(kinds, func(a, b engine.Kind) int { return cmp.Compare(a.Name, b.Name) })
-	page, pagination, err := paginate(kinds, req.Msg.GetPagination())
+	p, err := pageOf(req.Msg.GetPagination())
 	if err != nil {
-		return nil, invalid(err)
+		return nil, err
 	}
+	page := slicePage(kinds, p)
 	resp := &latchkeyv1.ListKindsResponse{
 		Kinds:            make([]*latchkeyv1.Kind, len(page)),
-		Pagination:       pagination,
+		Pagination:       pageResponse(p, len(page), len(kinds)),
 		InstanceRevision: snap.InstanceRevision,
 	}
 	for i, k := range page {

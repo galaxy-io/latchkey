@@ -54,7 +54,7 @@ service DomainService {
 // TenantService provisions tenants. Called by operators, domain owners and
 // bootstrap.
 service TenantService {
-  // Creates the tenant's revision row and binds All members to Viewer and
+  // Creates the tenant's revision row and binds Everyone to Viewer and
   // the first Admin. A no-op when the tenant exists.
   rpc EnsureTenant(EnsureTenantRequest) returns (EnsureTenantResponse);
 }
@@ -87,7 +87,7 @@ service BindingService {
 
 // GroupService manages manual groups and their membership. Called by the
 // admin UI and CLI. Writes to directory groups return FAILED_PRECONDITION,
-// as do writes to the built-in All members group, whose membership is
+// as do writes to the built-in Everyone group, whose membership is
 // computed.
 service GroupService {
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);

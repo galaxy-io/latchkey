@@ -13,23 +13,22 @@ import (
 	"github.com/galaxy-io/latchkey/engine"
 )
 
-// AllMembers is the built-in group every tenant has.
-const AllMembers = "All members"
+// Everyone is the built-in group every tenant has.
+const Everyone = "Everyone"
 
 type tenantTx struct {
-	q      Queries
-	tenant string
-	actor  datastore.Actor
+	readTx
+	actor datastore.Actor
 	txState
 }
 
 var _ datastore.TenantTx = (*tenantTx)(nil)
 
-// provision creates a new tenant's All members group, its Viewer binding,
+// provision creates a new tenant's Everyone group, its Viewer binding,
 // and the first Admin, each audited as its own change.
 func (t *tenantTx) provision(ctx context.Context, firstAdmin *engine.Subject) error {
 	all := datastore.Group{
-		Group:  engine.Group{ID: uuid.NewString(), Name: AllMembers, Builtin: true},
+		Group:  engine.Group{ID: uuid.NewString(), Name: Everyone, Builtin: true},
 		Source: datastore.GroupBuiltin,
 	}
 	if err := t.q.InsertGroup(ctx, t.tenant, all); err != nil {
@@ -305,8 +304,16 @@ func (t *tenantTx) DeleteBinding(ctx context.Context, bindingID string) (err err
 	return nil
 }
 
-func (t *tenantTx) PurgeResource(ctx context.Context, kind, resourceID string) (_ int, err error) {
+func (t *tenantTx) PurgeResource(ctx context.Context, owner engine.Subject, kind, resourceID string) (_ int, err error) {
 	defer func() { t.track(err) }()
+	domain, _, _ := strings.Cut(kind, ".")
+	d, found, err := t.q.GetDomain(ctx, domain)
+	if err != nil {
+		return 0, err
+	}
+	if !found || d.Owner != owner {
+		return 0, fmt.Errorf("%w: %v does not own domain %q", datastore.ErrNotOwner, owner, domain)
+	}
 	n, err := t.q.PurgeResource(ctx, t.tenant, kind, resourceID)
 	if err != nil {
 		return 0, err
@@ -447,8 +454,8 @@ func (t *tenantTx) checkGroupName(ctx context.Context, name string) error {
 	if err := checkName("group", name); err != nil {
 		return err
 	}
-	if strings.EqualFold(name, AllMembers) {
-		return fmt.Errorf("%w: %q is built in", datastore.ErrConflict, AllMembers)
+	if strings.EqualFold(name, Everyone) {
+		return fmt.Errorf("%w: %q is built in", datastore.ErrConflict, Everyone)
 	}
 	taken, err := t.q.ManualGroupNamed(ctx, t.tenant, name)
 	if err != nil {

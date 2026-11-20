@@ -23,7 +23,7 @@ message Group {
 
 message CreateGroupRequest {
   string tenant = 1;
-  // "All members" is reserved.
+  // "Everyone" is reserved.
   string name = 2;
 }
 
@@ -55,6 +55,8 @@ message DeleteGroupResponse {
 message ListGroupsRequest {
   string tenant = 1;
   PaginationRequest pagination = 2;
+  // Optional search over the name, matching any part of it and ignoring
+  // the case of ASCII letters only.
   string search = 3;
 }
 

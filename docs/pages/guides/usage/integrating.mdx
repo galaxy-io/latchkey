@@ -329,7 +329,7 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
 - **Machine users.** The subject function returns a `service:` subject for
   machine users. Filament's Zitadel and Keycloak service accounts arrive as
   user ids, so its subject function checks the provider's machine-user marker
-  first. Otherwise they would land in All members.
+  first. Otherwise they would land in Everyone.
 - **Routes outside Connect.** Annotations cover Connect handlers only. Wrap a
   plain HTTP route, such as Alchemy's `POST /functions/<id>/invoke`, with
   `latchkey.HTTP(az, requirement, idFrom)`.

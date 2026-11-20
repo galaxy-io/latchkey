@@ -75,7 +75,7 @@ CREATE TABLE roles (
 CREATE UNIQUE INDEX roles_tenant_name ON roles (ifnull(tenant_id, ''), name);
 
 INSERT INTO roles (id, tenant_id, name, builtin, description) VALUES
-  ('00000000-0000-0000-0000-000000000001', NULL, 'admin',   1, 'Every action on every kind, including latchkey.* kinds'),
+  ('00000000-0000-0000-0000-000000000001', NULL, 'admin',   1, 'Every action on every kind'),
   ('00000000-0000-0000-0000-000000000002', NULL, 'creator', 1, 'Every action on every kind that is not admin only'),
   ('00000000-0000-0000-0000-000000000003', NULL, 'viewer',  1, 'Read on every kind that is not admin only');
 

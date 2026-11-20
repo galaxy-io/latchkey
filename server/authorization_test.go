@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -28,15 +30,15 @@ var (
 
 // acme is the tenant the authorization tests share. Filament has
 // registered pipelines and their runs, and retired filament.legacy. Derek is
-// acme's first Admin, every user reads through All members -> viewer, and
+// acme's first Admin, every user reads through Everyone -> viewer, and
 // Bob is a creator on pipeline p1 only. Eve has been deactivated, though her
 // token still works. Alice has never been seen.
 type acme struct {
 	api
 	rev        uint64 // acme's access revision once seeded
-	viewerID   string // the All members -> viewer binding
+	viewerID   string // the Everyone -> viewer binding
 	bobOnP1ID  string // bob's binding on p1
-	allMembers string // the All members group id
+	everyoneID string // the Everyone group id
 }
 
 func seedAcme(t *testing.T, opts ...server.Option) acme {
@@ -81,8 +83,8 @@ func seedAcme(t *testing.T, opts ...server.Option) acme {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, _ := tenant.AllMembers()
-	a.allMembers = all.ID
+	all, _ := tenant.Everyone()
+	a.everyoneID = all.ID
 	for _, b := range tenant.Bindings {
 		if b.RoleID == engine.ViewerRoleID {
 			a.viewerID = b.ID
@@ -123,7 +125,7 @@ func TestCheck(t *testing.T) {
 		binding string
 		reason  latchkeyv1.DenyReason
 	}{
-		{"an unseen user reads through All members", a.on(alice, pipeline, read, ""), true, a.viewerID, 0},
+		{"an unseen user reads through Everyone", a.on(alice, pipeline, read, ""), true, a.viewerID, 0},
 		{"viewer cannot update", a.on(alice, pipeline, update, "p1"), false, "", latchkeyv1.DenyReason_DENY_REASON_NO_BINDING},
 		{"creator on p1 updates p1", a.on(bob, pipeline, update, "p1"), true, a.bobOnP1ID, 0},
 		{"creator on p1 cannot update p2", a.on(bob, pipeline, update, "p2"), false, "", latchkeyv1.DenyReason_DENY_REASON_NO_BINDING},
@@ -264,7 +266,7 @@ func TestCheckReadsYourWrites(t *testing.T) {
 	other := a.on(alice, pipeline, read, "")
 	other.Tenant, other.MinRevision = "initech", 0
 	if d := a.check(t, "filament", other); !d.GetAllowed() {
-		t.Errorf("new tenant = %v, want allowed through its All members", d)
+		t.Errorf("new tenant = %v, want allowed through its Everyone", d)
 	}
 }
 
@@ -292,6 +294,44 @@ func TestJustInTimeUsersAreSaved(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("carol was never saved")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Staff acting as a product may check, but a check they make saves nobody,
+// since a caller acting as someone else may only read. The saver works
+// through its queue in order, so once a later user's save lands, an earlier
+// one would have too.
+func TestImpersonatedChecksSaveNobody(t *testing.T) {
+	a := seedAcme(t)
+	carol := engine.Subject{Type: engine.User, ID: "carol"}
+	dave := engine.Subject{Type: engine.User, ID: "dave"}
+	if d := a.check(t, "filament-as-staff", a.on(carol, pipeline, read, "")); !d.GetAllowed() {
+		t.Fatalf("decision = %v, want allowed through Everyone", d)
+	}
+	if _, err := a.authz.CheckBatch(t.Context(), as("filament-as-staff", &latchkeyv1.CheckBatchRequest{
+		Checks: []*latchkeyv1.CheckRequest{a.on(carol, pipeline, read, "")},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if d := a.check(t, "filament", a.on(dave, pipeline, read, "")); !d.GetAllowed() {
+		t.Fatalf("decision = %v, want allowed through Everyone", d)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tenant, err := a.store.LoadTenant(t.Context(), "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := tenant.Subjects[dave]; ok {
+			if _, saved := tenant.Subjects[carol]; saved {
+				t.Error("a check by staff acting as filament saved carol")
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("dave was never saved")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -425,6 +465,63 @@ func TestAuthorizationRules(t *testing.T) {
 	}
 }
 
+// security.mdx: a tenant's Admin may explain anyone in it. Whether the
+// caller is an Admin is read from the database, as the management API reads
+// it, so a revocation another replica wrote counts before this replica's
+// snapshot hears of it, and so does a new grant.
+func TestExplainOthersReadsAdminFromTheDatabase(t *testing.T) {
+	a := seedAcme(t)
+	a.check(t, "filament", a.on(alice, pipeline, read, "")) // caught up to the seed
+	explain := func(token string, about engine.Subject) error {
+		_, err := a.authz.ExplainAccess(t.Context(), as(token, &latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(about)}))
+		return err
+	}
+	if err := explain("derek", bob); err != nil {
+		t.Fatalf("acme's Admin explaining bob: %v", err)
+	}
+	if err := explain("bob", derek); codeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("bob, not an Admin, explaining derek: %v, want PermissionDenied", err)
+	}
+	// Another replica makes bob an Admin and revokes derek. This replica's
+	// snapshot has heard of neither.
+	if _, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		if _, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "admin", MemberType: engine.MemberUser, MemberID: bob.ID}); err != nil {
+			return err
+		}
+		bindings, _, err := tx.ListBindings(t.Context(), datastore.BindingFilter{Role: "admin", MemberType: engine.MemberUser, MemberID: derek.ID}, datastore.Page{Limit: 10})
+		if err != nil || len(bindings) != 1 {
+			return errors.Join(err, fmt.Errorf("derek's Admin bindings: %v", bindings))
+		}
+		return tx.DeleteBinding(t.Context(), bindings[0].ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := explain("derek", bob); codeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a revoked Admin explaining bob: %v, want PermissionDenied", err)
+	}
+	if err := explain("bob", derek); err != nil {
+		t.Errorf("a new Admin explaining derek: %v", err)
+	}
+	if err := explain("derek", derek); err != nil {
+		t.Errorf("derek explaining himself: %v", err)
+	}
+
+	// Everyone bound to Admin makes nora, unseen until now, an Admin as soon
+	// as she is stored, before the snapshot hears of either.
+	if _, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		if _, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "admin", MemberType: engine.MemberGroup, MemberID: a.everyoneID}); err != nil {
+			return err
+		}
+		_, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: engine.Subject{Type: engine.User, ID: "nora"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := explain("nora", bob); err != nil {
+		t.Errorf("a user made an Admin through Everyone explaining bob: %v", err)
+	}
+}
+
 func TestExplainAccess(t *testing.T) {
 	a := seedAcme(t)
 	a.check(t, "filament", a.on(alice, pipeline, read, "")) // caught up to the seed
@@ -440,15 +537,15 @@ func TestExplainAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !e.GetSubjectKnown() || !e.GetSubject().GetActive() || !slices.Contains(e.GetGroupIds(), a.allMembers) {
+	if !e.GetSubjectKnown() || !e.GetSubject().GetActive() || !slices.Contains(e.GetGroupIds(), a.everyoneID) {
 		t.Errorf("subject = known %v, %v, groups %v", e.GetSubjectKnown(), e.GetSubject(), e.GetGroupIds())
 	}
 	roles := map[string]*latchkeyv1.EffectiveBinding{}
 	for _, b := range e.GetBindings() {
 		roles[b.GetBinding().GetRole()] = b
 	}
-	if v := roles["viewer"]; v == nil || v.GetViaGroupId() != a.allMembers || v.GetBinding().GetScope().GetTenant() == nil {
-		t.Errorf("viewer binding = %v, want tenant scope through All members", v)
+	if v := roles["viewer"]; v == nil || v.GetViaGroupId() != a.everyoneID || v.GetBinding().GetScope().GetTenant() == nil {
+		t.Errorf("viewer binding = %v, want tenant scope through Everyone", v)
 	}
 	if c := roles["creator"]; c == nil || c.GetBinding().GetId() != a.bobOnP1ID ||
 		c.GetBinding().GetScope().GetResource().GetId() != "p1" || c.GetBinding().GetMember().GetSubject().GetId() != "bob" {
@@ -461,7 +558,7 @@ func TestExplainAccess(t *testing.T) {
 		t.Errorf("revision = %d, want %d", e.GetRevision(), a.rev)
 	}
 
-	// An unseen user is not known, still reads through All members, and is
+	// An unseen user is not known, still reads through Everyone, and is
 	// not saved for having been explained.
 	carol := engine.Subject{Type: engine.User, ID: "carol"}
 	e, err = explain(&latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(carol)})

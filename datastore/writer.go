@@ -10,11 +10,13 @@ import (
 
 // Write errors. Each maps to one Connect code.
 var (
-	ErrNotFound = errors.New("datastore: not found")      // NotFound
-	ErrConflict = errors.New("datastore: already exists") // AlreadyExists
-	ErrInvalid  = errors.New("datastore: invalid")        // InvalidArgument: a name, id, kind or scope the store cannot accept
-	ErrInUse    = errors.New("datastore: in use")         // FailedPrecondition: roles or bindings still depend on it
-	ErrReadOnly = errors.New("datastore: read only")      // FailedPrecondition: built in, or managed by directory sync
+	ErrNotFound  = errors.New("datastore: not found")      // NotFound
+	ErrConflict  = errors.New("datastore: already exists") // AlreadyExists
+	ErrInvalid   = errors.New("datastore: invalid")        // InvalidArgument: a name, id, kind or scope the store cannot accept
+	ErrInUse     = errors.New("datastore: in use")         // FailedPrecondition: roles or bindings still depend on it
+	ErrReadOnly  = errors.New("datastore: read only")      // FailedPrecondition: built in, or managed by directory sync
+	ErrLastAdmin = errors.New("datastore: last admin")     // FailedPrecondition: the write would leave the tenant with no Admin
+	ErrNotOwner  = errors.New("datastore: not the owner")  // PermissionDenied: not the stored owner of the domain
 )
 
 // Writer changes policy. Each Write method runs fn in one transaction and
@@ -27,12 +29,15 @@ var (
 // transaction method returned one, even one fn ignored. fn must not call
 // the store itself.
 type Writer interface {
-	// EnsureTenant provisions a tenant with All members -> Viewer, and Admin
+	// EnsureTenant provisions a tenant with Everyone -> Viewer, and Admin
 	// for firstAdmin when set. A no-op when the tenant exists. ErrInvalid for
 	// a tenant id ValidTenantID refuses or a firstAdmin that is not a subject.
 	EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor Actor) (created bool, revision uint64, err error)
 	// WriteTenant returns ErrTenantNotProvisioned for a tenant EnsureTenant
-	// has not provisioned.
+	// has not provisioned. It returns ErrLastAdmin, and writes nothing, when
+	// the tenant had an Admin before fn and has none after it, as
+	// TenantReadTx.IsAdmin counts them. A tenant that had no Admin, such as
+	// one provisioned without a first Admin, can still be written.
 	WriteTenant(ctx context.Context, tenantID string, actor Actor, fn func(TenantTx) error) (uint64, error)
 	// WriteInstance writes domains and kinds against the instance revision.
 	WriteInstance(ctx context.Context, actor Actor, fn func(InstanceTx) error) (uint64, error)
@@ -49,8 +54,11 @@ type DirectoryWriter interface {
 
 // TenantTx is a management write. Roles are referenced by name, as in the
 // API. Every method returns ErrNotFound for something it names that does not
-// exist, unless noted.
+// exist, unless noted. Its reads see the transaction's own changes, so a
+// write can check its caller in the transaction it writes in.
 type TenantTx interface {
+	TenantReadTx
+
 	// CreateRole returns ErrConflict for a taken or built-in name, and
 	// ErrInvalid for a permission on an unknown, retired, admin-only or
 	// latchkey kind.
@@ -69,10 +77,16 @@ type TenantTx interface {
 	CreateBinding(ctx context.Context, b BindingSpec) (Binding, error)
 	DeleteBinding(ctx context.Context, bindingID string) error
 	// PurgeResource deletes a deleted resource's bindings and returns how
-	// many. An unknown kind or resource purges nothing.
-	PurgeResource(ctx context.Context, kind, resourceID string) (int, error)
+	// many. owner must be the owner of the kind's domain as the database
+	// last recorded it, read in the same transaction, or it returns
+	// ErrNotOwner, also for a kind whose domain has no owner. Within a
+	// domain, an unknown kind or resource purges nothing. Every server
+	// records its LATCHKEY_DOMAINS when it starts, so this narrows a rolling
+	// owner change to the servers that started last, but does not replace
+	// the caller's own check against its configuration.
+	PurgeResource(ctx context.Context, owner engine.Subject, kind, resourceID string) (int, error)
 
-	// Group writes return ErrReadOnly for directory groups and All members.
+	// Group writes return ErrReadOnly for directory groups and Everyone.
 	CreateGroup(ctx context.Context, name string) (Group, error)
 	RenameGroup(ctx context.Context, groupID, name string) (Group, error)
 	// DeleteGroup returns ErrInUse while the group has bindings.

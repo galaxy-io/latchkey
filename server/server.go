@@ -35,9 +35,10 @@ type Authority struct {
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
-// the snapshot, and the write path.
+// the snapshot, the management API's reads, and the write path.
 type Store interface {
 	datastore.Reader
+	datastore.TenantReader
 	datastore.Writer
 }
 
@@ -176,6 +177,10 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(latchkeyv1connect.NewDomainServiceHandler(domainService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewTenantServiceHandler(tenantService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewAuthorizationServiceHandler(authorizationService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewRoleServiceHandler(roleService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewBindingServiceHandler(bindingService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewGroupServiceHandler(groupService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewSubjectServiceHandler(subjectService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the
@@ -193,14 +198,13 @@ func (s *Server) reloadKinds(ctx context.Context, rev uint64) {
 	}
 }
 
-// reloadTenant is reloadKinds for one tenant and its access revision.
+// reloadTenant is reloadKinds for one tenant and its access revision. It
+// waits through the snapshot's AtLeast, so concurrent writes to one tenant
+// share one load instead of queuing one each.
 func (s *Server) reloadTenant(ctx context.Context, tenantID string, rev uint64) {
-	if t, ok := s.snap.Current().Tenants[tenantID]; ok && t.Revision >= rev {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reloadTimeout)
 	defer cancel()
-	if err := s.snap.ReloadTenant(ctx, tenantID); err != nil {
+	if _, err := s.snap.AtLeast(ctx, tenantID, rev, 0); err != nil {
 		slog.ErrorContext(ctx, "reload after write failed", "tenant", tenantID, "error", err)
 	}
 }

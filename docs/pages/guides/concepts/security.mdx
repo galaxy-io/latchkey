@@ -35,7 +35,11 @@ Two ship built in, and a deployment can supply its own.
   itself, must be an active subject of that tenant. That is a known subject
   or a user signing in for the first time, whom checks treat as known. A
   deactivated subject is refused even while its token is still valid. An
-  Admin must also be known. Instance-level
+  Admin must also be known.
+- Whether a caller is the tenant's Admin is read from the database in the
+  same transaction as each management request, and before explaining
+  another subject's access, never from a replica's snapshot. A revoked Admin
+  is refused from the next request on, on every replica. Instance-level
   callers, which are domain owners, the directory owner and operators, are
   identified by their authenticated service identity and are not tenant
   subjects.
@@ -71,8 +75,14 @@ with the actor `config`. To move a domain to a new identity, change the
 variable and redeploy. A domain removed from the variable can no longer
 register, but its kinds and bindings keep working until an operator retires
 the kinds. During a rolling deploy, old and new replicas briefly accept
-different owners. That is harmless because registration only adds and is
-ordered by version.
+different owners. That is harmless for registration, which only adds and is
+ordered by version. Purging bindings cannot be undone, so a purge also checks
+the owner the domains table records, in the same transaction, as well as the
+answering replica's own configuration. Every replica records its owners when
+it starts, so once a new replica has started, the former owner can purge
+nothing on any replica, until a replica with the old configuration starts
+again, as in a rollback. Finish a rollout before relying on the move, and
+roll back an owner change with a new deploy rather than old pods.
 
 ### Domain authority covers the whole install
 
@@ -131,14 +141,23 @@ most one reload.
 ## Impersonation
 
 When staff act as a subject, the check carries an `actor`. Until
-capabilities are designed, a check with an actor allows only `read`, and
-management writes are denied. The audit log records the staff member.
+capabilities are designed, a check with an actor allows only `read`. A caller
+acting as someone else may make read calls only: every write is denied,
+whether it manages a tenant, registers a domain, provisions a tenant or
+purges a resource's bindings, and their checks never save a user seen for
+the first time. Management reads are allowed. The audit log records the
+staff member.
 
 ## Admin UI
 
 The UI holds no authorization logic. Write-time validation, the guard against
 removing the last Admin and the read-only rules for directory records all
-come back from the server as errors. The UI keeps its token in memory and
+come back from the server as errors. A management write that would leave a
+tenant with no active Admin is refused with `FAILED_PRECONDITION`, whether it
+deletes a binding, deactivates a subject or removes one from a group. A
+tenant that never had an Admin can still be written, so a product can purge
+its bindings. Directory sync is not held to the guard, since the directory
+is the source of truth. The UI keeps its token in memory and
 sends it as a bearer header. It sets no cookies, so a cross-site request
 carries no credentials. Management paths send no CORS headers, and the page
 ships a strict Content Security Policy.
