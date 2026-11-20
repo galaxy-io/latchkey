@@ -87,6 +87,7 @@ type api struct {
 	bindings latchkeyv1connect.BindingServiceClient
 	groups   latchkeyv1connect.GroupServiceClient
 	subjects latchkeyv1connect.SubjectServiceClient
+	audit    latchkeyv1connect.AuditServiceClient
 	store    *sqlite.Store
 }
 
@@ -126,6 +127,7 @@ func start(t *testing.T, opts ...server.Option) api {
 		bindings: latchkeyv1connect.NewBindingServiceClient(ts.Client(), ts.URL),
 		groups:   latchkeyv1connect.NewGroupServiceClient(ts.Client(), ts.URL),
 		subjects: latchkeyv1connect.NewSubjectServiceClient(ts.Client(), ts.URL),
+		audit:    latchkeyv1connect.NewAuditServiceClient(ts.Client(), ts.URL),
 		store:    store,
 	}
 }

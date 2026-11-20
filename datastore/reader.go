@@ -2,6 +2,7 @@ package datastore
 
 import (
 	"context"
+	"time"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -56,6 +57,51 @@ type TenantReadTx interface {
 	ListSubjects(ctx context.Context, search string, p Page) ([]Subject, int, error)
 	// GetSubject returns one subject, or ErrNotFound.
 	GetSubject(ctx context.Context, s engine.Subject) (Subject, error)
+
+	// ListAudit lists the tenant's audit entries f matches, newest first.
+	// Entries one transaction wrote share a time, so their order breaks by
+	// id, the newest written first. The total counts every match in the
+	// retained log, so each call costs a scan of the tenant's entries since
+	// f.Since, and more with an entity, which no index covers.
+	ListAudit(ctx context.Context, f AuditFilter, p Page) ([]AuditEntry, int, error)
+}
+
+// InstanceAuditReader reads the instance-level audit entries, the writes to
+// domains and kinds, which belong to no tenant.
+type InstanceAuditReader interface {
+	// ListInstanceAudit lists the instance-level entries f matches, in one
+	// read-only transaction, in ListAudit's order. It never lists a
+	// tenant's entries.
+	ListInstanceAudit(ctx context.Context, f AuditFilter, p Page) ([]AuditEntry, int, error)
+}
+
+// AuditFilter narrows an audit list. Its zero value matches every entry.
+// Set fields must all match.
+type AuditFilter struct {
+	// Since keeps the entries written at or after it. Zero is no limit.
+	Since time.Time
+	// Actor keeps one actor's entries, compared exactly, such as
+	// "user:derek".
+	Actor string
+	// Entity keeps the entries whose operation is that entity's, the part
+	// before the first dot, such as "binding" for "binding.create".
+	Entity string
+}
+
+// AuditEntry is one write as the audit log records it.
+type AuditEntry struct {
+	ID string
+	// Tenant is empty for an instance-level write.
+	Tenant string
+	// Revision is the tenant revision the write produced, or the instance
+	// revision.
+	Revision     uint64
+	Actor        string
+	Impersonator string
+	Operation    string
+	// Before and After are JSON objects, nil where the change has none.
+	Before, After []byte
+	CreatedAt     time.Time
 }
 
 // Page is one page of a list: Offset rows are skipped and at most Limit are

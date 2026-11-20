@@ -11,7 +11,7 @@
 --   latchkey_owner     LOGIN    owns schema latchkey and every object in it;
 --                               runs migrations and audit pruning
 --   latchkey_app       LOGIN    runtime role: read and write on policy
---                               tables, insert only on audit_log, no DDL
+--                               tables, read and insert on audit_log, no DDL
 --   latchkey_purger    NOLOGIN  EXECUTE on latchkey.purge_resource only;
 --                               granted to each product role
 

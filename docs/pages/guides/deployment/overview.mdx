@@ -69,7 +69,7 @@ crossing is `latchkey.purge_resource()`.
 | Role | Login | Privileges |
 | --- | --- | --- |
 | `latchkey_owner` | Yes | Owns the `latchkey` schema and every object in it, and runs migrations and audit pruning |
-| `latchkey_app` | Yes | The runtime role, with read and write on policy tables, insert only on the audit log, and no DDL |
+| `latchkey_app` | Yes | The runtime role, with read and write on policy tables, read and insert on the audit log but never update or delete, and no DDL |
 | `latchkey_purger` | No | `EXECUTE` on `latchkey.purge_resource` only, granted to each product role that shares the database, such as `filament_app` |
 
 - Create the schema and roles once with `datastore/postgres/install.sql`.
