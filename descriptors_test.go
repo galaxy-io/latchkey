@@ -16,9 +16,10 @@ import (
 // svc describes a test service. Methods take a test.v1.Req unless they name
 // another input.
 type svc struct {
-	name    string
-	kinds   []*latchkeyv1.Kind
-	methods []rpc
+	name      string
+	kinds     []*latchkeyv1.Kind
+	methods   []rpc
+	newOption protowire.Number // an option this SDK has no type for, when set
 }
 
 type rpc struct {
@@ -27,7 +28,8 @@ type rpc struct {
 	requires      []*latchkeyv1.Requirement
 	public        bool
 	authenticated bool
-	setPublic     bool // set public to its value even when false
+	setPublic     bool             // set public to its value even when false
+	newOption     protowire.Number // an option this SDK has no type for, when set
 	clientStream  bool
 	serverStream  bool
 }
@@ -106,6 +108,9 @@ func services(t *testing.T, specs ...svc) []protoreflect.ServiceDescriptor {
 		if len(s.kinds) > 0 {
 			proto.SetExtension(sd.Options, latchkeyv1.E_Kind, s.kinds)
 		}
+		if s.newOption != 0 {
+			sd.Options.ProtoReflect().SetUnknown(optionField(s.newOption))
+		}
 		for _, m := range s.methods {
 			in := m.input
 			if in == "" {
@@ -132,6 +137,9 @@ func services(t *testing.T, specs ...svc) []protoreflect.ServiceDescriptor {
 			if m.authenticated {
 				proto.SetExtension(md.Options, latchkeyv1.E_Authenticated, true)
 			}
+			if m.newOption != 0 {
+				md.Options.ProtoReflect().SetUnknown(optionField(m.newOption))
+			}
 			sd.Method = append(sd.Method, md)
 		}
 		fdp.Service = append(fdp.Service, sd)
@@ -154,6 +162,12 @@ func services(t *testing.T, specs ...svc) []protoreflect.ServiceDescriptor {
 		out = append(out, fd.Services().Get(i))
 	}
 	return out
+}
+
+// optionField is an option encoded with no type to decode it, as a newer
+// options.proto, or another library's, would leave it.
+func optionField(n protowire.Number) []byte {
+	return protowire.AppendVarint(protowire.AppendTag(nil, n, protowire.VarintType), 1)
 }
 
 // withUnknownField adds field 99 to an annotation, as a newer options.proto

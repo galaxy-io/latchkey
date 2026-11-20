@@ -33,8 +33,10 @@ Each page also counts every matching entry in the retained log, and the
 entity filter is not indexed, so a long retention makes pages slower. A page
 holds at most 1000 entries. An entry's time is when its transaction began on
 Postgres, so a write that commits slowly can appear behind entries already
-read. To follow the log with `since`, start each read a little before the
-newest entry seen and skip the ids already read.
+read. Following the log with `since`, starting each read a little before the
+newest entry seen and skipping the ids already read, is best effort: a write
+whose transaction ran longer than that overlap can be missed. To collect every
+entry, also read the whole retained log again from time to time.
 
 ## Health probes
 

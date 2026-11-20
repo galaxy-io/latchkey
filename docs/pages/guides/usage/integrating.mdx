@@ -159,6 +159,9 @@ go reg.PushUntilDone(ctx, domains) // a DomainServiceClient, retried until it su
 
 `NewRegistration` checks every annotation once and refuses to start the
 product when any is wrong. The error lists every problem, not only the first.
+Annotations are judged against the domain, so with an empty or invalid domain
+it checks no service or retirement, and reports those problems once the domain
+is fixed.
 
 - A method has none of `requires`, `public: true` and `authenticated: true`,
   or more than one.
@@ -186,8 +189,10 @@ product when any is wrong. The error lists every problem, not only the first.
   checks fit it.
 - `resolve_parent` names a kind no service declares or a kind that does not
   descend from the requirement's kind, or sits on `read` or `create`.
-- An annotation carries fields the SDK does not know, because the product's
-  protos were built against a newer `options.proto`. Upgrade the SDK.
+- An annotation carries fields the SDK does not know, or a file, service or
+  method carries a Latchkey option it does not know (field numbers 50001 to
+  50099), because the product's protos were built against a newer
+  `options.proto`. Upgrade the SDK.
 - A retired kind or action is still declared or belongs to another domain,
   `WithRetiredActions` names no actions, or a kind is given to both
   `WithRetiredKinds` and `WithRetiredActions`.
@@ -201,12 +206,13 @@ product when any is wrong. The error lists every problem, not only the first.
 `PushUntilDone` calls `RegisterDomain` and retries every failure, waiting 1
 second and then twice as long each time, up to 30 seconds. It returns once a
 push succeeds or its context ends, and makes no call once the context has
-ended. Each attempt gets 10 seconds, so a server that takes the call and
-never answers costs one attempt. A failed push never crashes the
-product, even one whose registrar panics. A failure that needs a fix, such as
-a domain with no owner, an invalid push or a panicking registrar, is logged
-as an error, and other failures as warnings.
-`reg.Ready()` reports whether a push has succeeded, so the product's
+ended. Each attempt gets 10 seconds, so a server that takes the call and never
+answers costs one attempt. A registrar of your own must return once its
+context ends, or `PushUntilDone`, and a shutdown waiting for it, cannot
+return. A failed push never crashes the product, even one whose registrar
+panics. A failure that needs a fix, such as a domain with no owner, an invalid
+push or a panicking registrar, is logged as an error, and other failures as
+warnings. `reg.Ready()` reports whether a push has succeeded, so the product's
 readiness probe waits for it. `reg.Push` pushes once, for a product that
 handles retries itself.
 

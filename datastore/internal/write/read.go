@@ -30,8 +30,12 @@ func NewReader(run func(ctx context.Context, fn func(Queries) error) error) Read
 
 // ReadTenant runs fn over one tenant; see datastore.TenantReader.
 func (r Reader) ReadTenant(ctx context.Context, tenantID string, fn func(datastore.TenantReadTx) error) (uint64, error) {
-	var rev int64
+	var (
+		rev   int64
+		fnErr error // returned as fn gave it, unwrapped by the backend
+	)
 	err := r.run(ctx, func(q Queries) error {
+		fnErr = nil
 		if !datastore.ValidTenantID(tenantID) {
 			return fmt.Errorf("%w: %q", datastore.ErrTenantNotProvisioned, tenantID)
 		}
@@ -45,8 +49,12 @@ func (r Reader) ReadTenant(ctx context.Context, tenantID string, fn func(datasto
 		if !found {
 			return fmt.Errorf("%w: %s", datastore.ErrTenantNotProvisioned, tenantID)
 		}
-		return fn(readTx{q: q, tenant: tenantID})
+		fnErr = fn(readTx{q: q, tenant: tenantID})
+		return fnErr
 	})
+	if fnErr != nil {
+		return 0, fnErr
+	}
 	if err != nil {
 		return 0, err
 	}
