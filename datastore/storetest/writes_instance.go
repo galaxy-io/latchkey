@@ -113,6 +113,19 @@ func testRetiring(t *testing.T, f *fixture) {
 		t.Errorf("pipeline actions after retiring create and delete = %v", k.Actions)
 	}
 	f.pushErr(t, datastore.ErrInvalid, retire(f.kind("host"), engine.Read, engine.Update))
+	f.pushErr(t, datastore.ErrInvalid, retire("other.thing", engine.Read))
+	for _, name := range []string{f.domain + ".Bad", f.domain + ".", f.domain + ".a.b"} {
+		f.pushErr(t, datastore.ErrInvalid, retire(name, engine.Read))
+		f.pushErr(t, datastore.ErrInvalid, datastore.DomainSpec{Version: "v1.1.0", RetiredKinds: []string{name}})
+	}
+
+	// A kind this store never saw, as on a fresh install, retires as a no-op,
+	// so a product that once retired it still registers.
+	f.push(t, 0, retire(f.kind("never"), engine.Read))
+	f.push(t, 0, datastore.DomainSpec{Version: "v1.1.0", RetiredKinds: []string{f.kind("never")}})
+	if _, ok := f.kinds(t)[f.kind("never")]; ok {
+		t.Error("retiring an unknown kind created it")
+	}
 
 	retireKind := func(kind string) datastore.DomainSpec {
 		return datastore.DomainSpec{Version: "v1.1.0", RetiredKinds: []string{kind}}

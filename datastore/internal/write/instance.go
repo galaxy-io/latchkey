@@ -191,12 +191,17 @@ func (t *instanceTx) parentsFirst(ctx context.Context, pushed map[string]engine.
 // retire applies a push's retired actions and kinds, refusing an action a
 // custom role names exactly, or a kind a role or binding names. A binding
 // whose role no longer grants anything on the kind is left to deny.
+// Retiring a kind of the domain that was never stored changes nothing, so a
+// product that once retired a kind still registers on a fresh install.
 func (t *instanceTx) retire(ctx context.Context, d datastore.DomainSpec) (bool, error) {
 	changed := false
 	for _, name := range slices.Sorted(maps.Keys(d.RetiredActions)) {
-		before, err := t.kindOf(ctx, d.Name, name)
+		before, found, err := t.kindOf(ctx, d.Name, name)
 		if err != nil {
 			return false, err
+		}
+		if !found {
+			continue
 		}
 		next := before
 		next.Actions = slices.DeleteFunc(slices.Clone(before.Actions), func(a engine.Action) bool {
@@ -227,11 +232,11 @@ func (t *instanceTx) retire(ctx context.Context, d datastore.DomainSpec) (bool, 
 		changed = true
 	}
 	for _, name := range d.RetiredKinds {
-		before, err := t.kindOf(ctx, d.Name, name)
+		before, found, err := t.kindOf(ctx, d.Name, name)
 		if err != nil {
 			return false, err
 		}
-		if before.Retired {
+		if !found || before.Retired {
 			continue
 		}
 		inUse, err := t.q.KindInUse(ctx, name)
@@ -283,16 +288,14 @@ func (t *instanceTx) setRetired(ctx context.Context, before engine.Kind, retired
 	return nil
 }
 
-// kindOf finds a kind that belongs to domain.
-func (t *instanceTx) kindOf(ctx context.Context, domain, name string) (engine.Kind, error) {
-	k, found, err := t.q.GetKind(ctx, name)
-	if err != nil {
-		return engine.Kind{}, err
+// kindOf finds a kind of domain by name. A name that is not
+// <domain>.<type> is invalid. A valid name never stored is not found.
+func (t *instanceTx) kindOf(ctx context.Context, domain, name string) (engine.Kind, bool, error) {
+	typ, ok := strings.CutPrefix(name, domain+".")
+	if !ok || !nameRE.MatchString(typ) {
+		return engine.Kind{}, false, fmt.Errorf("%w: kind %q is not in domain %q", datastore.ErrInvalid, name, domain)
 	}
-	if !found || k.Domain() != domain {
-		return engine.Kind{}, fmt.Errorf("%w: kind %q is not in domain %q", datastore.ErrInvalid, name, domain)
-	}
-	return k, nil
+	return t.q.GetKind(ctx, name)
 }
 
 func checkDomainName(name string) error {
