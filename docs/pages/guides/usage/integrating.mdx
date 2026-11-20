@@ -136,10 +136,10 @@ domain name. It can also write `latchkey.manifest.json` for
 
 ## Register at startup
 
-Products import the SDK as `latchkeysdk`.
+The SDK is the module's root package, `latchkey`.
 
 ```go
-import latchkeysdk "github.com/galaxy-io/latchkey/sdk"
+import "github.com/galaxy-io/latchkey"
 ```
 
 The product passes its service list explicitly, so the SDK never scans protos
@@ -148,7 +148,7 @@ pulled in from dependencies. Each product registers one domain, such as
 it starts. Latchkey never pulls.
 
 ```go
-reg, err := latchkeysdk.NewRegistration("filament", version, []protoreflect.ServiceDescriptor{
+reg, err := latchkey.NewRegistration("filament", version, []protoreflect.ServiceDescriptor{
     ingestionv1.File_ingestion_v1_service_proto.Services().ByName("IngestionService"),
     metricsv1.File_metrics_v1_metrics_proto.Services().ByName("MetricsService"),
     authv1.File_auth_v1_service_proto.Services().ByName("AuthService"),
@@ -191,7 +191,9 @@ product when any is wrong. The error lists every problem, not only the first.
 - A retired kind or action is still declared or belongs to another domain,
   `WithRetiredActions` names no actions, or a kind is given to both
   `WithRetiredKinds` and `WithRetiredActions`.
-- The domain, version or service list is empty, or a service is nil.
+- The domain, version or service list is empty, a service is nil, the
+  domain is not a lowercase name or is `latchkey`, or the version is not
+  semver (`1.4.2` or `v1.4.2`).
 - Two different descriptors of one service are passed, as when an older
   vendored copy of a proto is loaded next to the current one. The same
   descriptor passed twice is fine.
@@ -218,8 +220,8 @@ version.
   old pods restarting during a rollout cannot flip a kind back.
 - A push from the newest version can add kinds and actions and change a
   kind's attributes. Actions are removed only through
-  `latchkeysdk.WithRetiredActions`, and never while a custom role names them.
-  Kinds are retired with `latchkeysdk.WithRetiredKinds`, and never while a
+  `latchkey.WithRetiredActions`, and never while a custom role names them.
+  Kinds are retired with `latchkey.WithRetiredKinds`, and never while a
   role or binding names them. Until those are removed in the admin UI or CLI,
   the push fails with `FAILED_PRECONDITION`, `PushUntilDone` keeps retrying
   and the product stays unready. A binding left granting nothing denies.
@@ -230,16 +232,16 @@ version.
 ## Install the interceptor
 
 <Note>
-The interceptor, `latchkeysdk.HTTP` and `sdktest.AssertMuxCovered` are
+The interceptor, `latchkey.HTTP` and `latchkeytest.AssertMuxCovered` are
 planned and not in the SDK yet. This section describes how they will work.
 </Note>
 
 ```go
-ic, err := latchkeysdk.NewInterceptor(az,                                // latchkey.Authorizer, remote or embedded
-    latchkeysdk.WithTenantFunc(tenantFromContext),                     // platform or IdP tenant id
-    latchkeysdk.WithSubjectFunc(resolveSubject),                       // user:<id>, or service:<id> for machine users
-    latchkeysdk.WithParentResolver("filament.run", runs.PipelineIDForRun),
-    latchkeysdk.WithDecisionCacheTTL(2*time.Second),
+ic, err := latchkey.NewInterceptor(az,          // latchkey.Authorizer, remote or embedded
+    latchkey.WithTenantFunc(tenantFromContext), // platform or IdP tenant id
+    latchkey.WithSubjectFunc(resolveSubject),   // user:<id>, or service:<id> for machine users
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkey.WithDecisionCacheTTL(2*time.Second),
 )
 if err != nil { log.Fatal(err) } // unannotated methods fail here, at startup
 mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithInterceptors(ic)))
@@ -250,7 +252,7 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
     The SDK reads the service descriptors the product passed in. Any method
     without `requires`, `public: true` or `authenticated: true` stops startup.
     Registration hands back the handler option, so a handler cannot be
-    mounted without the interceptor. `sdktest.AssertMuxCovered` fails a
+    mounted without the interceptor. `latchkeytest.AssertMuxCovered` fails a
     test when a mounted Connect path belongs to an unregistered service.
   </Step>
   <Step title="Each request">
@@ -330,7 +332,7 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
   first. Otherwise they would land in All members.
 - **Routes outside Connect.** Annotations cover Connect handlers only. Wrap a
   plain HTTP route, such as Alchemy's `POST /functions/<id>/invoke`, with
-  `latchkeysdk.HTTP(az, requirement, idFrom)`.
+  `latchkey.HTTP(az, requirement, idFrom)`.
 
 ## Turning it on
 
@@ -354,14 +356,14 @@ so the SDK passes every request through, exactly as today.
 
 ## Adoption checklist
 
-Items that name the interceptor, its options, `latchkeysdk.HTTP` or
-`sdktest` apply once those ship.
+Items that name the interceptor, its options, `latchkey.HTTP` or
+`latchkeytest` apply once those ship.
 
 - [ ] Every service declares its kinds, and every RPC has `requires`, `public` or `authenticated`.
 - [ ] A parent resolver for every child kind used with `resolve_parent`.
 - [ ] The subject function maps machine users to `service:` subjects.
 - [ ] The tenant function returns the platform or IdP tenant id.
-- [ ] Every route outside Connect is wrapped with `latchkeysdk.HTTP`.
-- [ ] `sdktest.AssertMuxCovered` runs in the server's tests.
+- [ ] Every route outside Connect is wrapped with `latchkey.HTTP`.
+- [ ] `latchkeytest.AssertMuxCovered` runs in the server's tests.
 - [ ] Embedded on Postgres, `latchkeypg.PurgeResource` runs inside each delete transaction and the product role holds `latchkey_purger`.
 - [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote` or `embedded`.
