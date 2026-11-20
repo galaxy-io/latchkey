@@ -144,12 +144,12 @@ type ListAuditEntriesRequest struct {
 	// operators only.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// Optional filters.
-	Since      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
-	Actor      string                 `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
-	Pagination *PaginationRequest     `protobuf:"bytes,4,opt,name=pagination,proto3" json:"pagination,omitempty"`
+	Since *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
+	Actor string                 `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
 	// What the write changed, the part of an operation before the dot, such
 	// as "binding" or "role".
-	Entity        string `protobuf:"bytes,5,opt,name=entity,proto3" json:"entity,omitempty"`
+	Entity        string             `protobuf:"bytes,4,opt,name=entity,proto3" json:"entity,omitempty"`
+	Pagination    *PaginationRequest `protobuf:"bytes,5,opt,name=pagination,proto3" json:"pagination,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -205,18 +205,18 @@ func (x *ListAuditEntriesRequest) GetActor() string {
 	return ""
 }
 
-func (x *ListAuditEntriesRequest) GetPagination() *PaginationRequest {
-	if x != nil {
-		return x.Pagination
-	}
-	return nil
-}
-
 func (x *ListAuditEntriesRequest) GetEntity() string {
 	if x != nil {
 		return x.Entity
 	}
 	return ""
+}
+
+func (x *ListAuditEntriesRequest) GetPagination() *PaginationRequest {
+	if x != nil {
+		return x.Pagination
+	}
+	return nil
 }
 
 type ListAuditEntriesResponse struct {
@@ -292,11 +292,11 @@ const file_latchkey_v1_audit_proto_rawDesc = "" +
 	"\x17ListAuditEntriesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12\x14\n" +
-	"\x05actor\x18\x03 \x01(\tR\x05actor\x12>\n" +
+	"\x05actor\x18\x03 \x01(\tR\x05actor\x12\x16\n" +
+	"\x06entity\x18\x04 \x01(\tR\x06entity\x12>\n" +
 	"\n" +
-	"pagination\x18\x04 \x01(\v2\x1e.latchkey.v1.PaginationRequestR\n" +
-	"pagination\x12\x16\n" +
-	"\x06entity\x18\x05 \x01(\tR\x06entity\"\x8e\x01\n" +
+	"pagination\x18\x05 \x01(\v2\x1e.latchkey.v1.PaginationRequestR\n" +
+	"pagination\"\x8e\x01\n" +
 	"\x18ListAuditEntriesResponse\x121\n" +
 	"\aentries\x18\x01 \x03(\v2\x17.latchkey.v1.AuditEntryR\aentries\x12?\n" +
 	"\n" +
