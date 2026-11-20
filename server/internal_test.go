@@ -534,3 +534,57 @@ func TestExplainOthersWithoutTheDatabaseIsUnavailable(t *testing.T) {
 		t.Errorf("explaining bob with no database: %v, want Unavailable", err)
 	}
 }
+
+// The instance's audit log is for operators even if the rule map let
+// someone else through: the handler checks again.
+func TestInstanceAuditChecksOperatorItself(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ops := engine.Subject{Type: engine.Service, ID: "ops"}
+	filament := engine.Subject{Type: engine.Service, ID: "filament"}
+	s, err := New(t.Context(), store, noCallers{}, Authority{Operators: []engine.Subject{ops}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := func(caller identity.Caller) error {
+		ctx := context.WithValue(t.Context(), callerKey{}, caller)
+		_, err := auditService{s}.ListAuditEntries(ctx, connect.NewRequest(&latchkeyv1.ListAuditEntriesRequest{}))
+		return err
+	}
+	if err := list(identity.Caller{Subject: ops}); err != nil {
+		t.Errorf("an operator: %v", err)
+	}
+	for why, caller := range map[string]identity.Caller{
+		"a domain owner":                 {Subject: filament},
+		"an operator's id from a tenant": {Subject: ops, Tenant: "acme"},
+		"no caller":                      {},
+	} {
+		if err := list(caller); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: %v, want PermissionDenied", why, err)
+		}
+	}
+}
+
+// A stored payload that is not a JSON object fails the entry, and so the
+// call, rather than show the entry without it.
+func TestAuditPayloadMustBeAnObject(t *testing.T) {
+	entry := datastore.AuditEntry{ID: "1", Operation: "group.create", After: []byte(`{"name":"ops","size":2}`)}
+	got, err := protoAuditEntry(entry)
+	if err != nil || got.GetAfter().GetFields()["name"].GetStringValue() != "ops" || got.GetBefore() != nil {
+		t.Errorf("an object payload = %v, %v", got, err)
+	}
+	for _, bad := range []string{`null`, `[1]`, `"text"`, `{`, `{"a":"\ud800"}`} {
+		if _, err := protoAuditEntry(datastore.AuditEntry{ID: "1", Before: []byte(bad)}); err == nil {
+			t.Errorf("before %s was accepted", bad)
+		}
+		if _, err := protoAuditEntry(datastore.AuditEntry{ID: "1", After: []byte(bad)}); err == nil {
+			t.Errorf("after %s was accepted", bad)
+		}
+	}
+}

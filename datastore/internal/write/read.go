@@ -16,7 +16,10 @@ type Reader struct {
 	run func(ctx context.Context, fn func(Queries) error) error
 }
 
-var _ datastore.TenantReader = Reader{}
+var (
+	_ datastore.TenantReader        = Reader{}
+	_ datastore.InstanceAuditReader = Reader{}
+)
 
 // NewReader returns a Reader that runs each read through run, which must
 // call fn in one transaction that sees one consistent state of the
@@ -27,8 +30,12 @@ func NewReader(run func(ctx context.Context, fn func(Queries) error) error) Read
 
 // ReadTenant runs fn over one tenant; see datastore.TenantReader.
 func (r Reader) ReadTenant(ctx context.Context, tenantID string, fn func(datastore.TenantReadTx) error) (uint64, error) {
-	var rev int64
+	var (
+		rev   int64
+		fnErr error // returned as fn gave it, unwrapped by the backend
+	)
 	err := r.run(ctx, func(q Queries) error {
+		fnErr = nil
 		if !datastore.ValidTenantID(tenantID) {
 			return fmt.Errorf("%w: %q", datastore.ErrTenantNotProvisioned, tenantID)
 		}
@@ -42,12 +49,37 @@ func (r Reader) ReadTenant(ctx context.Context, tenantID string, fn func(datasto
 		if !found {
 			return fmt.Errorf("%w: %s", datastore.ErrTenantNotProvisioned, tenantID)
 		}
-		return fn(readTx{q: q, tenant: tenantID})
+		fnErr = fn(readTx{q: q, tenant: tenantID})
+		return fnErr
 	})
+	if fnErr != nil {
+		return 0, fnErr
+	}
 	if err != nil {
 		return 0, err
 	}
 	return uint64(rev), nil //nolint:gosec // revisions start at zero and only grow
+}
+
+// ListInstanceAudit lists the instance-level audit entries; see
+// datastore.InstanceAuditReader.
+func (r Reader) ListInstanceAudit(ctx context.Context, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error) {
+	if err := checkPage(p); err != nil {
+		return nil, 0, err
+	}
+	var (
+		entries []datastore.AuditEntry
+		total   int
+	)
+	err := r.run(ctx, func(q Queries) error {
+		var err error
+		entries, total, err = q.ListInstanceAudit(ctx, f, p)
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return entries, total, nil
 }
 
 // readTx is a tenant's reads inside one transaction, read-only or a write.
@@ -146,6 +178,13 @@ func (t readTx) GetSubject(ctx context.Context, s engine.Subject) (datastore.Sub
 		return datastore.Subject{}, fmt.Errorf("%w: subject %v", datastore.ErrNotFound, s)
 	}
 	return subject, nil
+}
+
+func (t readTx) ListAudit(ctx context.Context, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error) {
+	if err := checkPage(p); err != nil {
+		return nil, 0, err
+	}
+	return t.q.ListTenantAudit(ctx, t.tenant, f, p)
 }
 
 // asciiLower lowers a search's ASCII letters only. The queries fold only

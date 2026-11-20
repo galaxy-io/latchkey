@@ -10,10 +10,12 @@ import "latchkey/v1/common.proto";
 // what its interceptor enforces. See
 // docs/pages/guides/usage/integrating.mdx.
 //
-// Field numbers 50001-50004 sit in the range protobuf reserves for in-house
-// use. Register numbers in protobuf's global extension registry before the
-// first public release, so Latchkey options cannot collide with another
-// library's.
+// Latchkey options use field numbers 50001 to 50099, in the range protobuf
+// reserves for in-house use. The SDK refuses a number in that range it does
+// not know, so a product built against a newer options.proto fails at
+// startup instead of losing an option. Register the range in protobuf's
+// global extension registry before the first public release, so Latchkey
+// options cannot collide with another library's.
 
 extend google.protobuf.ServiceOptions {
   // The kinds this service's RPCs act on. The first is the default kind for

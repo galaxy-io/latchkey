@@ -32,7 +32,10 @@ message ListAuditEntriesRequest {
   // Optional filters.
   google.protobuf.Timestamp since = 2;
   string actor = 3;
-  PaginationRequest pagination = 4;
+  // What the write changed, the part of an operation before the dot, such
+  // as "binding" or "role".
+  string entity = 4;
+  PaginationRequest pagination = 5;
 }
 
 message ListAuditEntriesResponse {

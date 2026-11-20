@@ -105,6 +105,23 @@ var rules = map[string]access{
 	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       reads(inTenant),
 	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       writes(inTenant),
 	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: writes(inTenant),
+
+	latchkeyv1connect.AuditServiceListAuditEntriesProcedure: reads(auditReader),
+}
+
+// auditReader allows a tenant's log to a caller inside that tenant, whom
+// the handler then requires to be its Admin, and the instance's log, which
+// a request asks for by naming no tenant, to an operator. An operator does
+// not read a tenant's log, nor a tenant's Admin the instance's.
+func auditReader(s *Server, c call) bool {
+	req, ok := c.msg.(*latchkeyv1.ListAuditEntriesRequest)
+	if !ok {
+		return false
+	}
+	if req.GetTenant() == "" {
+		return operator(s, c)
+	}
+	return inTenant(s, c)
 }
 
 // inTenant allows a caller acting from inside the tenant its request names.

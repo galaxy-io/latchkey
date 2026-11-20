@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/galaxy-io/latchkey/datastore"
@@ -183,4 +184,85 @@ func (q queries) ListSubjects(ctx context.Context, tenant, search string, p data
 	}
 	total, err := q.q.CountSubjects(ctx, sqlcgen.CountSubjectsParams{TenantID: tenant, Search: search})
 	return subjects, int(total), err
+}
+
+// auditTime is created_at's format, '%Y-%m-%dT%H:%M:%fZ': milliseconds, UTC.
+const auditTime = "2006-01-02T15:04:05.000Z"
+
+// auditSince is since in created_at's format. A time between two
+// milliseconds rounds up, so no entry the log shows as earlier is kept.
+func auditSince(since time.Time) string {
+	if since.IsZero() {
+		return ""
+	}
+	since = since.UTC()
+	ms := since.Truncate(time.Millisecond)
+	if ms.Before(since) {
+		ms = ms.Add(time.Millisecond)
+	}
+	return ms.Format(auditTime)
+}
+
+func (q queries) ListTenantAudit(ctx context.Context, tenant string, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error) {
+	lim, off := page(p)
+	since := auditSince(f.Since)
+	rows, err := q.q.ListTenantAuditPage(ctx, sqlcgen.ListTenantAuditPageParams{
+		TenantID: tenant, Since: since, Actor: f.Actor, Entity: f.Entity, Off: off, Lim: lim,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	entries, err := auditEntries(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := q.q.CountTenantAudit(ctx, sqlcgen.CountTenantAuditParams{TenantID: tenant, Since: since, Actor: f.Actor, Entity: f.Entity})
+	return entries, int(total), err
+}
+
+func (q queries) ListInstanceAudit(ctx context.Context, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error) {
+	lim, off := page(p)
+	since := auditSince(f.Since)
+	rows, err := q.q.ListInstanceAuditPage(ctx, sqlcgen.ListInstanceAuditPageParams{
+		Since: since, Actor: f.Actor, Entity: f.Entity, Off: off, Lim: lim,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	entries, err := auditEntries(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := q.q.CountInstanceAudit(ctx, sqlcgen.CountInstanceAuditParams{Since: since, Actor: f.Actor, Entity: f.Entity})
+	return entries, int(total), err
+}
+
+func auditEntries(rows []*sqlcgen.AuditLog) ([]datastore.AuditEntry, error) {
+	entries := make([]datastore.AuditEntry, 0, len(rows))
+	for _, r := range rows {
+		created, err := time.Parse(time.RFC3339Nano, r.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("audit entry %d created_at: %w", r.ID, err)
+		}
+		entries = append(entries, datastore.AuditEntry{
+			ID:           strconv.FormatInt(r.ID, 10),
+			Tenant:       r.TenantID.String,
+			Revision:     uint64(r.Revision), //nolint:gosec // revisions start at zero and only grow
+			Actor:        r.Actor,
+			Impersonator: r.Impersonator.String,
+			Operation:    r.Operation,
+			Before:       jsonOf(r.Before),
+			After:        jsonOf(r.After),
+			CreatedAt:    created,
+		})
+	}
+	return entries, nil
+}
+
+// jsonOf is a stored JSON object, nil when there is none.
+func jsonOf(s sql.NullString) []byte {
+	if !s.Valid {
+		return nil
+	}
+	return []byte(s.String)
 }

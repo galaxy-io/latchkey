@@ -3,8 +3,11 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/datastore/internal/write"
@@ -179,4 +182,62 @@ func (q queries) ListSubjects(ctx context.Context, tenant, search string, p data
 	}
 	total, err := q.q.CountSubjects(ctx, sqlcgen.CountSubjectsParams{TenantID: tenant, Search: search})
 	return subjects, int(total), err
+}
+
+func (q queries) ListTenantAudit(ctx context.Context, tenant string, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error) {
+	lim, off := page(p)
+	since := auditSince(f.Since)
+	rows, err := q.q.ListTenantAuditPage(ctx, sqlcgen.ListTenantAuditPageParams{
+		TenantID: tenant, Since: since, Actor: f.Actor, Entity: f.Entity, Off: off, Lim: lim,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := q.q.CountTenantAudit(ctx, sqlcgen.CountTenantAuditParams{TenantID: tenant, Since: since, Actor: f.Actor, Entity: f.Entity})
+	return auditEntries(rows), int(total), err
+}
+
+func (q queries) ListInstanceAudit(ctx context.Context, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error) {
+	lim, off := page(p)
+	since := auditSince(f.Since)
+	rows, err := q.q.ListInstanceAuditPage(ctx, sqlcgen.ListInstanceAuditPageParams{
+		Since: since, Actor: f.Actor, Entity: f.Entity, Off: off, Lim: lim,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := q.q.CountInstanceAudit(ctx, sqlcgen.CountInstanceAuditParams{Since: since, Actor: f.Actor, Entity: f.Entity})
+	return auditEntries(rows), int(total), err
+}
+
+// auditSince is since as a timestamptz, which holds microseconds. A time
+// between two microseconds rounds up, so no entry the log shows as earlier
+// is kept. pgx would round it down.
+func auditSince(since time.Time) pgtype.Timestamptz {
+	if since.IsZero() {
+		return pgtype.Timestamptz{}
+	}
+	us := since.Truncate(time.Microsecond)
+	if us.Before(since) {
+		us = us.Add(time.Microsecond)
+	}
+	return pgtype.Timestamptz{Time: us, Valid: true}
+}
+
+func auditEntries(rows []*sqlcgen.AuditLog) []datastore.AuditEntry {
+	entries := make([]datastore.AuditEntry, 0, len(rows))
+	for _, r := range rows {
+		entries = append(entries, datastore.AuditEntry{
+			ID:           strconv.FormatInt(r.ID, 10),
+			Tenant:       r.TenantID.String,
+			Revision:     uint64(r.Revision), //nolint:gosec // revisions start at zero and only grow
+			Actor:        r.Actor,
+			Impersonator: r.Impersonator.String,
+			Operation:    r.Operation,
+			Before:       r.Before,
+			After:        r.After,
+			CreatedAt:    r.CreatedAt.Time,
+		})
+	}
+	return entries
 }

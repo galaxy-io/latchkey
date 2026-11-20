@@ -27,6 +27,7 @@ type Store interface {
 	Lifecycle
 	Reader
 	TenantReader
+	InstanceAuditReader
 	Writer
 }
 

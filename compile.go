@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -123,7 +124,13 @@ func (c *compiler) compile(services []protoreflect.ServiceDescriptor) {
 			c.fail("", "two different descriptors of service %s were passed", s.FullName())
 		}
 	}
+	files := map[protoreflect.FileDescriptor]bool{}
 	for _, s := range unique {
+		if f := s.ParentFile(); f != nil && !files[f] {
+			files[f] = true
+			c.checkNewOptions(string(f.Path()), f.Options())
+		}
+		c.checkNewOptions(string(s.FullName()), s.Options())
 		c.readKinds(s)
 	}
 	c.checkParents()
@@ -232,6 +239,9 @@ func (c *compiler) compileMethod(s protoreflect.ServiceDescriptor, md protorefle
 	m := &method{procedure: procedure, desc: md}
 	var reqs []*latchkeyv1.Requirement
 	var public, authenticated bool
+	if !c.checkNewOptions(procedure, md.Options()) {
+		return
+	}
 	if opts := md.Options(); opts != nil {
 		reqs, _ = proto.GetExtension(opts, latchkeyv1.E_Requires).([]*latchkeyv1.Requirement)
 		public, _ = proto.GetExtension(opts, latchkeyv1.E_Public).(bool)
@@ -506,6 +516,40 @@ func (c *compiler) descends(child, ancestor string) bool {
 func (c *compiler) ownKind(name string) bool {
 	typ, ok := strings.CutPrefix(name, c.domain+".")
 	return ok && namePattern.MatchString(typ)
+}
+
+// Latchkey's options use field numbers firstOption to lastOption, those it
+// has now and those to come (options.proto).
+const firstOption, lastOption = 50001, 50099
+
+// checkNewOptions refuses options carrying a Latchkey option this SDK has
+// no type for, as when the product's protos were built against a newer
+// options.proto. Its generated code leaves such an option undecoded, so it
+// would otherwise be dropped, and it could narrow access. It reports whether
+// opts is clean.
+func (c *compiler) checkNewOptions(at string, opts proto.Message) bool {
+	if opts == nil {
+		return true
+	}
+	b := opts.ProtoReflect().GetUnknown()
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			c.fail(at, "has options this SDK cannot read, so upgrade the SDK")
+			return false
+		}
+		m := protowire.ConsumeFieldValue(num, typ, b[n:])
+		if m < 0 {
+			c.fail(at, "has options this SDK cannot read, so upgrade the SDK")
+			return false
+		}
+		if num >= firstOption && num <= lastOption {
+			c.fail(at, "has Latchkey option %d, which this SDK does not know, so upgrade the SDK", num)
+			return false
+		}
+		b = b[n+m:]
+	}
+	return true
 }
 
 // unknown reports whether an annotation carries fields this SDK's

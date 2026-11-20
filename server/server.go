@@ -35,10 +35,12 @@ type Authority struct {
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
-// the snapshot, the management API's reads, and the write path.
+// the snapshot, the management API's reads, the instance's audit log, and
+// the write path.
 type Store interface {
 	datastore.Reader
 	datastore.TenantReader
+	datastore.InstanceAuditReader
 	datastore.Writer
 }
 
@@ -181,6 +183,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(latchkeyv1connect.NewBindingServiceHandler(bindingService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewGroupServiceHandler(groupService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewSubjectServiceHandler(subjectService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewAuditServiceHandler(auditService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

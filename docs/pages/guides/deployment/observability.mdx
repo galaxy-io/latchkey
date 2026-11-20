@@ -20,6 +20,24 @@ months with owner credentials. On SQLite it deletes old rows and needs write
 access to `latchkey.db`. Retention is a Helm value, 400 days by
 default.
 
+`AuditService.ListAuditEntries` reads the log, newest first. The admin UI
+and the planned `latchkey audit` command read it this way. A tenant's Admin
+reads that tenant's entries, checked in the same transaction as the read, so
+a revoked Admin reads nothing more. An operator reads the instance's entries,
+the writes to domains and kinds, by naming no tenant. Neither reads the
+other's. Entries can be narrowed to those since a time, by one actor, or for
+one entity, the part of an operation before the first dot, such as `binding`
+for `binding.create`.
+
+Each page also counts every matching entry in the retained log, and the
+entity filter is not indexed, so a long retention makes pages slower. A page
+holds at most 1000 entries. An entry's time is when its transaction began on
+Postgres, so a write that commits slowly can appear behind entries already
+read. Following the log with `since`, starting each read a little before the
+newest entry seen and skipping the ids already read, is best effort: a write
+whose transaction ran longer than that overlap can be missed. To collect every
+entry, also read the whole retained log again from time to time.
+
 ## Health probes
 
 The server answers the Kubernetes probes on its API port.

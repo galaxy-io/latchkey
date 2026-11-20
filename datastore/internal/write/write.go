@@ -80,6 +80,11 @@ type Queries interface {
 	ListGroupMembers(ctx context.Context, tenant, groupID string, p datastore.Page) ([]engine.Subject, int, error)
 	ListActiveUsers(ctx context.Context, tenant string, p datastore.Page) ([]engine.Subject, int, error)
 	ListSubjects(ctx context.Context, tenant, search string, p datastore.Page) ([]datastore.Subject, int, error)
+	// ListTenantAudit lists a tenant's audit entries, newest first.
+	ListTenantAudit(ctx context.Context, tenant string, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error)
+	// ListInstanceAudit lists the instance-level audit entries, those no
+	// tenant's write made, newest first.
+	ListInstanceAudit(ctx context.Context, f datastore.AuditFilter, p datastore.Page) ([]datastore.AuditEntry, int, error)
 }
 
 // Audit is one audit log entry.

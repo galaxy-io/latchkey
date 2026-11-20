@@ -60,8 +60,8 @@ func readRevision(t *testing.T, r datastore.TenantReader) {
 		}
 	}
 	stop := errors.New("stop")
-	if _, err := r.ReadTenant(ctx, Acme, func(datastore.TenantReadTx) error { return stop }); !errors.Is(err, stop) {
-		t.Errorf("fn's error came back as %v", err)
+	if _, err := r.ReadTenant(ctx, Acme, func(datastore.TenantReadTx) error { return stop }); err != stop { //nolint:errorlint // the contract is fn's error unchanged
+		t.Errorf("fn's error came back as %v, want it unchanged", err)
 	}
 }
 

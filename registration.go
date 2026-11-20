@@ -12,7 +12,6 @@
 package latchkey
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,7 +32,9 @@ import (
 
 // DomainRegistrar is the one RPC registration needs.
 // latchkeyv1connect.DomainServiceClient satisfies it, and embedded mode
-// supplies one that runs in process.
+// supplies one that runs in process. RegisterDomain must return soon after
+// its context ends: PushUntilDone's per-attempt deadline and its shutdown
+// both rely on that, and it never starts another attempt while one runs.
 type DomainRegistrar interface {
 	RegisterDomain(context.Context, *connect.Request[latchkeyv1.RegisterDomainRequest]) (*connect.Response[latchkeyv1.RegisterDomainResponse], error)
 }
@@ -98,7 +99,9 @@ type Registration struct {
 // push older than the newest it has seen.
 //
 // An error means the annotations are wrong and the product must refuse to
-// start. It lists every problem, not only the first.
+// start. It lists every problem, not only the first. With an invalid domain
+// it checks no service or retirement, since every kind is judged against
+// the domain.
 func NewRegistration(domain, version string, services []protoreflect.ServiceDescriptor, opts ...Option) (*Registration, error) {
 	var o options
 	for _, opt := range opts {
@@ -193,9 +196,8 @@ func (r *Registration) Push(ctx context.Context, d DomainRegistrar) (err error) 
 // is retried like any outage. A nil d is logged and returns at once, and so
 // does an ended ctx, before any attempt.
 func (r *Registration) PushUntilDone(ctx context.Context, d DomainRegistrar) {
-	log := cmp.Or(r.log, slog.Default())
 	if d == nil {
-		log.ErrorContext(ctx, "latchkey: registering the domain has no DomainRegistrar", "domain", r.push.GetDomain())
+		r.logger().ErrorContext(ctx, "latchkey: registering the domain has no DomainRegistrar", "domain", r.push.GetDomain())
 		return
 	}
 	wait := r.firstWait
@@ -208,13 +210,23 @@ func (r *Registration) PushUntilDone(ctx context.Context, d DomainRegistrar) {
 		if needsAFix(err) {
 			level = slog.LevelError
 		}
-		log.Log(ctx, level, "latchkey: registering the domain failed, retrying",
+		r.logger().Log(ctx, level, "latchkey: registering the domain failed, retrying",
 			"domain", r.push.GetDomain(), "retry_in", wait, "error", err)
 		if !r.sleep(ctx, wait) {
 			return
 		}
 		wait = min(2*wait, r.longestWait)
 	}
+}
+
+// logger is the logger for the next message: r.log, or slog's default as it
+// is now, so a product that sets its default after starting the push still
+// gets the messages.
+func (r *Registration) logger() *slog.Logger {
+	if r.log != nil {
+		return r.log
+	}
+	return slog.Default()
 }
 
 // attempt is one Push under its own deadline.

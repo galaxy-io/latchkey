@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -310,6 +311,14 @@ var refusals = []refusal{
 		want: []string{"/test.v1.S/M: checks ACTION_INVOKE on child kind filament.step directly (check filament.pipeline with resolve_parent: filament.step instead)"},
 	},
 	{
+		name: "a newer Latchkey option on a method", specs: method1(rpc{name: "M", public: true, newOption: 50005}),
+		want: []string{"/test.v1.Extra/M: has Latchkey option 50005, which this SDK does not know, so upgrade the SDK"},
+	},
+	{
+		name: "a newer Latchkey option on a service", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(kind("filament.thing", read))}, methods: []rpc{{name: "M", public: true}}, newOption: 50099}),
+		want: []string{"test.v1.S: has Latchkey option 50099, which this SDK does not know, so upgrade the SDK"},
+	},
+	{
 		name: "unknown field on a requirement", specs: method1(rpc{name: "M", requires: req(withUnknownField(needs(read, "")))}),
 		want: []string{"/test.v1.Extra/M: has fields this SDK does not know, so upgrade the SDK"},
 	},
@@ -607,6 +616,17 @@ func TestRegistrationVersions(t *testing.T) {
 	for _, v := range []string{"latest", "1.4.2.1", "vv1.2.3", " 1.2.3", "1.4.2 ", "01.2.3", "V1.2.3", "v"} {
 		if _, err := NewRegistration("filament", v, services(t, ingestion()...)); err == nil || !strings.Contains(err.Error(), "is not semver") {
 			t.Errorf("version %q: %v, want it refused as not semver", v, err)
+		}
+	}
+}
+
+// Options of other libraries that this SDK has no type for are not
+// Latchkey's to judge, on either side of Latchkey's range.
+func TestRegistrationIgnoresOtherOptions(t *testing.T) {
+	for _, n := range []protowire.Number{50000, 50100, 60000} {
+		specs := with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(kind("filament.thing", read))}, methods: []rpc{{name: "M", public: true, newOption: n}}, newOption: n})
+		if _, err := NewRegistration("filament", "1.0.0", services(t, specs...)); err != nil {
+			t.Errorf("option %d: %v", n, err)
 		}
 	}
 }

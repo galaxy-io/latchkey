@@ -52,6 +52,8 @@ func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 		"last admin":            testLastAdmin,
 		"admins not counted":    testAdminsThatDoNotCount,
 		"admins through groups": testAdminsThroughGroups,
+		"audit reads":           testAuditReads,
+		"instance audit reads":  testInstanceAuditReads,
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) { test(t, newFixture(t, s, audits)) })

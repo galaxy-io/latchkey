@@ -1,10 +1,14 @@
 package latchkey
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"log"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,8 +25,9 @@ type registrar struct {
 	failures int
 	calls    []time.Time
 	got      []*latchkeyv1.RegisterDomainRequest
-	block    bool // wait for the context instead of answering
-	mutate   bool // change the request it was handed, as a careless registrar might
+	block    bool   // wait for the context instead of answering
+	mutate   bool   // change the request it was handed, as a careless registrar might
+	onCall   func() // runs at the start of each call
 }
 
 var errDown = connect.NewError(connect.CodeUnavailable, errors.New("latchkey is down"))
@@ -32,8 +37,11 @@ func (f *registrar) RegisterDomain(ctx context.Context, req *connect.Request[lat
 	f.calls = append(f.calls, time.Now())
 	n := len(f.calls)
 	f.got = append(f.got, req.Msg)
-	block, mutate := f.block, f.mutate
+	block, mutate, onCall := f.block, f.mutate, f.onCall
 	f.mu.Unlock()
+	if onCall != nil {
+		onCall()
+	}
 	if mutate {
 		req.Msg.Kinds = nil
 		req.Msg.Domain = "changed"
@@ -52,6 +60,22 @@ func (f *registrar) RegisterDomain(ctx context.Context, req *connect.Request[lat
 	return connect.NewResponse(&latchkeyv1.RegisterDomainResponse{Changed: true}), nil
 }
 
+// waitForCalls waits until f has had n calls. It fails the test if
+// PushUntilDone, signalling done, returns first, or after five seconds.
+func (f *registrar) waitForCalls(t *testing.T, n int, done <-chan struct{}) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for f.count() < n {
+		select {
+		case <-done:
+			t.Fatalf("PushUntilDone returned after %d calls, want at least %d", f.count(), n)
+		case <-deadline:
+			t.Fatalf("%d calls after 5s, want %d", f.count(), n)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
 func (f *registrar) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -67,6 +91,45 @@ func newTestRegistration(t *testing.T) *Registration {
 	r.firstWait, r.longestWait = 5*time.Millisecond, 20*time.Millisecond
 	r.log = slog.New(slog.DiscardHandler)
 	return r
+}
+
+// With no logger of its own, a Registration logs to slog's default as it is
+// at each message, so a product that sets its default while the push is
+// retrying still sees the later failures.
+func TestPushLogsToTheCurrentDefault(t *testing.T) {
+	r := newTestRegistration(t)
+	r.log = nil
+	// slog.SetDefault also redirects the log package, so restore both.
+	old, w, flags := slog.Default(), log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		slog.SetDefault(old)
+		log.SetOutput(w)
+		log.SetFlags(flags)
+	})
+	var mu sync.Mutex
+	var before, after bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewTextHandler(lockedWriter{&mu, &before}, nil)))
+	f := &registrar{failures: 1, onCall: func() {
+		slog.SetDefault(slog.New(slog.NewTextHandler(lockedWriter{&mu, &after}, nil)))
+	}}
+	r.PushUntilDone(t.Context(), f)
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(after.String(), "registering the domain failed") || before.Len() != 0 {
+		t.Errorf("the failure went to the earlier default (%q), not the current one (%q)", before.String(), after.String())
+	}
+}
+
+// lockedWriter serializes writes to w.
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 func TestPush(t *testing.T) {
@@ -168,9 +231,7 @@ func TestPushUntilDoneStopsWithItsContext(t *testing.T) {
 		r.PushUntilDone(ctx, f)
 		close(done)
 	}()
-	for f.count() < 3 {
-		time.Sleep(time.Millisecond)
-	}
+	f.waitForCalls(t, 3, done)
 	cancel()
 	select {
 	case <-done:
@@ -197,9 +258,7 @@ func TestPushUntilDoneStopsDuringAPush(t *testing.T) {
 		r.PushUntilDone(ctx, f)
 		close(done)
 	}()
-	for f.count() < 1 {
-		time.Sleep(time.Millisecond)
-	}
+	f.waitForCalls(t, 1, done)
 	cancel()
 	select {
 	case <-done:
