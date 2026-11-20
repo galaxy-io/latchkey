@@ -16,6 +16,7 @@ var (
 	ErrInUse     = errors.New("datastore: in use")         // FailedPrecondition: roles or bindings still depend on it
 	ErrReadOnly  = errors.New("datastore: read only")      // FailedPrecondition: built in, or managed by directory sync
 	ErrLastAdmin = errors.New("datastore: last admin")     // FailedPrecondition: the write would leave the tenant with no Admin
+	ErrNotOwner  = errors.New("datastore: not the owner")  // PermissionDenied: not the stored owner of the domain
 )
 
 // Writer changes policy. Each Write method runs fn in one transaction and
@@ -76,8 +77,14 @@ type TenantTx interface {
 	CreateBinding(ctx context.Context, b BindingSpec) (Binding, error)
 	DeleteBinding(ctx context.Context, bindingID string) error
 	// PurgeResource deletes a deleted resource's bindings and returns how
-	// many. An unknown kind or resource purges nothing.
-	PurgeResource(ctx context.Context, kind, resourceID string) (int, error)
+	// many. owner must be the owner of the kind's domain as the database
+	// last recorded it, read in the same transaction, or it returns
+	// ErrNotOwner, also for a kind whose domain has no owner. Within a
+	// domain, an unknown kind or resource purges nothing. Every server
+	// records its LATCHKEY_DOMAINS when it starts, so this narrows a rolling
+	// owner change to the servers that started last, but does not replace
+	// the caller's own check against its configuration.
+	PurgeResource(ctx context.Context, owner engine.Subject, kind, resourceID string) (int, error)
 
 	// Group writes return ErrReadOnly for directory groups and Everyone.
 	CreateGroup(ctx context.Context, name string) (Group, error)

@@ -465,6 +465,51 @@ func TestPurgeResourceRules(t *testing.T) {
 	if _, err := m.bindings.PurgeResource(t.Context(), as("filament", &latchkeyv1.PurgeResourceRequest{Tenant: "initech", Kind: pipeline, ResourceId: "gone"})); err != nil {
 		t.Errorf("purging in a tenant with no Admin: %v", err)
 	}
+
+	// Each owner purges its own domain's kinds, as itself.
+	register(t, m.api, "alchemy", &latchkeyv1.RegisterDomainRequest{Domain: "alchemy", Version: "1.0.0", Kinds: []*latchkeyv1.Kind{
+		{Name: "alchemy.function", Actions: []latchkeyv1.Action{read, invoke}, ResourceScoped: true},
+	}})
+	m.storeWrite(t, func(tx datastore.TenantTx) error {
+		_, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "creator", MemberType: engine.MemberUser, MemberID: bob.ID, Kind: "alchemy.function", ResourceID: "f1"})
+		return err
+	})
+	own, err := m.bindings.PurgeResource(t.Context(), as("alchemy", &latchkeyv1.PurgeResourceRequest{Tenant: "acme", Kind: "alchemy.function", ResourceId: "f1"}))
+	if err != nil || own.Msg.GetRevision() == 0 {
+		t.Errorf("alchemy purging its own function: %v, %v", own, err)
+	}
+}
+
+// A replica still running an older LATCHKEY_DOMAINS lets the former owner
+// past the rule, but the purge checks the owner the database records, which
+// a newer replica has already changed (here to alchemy), so the purge is
+// refused and nothing is deleted.
+func TestPurgeChecksTheStoredOwner(t *testing.T) {
+	m := seedManagement(t)
+	if _, err := m.store.WriteInstance(t.Context(), datastore.Actor{ID: "config"}, func(tx datastore.InstanceTx) error {
+		return tx.SetDomainOwners(t.Context(), map[string]engine.Subject{"filament": alchemy})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.storeWrite(t, func(tx datastore.TenantTx) error {
+		_, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "creator", MemberType: engine.MemberUser, MemberID: bob.ID, Kind: pipeline, ResourceID: "kept"})
+		return err
+	})
+	_, err := m.bindings.PurgeResource(t.Context(), as("filament", &latchkeyv1.PurgeResourceRequest{Tenant: "acme", Kind: pipeline, ResourceId: "kept"}))
+	if codeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("the former owner purging: %v, want PermissionDenied", err)
+	}
+	// The other way round: alchemy, now filament's stored owner, is refused
+	// by a server whose configuration names filament. The store would allow
+	// it, so only the rule refuses.
+	_, err = m.bindings.PurgeResource(t.Context(), as("alchemy", &latchkeyv1.PurgeResourceRequest{Tenant: "acme", Kind: pipeline, ResourceId: "kept"}))
+	if codeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("the stored owner this server is not configured with: %v, want PermissionDenied", err)
+	}
+	list, err := m.bindings.ListBindings(t.Context(), as("derek", &latchkeyv1.ListBindingsRequest{Tenant: "acme", Scope: resourceScope(pipeline, "kept")}))
+	if err != nil || len(list.Msg.GetBindings()) != 1 {
+		t.Errorf("the resource's bindings after refused purges: %v, %v", list, err)
+	}
 }
 
 // The management API's responses, filters, pages and errors.

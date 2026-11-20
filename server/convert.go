@@ -28,6 +28,8 @@ func apiError(ctx context.Context, err error) error {
 		code = connect.CodeAlreadyExists
 	case errors.Is(err, datastore.ErrInUse), errors.Is(err, datastore.ErrReadOnly), errors.Is(err, datastore.ErrLastAdmin):
 		code = connect.CodeFailedPrecondition
+	case errors.Is(err, datastore.ErrNotOwner):
+		code = connect.CodePermissionDenied
 	case errors.Is(err, context.Canceled):
 		code = connect.CodeCanceled
 	case errors.Is(err, context.DeadlineExceeded):

@@ -498,3 +498,39 @@ func TestImpersonatorsOnlyRead(t *testing.T) {
 		}
 	}
 }
+
+// failReads fails every tenant read, as a database outage would.
+type failReads struct{ Store }
+
+func (failReads) ReadTenant(context.Context, string, func(datastore.TenantReadTx) error) (uint64, error) {
+	return 0, errors.New("connection refused")
+}
+
+// Explaining someone else needs the database to say the caller is an Admin.
+// When it cannot be read, the answer is Unavailable, which the caller may
+// retry, as for every other read a check makes, and never an allow.
+func TestExplainOthersWithoutTheDatabaseIsUnavailable(t *testing.T) {
+	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	derek := engine.Subject{Type: engine.User, ID: "derek"}
+	if _, _, err := store.EnsureTenant(t.Context(), "acme", &derek, datastore.Actor{ID: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(t.Context(), failReads{store}, noCallers{}, Authority{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(t.Context(), callerKey{}, identity.Caller{Subject: derek, Tenant: "acme"})
+	_, err = authorizationService{s}.ExplainAccess(ctx, connect.NewRequest(&latchkeyv1.ExplainAccessRequest{
+		Tenant: "acme", Subject: &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "bob"},
+	}))
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("explaining bob with no database: %v, want Unavailable", err)
+	}
+}

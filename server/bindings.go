@@ -79,7 +79,10 @@ func (b bindingService) DeleteBinding(ctx context.Context, req *connect.Request[
 
 // PurgeResource deletes a deleted resource's bindings. The caller is the
 // owning product, not a tenant subject, so no Admin is needed, and a tenant
-// that never had an Admin can be purged.
+// that never had an Admin can be purged. The rule checked ownership against
+// this replica's LATCHKEY_DOMAINS; the store checks it again against the
+// owner the database records, inside the write, since a purge cannot be
+// undone and replicas roll out a new owner one at a time.
 func (b bindingService) PurgeResource(ctx context.Context, req *connect.Request[latchkeyv1.PurgeResourceRequest]) (*connect.Response[latchkeyv1.PurgeResourceResponse], error) {
 	if req.Msg.GetResourceId() == "" {
 		return nil, invalid(errors.New("purge needs a resource id"))
@@ -88,7 +91,7 @@ func (b bindingService) PurgeResource(ctx context.Context, req *connect.Request[
 	var purged int
 	rev, err := b.store.WriteTenant(ctx, tenant, actor(ctx), func(tx datastore.TenantTx) error {
 		var err error
-		purged, err = tx.PurgeResource(ctx, req.Msg.GetKind(), req.Msg.GetResourceId())
+		purged, err = tx.PurgeResource(ctx, callerOf(ctx).Subject, req.Msg.GetKind(), req.Msg.GetResourceId())
 		return err
 	})
 	if err != nil {

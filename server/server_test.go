@@ -67,6 +67,8 @@ var (
 
 		// Staff acting as derek, acme's Admin.
 		"derek-as-staff": {Subject: derek, Tenant: "acme", Impersonator: "staff:sam"},
+		// A user no seed stores, for tests that store her themselves.
+		"nora": {Subject: engine.Subject{Type: engine.User, ID: "nora"}, Tenant: "acme"},
 		// Staff acting as filament, the owner of the filament domain.
 		"filament-as-staff": {Subject: filament, Impersonator: "staff:sam"},
 	}

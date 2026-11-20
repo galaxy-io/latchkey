@@ -75,7 +75,7 @@ func newFixture(t *testing.T, s datastore.Store, audits AuditFunc) *fixture {
 	f := &fixture{s: s, audits: audits, tenant: newTenantID(), domain: "d" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]}
 	all := []engine.Action{engine.Read, engine.Create, engine.Update, engine.Delete, engine.Invoke}
 	f.mustInstance(t, 1, func(tx datastore.InstanceTx) error {
-		if err := tx.SetDomainOwners(t.Context(), map[string]engine.Subject{f.domain: {Type: engine.Service, ID: f.domain}}); err != nil {
+		if err := tx.SetDomainOwners(t.Context(), map[string]engine.Subject{f.domain: f.owner()}); err != nil {
 			return err
 		}
 		_, _, err := tx.RegisterDomain(t.Context(), datastore.DomainSpec{Name: f.domain, Version: "v1.0.0", Kinds: []engine.Kind{
@@ -93,6 +93,9 @@ func newFixture(t *testing.T, s datastore.Store, audits AuditFunc) *fixture {
 }
 
 func (f *fixture) kind(name string) string { return f.domain + "." + name }
+
+// owner is the fixture domain's owner, as newFixture records it.
+func (f *fixture) owner() engine.Subject { return engine.Subject{Type: engine.Service, ID: f.domain} }
 
 // newTenantID returns a fresh tenant id shaped like an identity provider's
 // organization id, upper case included, since tenant ids are opaque.
@@ -634,16 +637,34 @@ func testBindings(t *testing.T, f *fixture) {
 		t.Run(name, func(t *testing.T) { f.wantErr(t, c.want, createBinding(t, c.spec)) })
 	}
 
+	// Only the domain's stored owner may purge, and a refused purge removes
+	// nothing.
+	for name, who := range map[string]engine.Subject{
+		"another service":         {Type: engine.Service, ID: "someone-else"},
+		"a user with the same id": {Type: engine.User, ID: f.domain},
+	} {
+		t.Run("purge by "+name, func(t *testing.T) {
+			f.wantErr(t, datastore.ErrNotOwner, func(tx datastore.TenantTx) error {
+				_, err := tx.PurgeResource(t.Context(), who, f.kind("pipeline"), "abc123")
+				return err
+			})
+		})
+	}
+	f.wantErr(t, datastore.ErrNotOwner, func(tx datastore.TenantTx) error {
+		_, err := tx.PurgeResource(t.Context(), f.owner(), "nodomain.pipeline", "abc123")
+		return err
+	})
+
 	// Purging a deleted resource removes its bindings; purging again is a no-op.
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
-		n, err := tx.PurgeResource(t.Context(), f.kind("pipeline"), "abc123")
+		n, err := tx.PurgeResource(t.Context(), f.owner(), f.kind("pipeline"), "abc123")
 		if err == nil && n != 1 {
 			t.Errorf("purged %d bindings, want 1", n)
 		}
 		return err
 	})
 	f.mustWrite(t, 0, func(tx datastore.TenantTx) error {
-		_, err := tx.PurgeResource(t.Context(), f.kind("pipeline"), "abc123")
+		_, err := tx.PurgeResource(t.Context(), f.owner(), f.kind("pipeline"), "abc123")
 		return err
 	})
 	if d := f.check(t, derek, f.kind("pipeline"), engine.Delete, "abc123"); d.Allowed {

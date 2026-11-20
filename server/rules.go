@@ -170,10 +170,12 @@ func isOwner(s *Server, c call) bool {
 }
 
 // AuthorizationService is guarded in two halves. The rules below match
-// identities only: who may ask about whom. What the caller's state allows,
-// still active or still an Admin, is checked by the handler with mayAsk,
-// against the snapshot that answers, so the permission and the decision
-// always come from the same policy.
+// identities only: who may ask about whom. What the caller's state allows is
+// checked by the handler with mayAsk: whether a caller asking about itself is
+// still active, against the snapshot that answers, so the permission and the
+// decision come from the same policy; and whether a caller asking about
+// someone else is still an Admin, against the database, as the management
+// API checks it.
 
 // isSelf reports whether a request names the caller, in the caller's own
 // tenant.
@@ -203,29 +205,51 @@ func ownerOrSelfCheck(s *Server, c call) bool {
 }
 
 // adminOrSelfExplain allows a caller to explain anyone in its own tenant.
-// mayAsk then requires an Admin for anyone but itself.
+// mayAsk then requires an Admin, read from the database, for anyone but
+// itself.
 func adminOrSelfExplain(_ *Server, c call) bool {
 	req, ok := c.msg.(*latchkeyv1.ExplainAccessRequest)
 	return ok && c.caller.Tenant != "" && c.caller.Tenant == req.GetTenant()
 }
 
-// mayAsk is the handler's half of the guard, judged on snap, the snapshot
-// about to answer. A domain owner may ask about anyone. Anyone else must be
-// admitted in the tenant, known and active or a first-time user, so a
+// mayAsk is the handler's half of the guard. A domain owner may ask about
+// anyone. Anyone else asking about themselves must be admitted in snap, the
+// snapshot about to answer: known and active or a first-time user, so a
 // deactivated subject whose token has not expired yet is refused. To ask
-// about someone else, the caller must be the tenant's Admin.
+// about someone else, the caller must be the tenant's Admin, read from the
+// database as the management API reads it, not from snap. So an Admin
+// revoked through another replica learns nothing more about other subjects,
+// and a user who became an Admin by joining Everyone counts at once.
 func (s *Server) mayAsk(ctx context.Context, snap *engine.Snapshot, tenant string, about engine.Subject) error {
-	caller, _ := ctx.Value(callerKey{}).(identity.Caller)
+	caller := callerOf(ctx)
 	switch {
 	case isOwner(s, call{caller: caller}):
 		return nil
 	case caller.Subject == about && snap.Admits(tenant, about):
 		return nil
-	case caller.Subject != about && snap.IsAdmin(tenant, caller.Subject):
-		return nil
+	case caller.Subject != about:
+		if _, err := s.store.ReadTenant(ctx, tenant, func(tx datastore.TenantReadTx) error {
+			return requireAdmin(ctx, tx, caller)
+		}); err == nil {
+			return nil
+		} else if !errors.Is(err, errNotAdmin) && !errors.Is(err, datastore.ErrTenantNotProvisioned) {
+			return unavailable(ctx, err)
+		}
 	}
 	return connect.NewError(connect.CodePermissionDenied,
 		fmt.Errorf("%s may not ask about %s in %s", caller.Subject, about, tenant))
+}
+
+// unavailable is the error for a database read a check-path RPC could not
+// make: Unavailable, which the caller may retry, as snapshotFor answers
+// when it cannot reach the database. A cancelled or expired request keeps
+// its own code.
+func unavailable(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err() // Connect maps it to Canceled or DeadlineExceeded
+	}
+	slog.WarnContext(ctx, "reading the database for a check failed", "procedure", procedureOf(ctx), "error", err)
+	return connect.NewError(connect.CodeUnavailable, errors.New("policy could not be read from the database"))
 }
 
 // authenticate is the request gate. It runs once the headers arrive and

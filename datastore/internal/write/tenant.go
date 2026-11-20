@@ -304,8 +304,16 @@ func (t *tenantTx) DeleteBinding(ctx context.Context, bindingID string) (err err
 	return nil
 }
 
-func (t *tenantTx) PurgeResource(ctx context.Context, kind, resourceID string) (_ int, err error) {
+func (t *tenantTx) PurgeResource(ctx context.Context, owner engine.Subject, kind, resourceID string) (_ int, err error) {
 	defer func() { t.track(err) }()
+	domain, _, _ := strings.Cut(kind, ".")
+	d, found, err := t.q.GetDomain(ctx, domain)
+	if err != nil {
+		return 0, err
+	}
+	if !found || d.Owner != owner {
+		return 0, fmt.Errorf("%w: %v does not own domain %q", datastore.ErrNotOwner, owner, domain)
+	}
 	n, err := t.q.PurgeResource(ctx, t.tenant, kind, resourceID)
 	if err != nil {
 		return 0, err

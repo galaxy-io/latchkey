@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -460,6 +462,63 @@ func TestAuthorizationRules(t *testing.T) {
 				t.Errorf("code = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// security.mdx: a tenant's Admin may explain anyone in it. Whether the
+// caller is an Admin is read from the database, as the management API reads
+// it, so a revocation another replica wrote counts before this replica's
+// snapshot hears of it, and so does a new grant.
+func TestExplainOthersReadsAdminFromTheDatabase(t *testing.T) {
+	a := seedAcme(t)
+	a.check(t, "filament", a.on(alice, pipeline, read, "")) // caught up to the seed
+	explain := func(token string, about engine.Subject) error {
+		_, err := a.authz.ExplainAccess(t.Context(), as(token, &latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(about)}))
+		return err
+	}
+	if err := explain("derek", bob); err != nil {
+		t.Fatalf("acme's Admin explaining bob: %v", err)
+	}
+	if err := explain("bob", derek); codeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("bob, not an Admin, explaining derek: %v, want PermissionDenied", err)
+	}
+	// Another replica makes bob an Admin and revokes derek. This replica's
+	// snapshot has heard of neither.
+	if _, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		if _, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "admin", MemberType: engine.MemberUser, MemberID: bob.ID}); err != nil {
+			return err
+		}
+		bindings, _, err := tx.ListBindings(t.Context(), datastore.BindingFilter{Role: "admin", MemberType: engine.MemberUser, MemberID: derek.ID}, datastore.Page{Limit: 10})
+		if err != nil || len(bindings) != 1 {
+			return errors.Join(err, fmt.Errorf("derek's Admin bindings: %v", bindings))
+		}
+		return tx.DeleteBinding(t.Context(), bindings[0].ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := explain("derek", bob); codeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a revoked Admin explaining bob: %v, want PermissionDenied", err)
+	}
+	if err := explain("bob", derek); err != nil {
+		t.Errorf("a new Admin explaining derek: %v", err)
+	}
+	if err := explain("derek", derek); err != nil {
+		t.Errorf("derek explaining himself: %v", err)
+	}
+
+	// Everyone bound to Admin makes nora, unseen until now, an Admin as soon
+	// as she is stored, before the snapshot hears of either.
+	if _, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
+		if _, err := tx.CreateBinding(t.Context(), datastore.BindingSpec{Role: "admin", MemberType: engine.MemberGroup, MemberID: a.everyoneID}); err != nil {
+			return err
+		}
+		_, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: engine.Subject{Type: engine.User, ID: "nora"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := explain("nora", bob); err != nil {
+		t.Errorf("a user made an Admin through Everyone explaining bob: %v", err)
 	}
 }
 

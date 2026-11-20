@@ -600,12 +600,14 @@ func testLastAdmin(t *testing.T, f *fixture) {
 		t.Run(name, func(t *testing.T) { f.wantErr(t, datastore.ErrLastAdmin, fn) })
 	}
 
-	// Handing over in one write is fine: an Admin remains at the end.
+	// Handing over in one write is fine: an Admin remains at the end. bob
+	// goes first, so the tenant has no Admin in between, and a guard run
+	// after each step instead of at the end would refuse this.
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
-		if _, err := tx.CreateBinding(ctx, admin(engine.MemberUser, carol.ID)); err != nil {
+		if _, err := tx.SetSubjectActive(ctx, bob, false); err != nil {
 			return err
 		}
-		_, err := tx.SetSubjectActive(ctx, bob, false)
+		_, err := tx.CreateBinding(ctx, admin(engine.MemberUser, carol.ID))
 		return err
 	})
 

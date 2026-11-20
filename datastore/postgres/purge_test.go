@@ -93,7 +93,7 @@ func TestPurgeResourceFunction(t *testing.T) {
 		t.Errorf("purging again = %v, %v; want NULL", rev, err)
 	}
 	if _, err := s.WriteTenant(ctx, tenant, actor, func(tx datastore.TenantTx) error {
-		n, err := tx.PurgeResource(ctx, pipeline.Name, "p2")
+		n, err := tx.PurgeResource(ctx, engine.Subject{Type: engine.Service, ID: "filament"}, pipeline.Name, "p2")
 		if err == nil && n != 1 {
 			t.Errorf("PurgeResource purged %d bindings, want 1", n)
 		}
