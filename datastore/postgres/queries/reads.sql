@@ -13,24 +13,52 @@ SELECT revision FROM access_revision WHERE tenant_id = @tenant_id::text;
 -- built-in group. engine.Snapshot.IsAdmin is the same rule. With a type and
 -- id it asks about one subject. With both empty it asks whether the tenant
 -- has any Admin, for the last-Admin guard, so the two can never disagree.
+-- It starts from the tenant's Admin bindings, usually a handful, found
+-- through bindings' unique index on (tenant_id, role_id, ...), and from each
+-- reaches subjects only by key: the bound subject, the group by its id, then
+-- each member's own row. So it never walks the tenant's subjects, except the
+-- Everyone branch looking for an active user, which stops at the first. The
+-- two modes are separate branches, each able to use its indexes, and
+-- storetest checks both against the same fixtures. Each write runs it under
+-- the tenant's lock.
 -- name: AdminExists :one
 SELECT EXISTS (
-  SELECT 1 FROM subjects s
-   WHERE s.tenant_id = @tenant_id::text AND s.active
-     AND (@type::text = '' OR (s.type = @type::text AND s.id = @id::text))
-     AND EXISTS (
-       SELECT 1 FROM bindings b
-        WHERE b.tenant_id = s.tenant_id AND b.role_id = @admin_role_id::uuid
-          AND b.kind IS NULL AND b.resource_id IS NULL
-          AND ((b.member_type = s.type AND b.member_id = s.id)
-            OR (b.member_type = 'group' AND b.member_id IN (
-                  SELECT m.group_id::text FROM group_members m JOIN groups g ON g.id = m.group_id
-                   WHERE m.tenant_id = s.tenant_id AND m.subject_type = s.type AND m.subject_id = s.id
-                     AND g.deleted_at IS NULL
-                  UNION ALL
-                  SELECT g.id::text FROM groups g
-                   WHERE g.tenant_id = s.tenant_id AND g.source = 'builtin' AND s.type = 'user'
-                     AND g.deleted_at IS NULL))))
+  SELECT 1 FROM bindings b
+   WHERE b.tenant_id = @tenant_id::text AND b.role_id = @admin_role_id::uuid
+     AND b.kind IS NULL AND b.resource_id IS NULL
+     AND (
+       -- Any Admin: the binding reaches some active subject.
+       (@type::text = '' AND (
+          (b.member_type <> 'group' AND EXISTS (
+             SELECT 1 FROM subjects s
+              WHERE s.tenant_id = b.tenant_id AND s.type = b.member_type AND s.id = b.member_id AND s.active))
+          OR (b.member_type = 'group' AND EXISTS (
+             SELECT 1 FROM groups g
+              WHERE g.tenant_id = b.tenant_id AND g.deleted_at IS NULL
+                AND g.id = (CASE WHEN b.member_type = 'group' THEN b.member_id END)::uuid AND g.id::text = b.member_id
+                AND ((g.source = 'builtin' AND EXISTS (
+                        SELECT 1 FROM subjects s
+                         WHERE s.tenant_id = g.tenant_id AND s.type = 'user' AND s.active))
+                  OR EXISTS (
+                        SELECT 1 FROM group_members m
+                         WHERE m.group_id = g.id AND (
+                           SELECT s.active FROM subjects s
+                            WHERE s.tenant_id = m.tenant_id AND s.type = m.subject_type AND s.id = m.subject_id)))))))
+       -- One subject: it is active, and the binding reaches it.
+       OR (@type::text <> '' AND EXISTS (
+             SELECT 1 FROM subjects s
+              WHERE s.tenant_id = b.tenant_id AND s.type = @type::text AND s.id = @id::text AND s.active)
+           AND ((b.member_type = @type::text AND b.member_id = @id::text)
+             OR (b.member_type = 'group' AND EXISTS (
+                SELECT 1 FROM groups g
+                 WHERE g.tenant_id = b.tenant_id AND g.deleted_at IS NULL
+                   AND g.id = (CASE WHEN b.member_type = 'group' THEN b.member_id END)::uuid AND g.id::text = b.member_id
+                   AND ((g.source = 'builtin' AND @type::text = 'user')
+                     OR EXISTS (
+                        SELECT 1 FROM group_members m
+                         WHERE m.tenant_id = g.tenant_id AND m.group_id = g.id
+                           AND m.subject_type = @type::text AND m.subject_id = @id::text))))))
+     )
 );
 
 -- Built-in roles come first. Their names, admin, creator and viewer, are

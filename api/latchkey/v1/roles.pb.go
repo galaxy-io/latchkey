@@ -81,7 +81,9 @@ type Role struct {
 	Name        string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	Builtin     bool   `protobuf:"varint,3,opt,name=builtin,proto3" json:"builtin,omitempty"`
-	// For built-in roles, computed from the registered kinds.
+	// For built-in roles, computed from the registered kinds as the answering
+	// server last loaded them, the same ones its checks use. Just after a kind
+	// changes on another server, this can briefly lag.
 	Permissions   []*Permission `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

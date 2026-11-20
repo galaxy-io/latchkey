@@ -306,7 +306,12 @@ func readSubjects(t *testing.T, r datastore.TenantReader) {
 // checkDirectoryReadOnly is security.mdx's "the read-only rules for
 // directory records": no management write changes a directory subject or
 // group, and a refused write changes nothing.
-func checkDirectoryReadOnly(t *testing.T, w datastore.Writer) {
+func checkDirectoryReadOnly(t *testing.T, w interface {
+	datastore.Reader
+	datastore.TenantReader
+	datastore.Writer
+},
+) {
 	ctx := t.Context()
 	dirUser := engine.Subject{Type: engine.User, ID: "dir-user"}
 	for name, fn := range map[string]func(datastore.TenantTx) error{
@@ -329,9 +334,11 @@ func checkDirectoryReadOnly(t *testing.T, w datastore.Writer) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			before := policyOf(t, w, Globex)
 			if _, err := w.WriteTenant(ctx, Globex, actor, fn); !errors.Is(err, datastore.ErrReadOnly) {
 				t.Errorf("err = %v, want ErrReadOnly", err)
 			}
+			checkSamePolicy(t, before, policyOf(t, w, Globex))
 		})
 	}
 }
@@ -399,6 +406,45 @@ func testAdminsThatDoNotCount(t *testing.T, f *fixture) {
 	f.wantErr(t, datastore.ErrLastAdmin, deactivate(alice, dave, carol))
 }
 
+// testAdminsThroughGroups checks IsAdmin through a group bound to Admin and
+// for lookalike subjects: only the group's own active members, and never a
+// service that shares a user's id, bound directly or through the group.
+func testAdminsThroughGroups(t *testing.T, f *fixture) {
+	ctx := t.Context()
+	alice, bob, x := f.addSubject(t, "alice"), f.addSubject(t, "bob"), f.addSubject(t, "x")
+	xService := engine.Subject{Type: engine.Service, ID: "x"}
+	aliceService := engine.Subject{Type: engine.Service, ID: "alice"}
+	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
+		for _, s := range []engine.Subject{xService, aliceService} {
+			if _, err := tx.AddSubject(ctx, datastore.SubjectSpec{Subject: s}); err != nil {
+				return err
+			}
+		}
+		ops, err := tx.CreateGroup(ctx, "Ops")
+		if err != nil {
+			return err
+		}
+		if err := tx.AddMembers(ctx, ops.ID, []engine.Subject{alice}); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBinding(ctx, datastore.BindingSpec{Role: "admin", MemberType: engine.MemberGroup, MemberID: ops.ID}); err != nil {
+			return err
+		}
+		_, err = tx.CreateBinding(ctx, datastore.BindingSpec{Role: "admin", MemberType: engine.MemberUser, MemberID: x.ID})
+		return err
+	})
+	if _, err := f.s.ReadTenant(ctx, f.tenant, func(tx datastore.TenantReadTx) error {
+		for s, want := range map[engine.Subject]bool{alice: true, aliceService: false, bob: false, x: true, xService: false} {
+			if got, err := tx.IsAdmin(ctx, s); got != want || err != nil {
+				t.Errorf("IsAdmin(%v) = %v, %v; want %v", s, got, err, want)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // testReadYourWrites checks the reads see what the writes stored: display
 // names and emails, searches over them, new groups, and the revision.
 func testReadYourWrites(t *testing.T, f *fixture) {
@@ -421,6 +467,9 @@ func testReadYourWrites(t *testing.T, f *fixture) {
 		// Sorts before Everyone by name, so only the built-in-first rule
 		// lists Everyone first.
 		if _, err := tx.CreateGroup(ctx, "Avengers"); err != nil {
+			return err
+		}
+		if _, err := tx.CreateGroup(ctx, "Équipe"); err != nil {
 			return err
 		}
 		return tx.AddMembers(ctx, g.ID, []engine.Subject{user("u-grace")})
@@ -453,8 +502,23 @@ func testReadYourWrites(t *testing.T, f *fixture) {
 		if err != nil {
 			return err
 		}
-		if names := groupNames(all); !slices.Equal(names, []string{"Everyone", "Avengers", "Navy"}) {
+		if names := groupNames(all); !slices.Equal(names, []string{"Everyone", "Avengers", "Navy", "Équipe"}) {
 			t.Errorf("ListGroups = %v, want Everyone first, then by name", names)
+		}
+		// Group search folds the case of ASCII letters only, as subject
+		// search does.
+		for search, want := range map[string][]string{
+			"QUIPE":  {"Équipe"},
+			"Équipe": {"Équipe"},
+			"équipe": nil,
+		} {
+			got, _, err := tx.ListGroups(ctx, search, datastore.Page{Limit: 10})
+			if err != nil {
+				return err
+			}
+			if names := groupNames(got); !slices.Equal(names, want) {
+				t.Errorf("ListGroups(%q) = %v, want %v", search, names, want)
+			}
 		}
 		groups, _, err := tx.ListGroups(ctx, "navy", datastore.Page{Limit: 10})
 		if err != nil || len(groups) != 1 {

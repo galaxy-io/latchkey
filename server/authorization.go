@@ -47,7 +47,7 @@ func (a authorizationService) Check(ctx context.Context, req *connect.Request[la
 	if err != nil {
 		return nil, checkError(err)
 	}
-	a.saveIfNew(check, d)
+	a.saveIfNew(ctx, check, d)
 	return connect.NewResponse(checkResponse(d)), nil
 }
 
@@ -78,7 +78,7 @@ func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Reque
 		if err != nil {
 			return nil, checkError(fmt.Errorf("check %d: %w", i, err))
 		}
-		a.saveIfNew(check, d)
+		a.saveIfNew(ctx, check, d)
 		resp.Results[i] = checkResponse(d)
 	}
 	resp.Revision, resp.InstanceRevision = revisionsOf(snap, tenant)
@@ -171,9 +171,10 @@ func reaches(snap *engine.Snapshot, tenant string, rev, instanceRev uint64) bool
 	return held && t.Revision >= rev && snap.InstanceRevision >= instanceRev
 }
 
-// saveIfNew queues a user the check let in unseen.
-func (a authorizationService) saveIfNew(check engine.Request, d engine.Decision) {
-	if d.JustInTime {
+// saveIfNew queues a user the check let in unseen. A caller acting as
+// someone else saves nobody, since they may only read (rules.go).
+func (a authorizationService) saveIfNew(ctx context.Context, check engine.Request, d engine.Decision) {
+	if d.JustInTime && callerOf(ctx).Impersonator == "" {
 		a.jit.add(jitUser{tenant: check.Tenant, subject: check.Subject})
 	}
 }

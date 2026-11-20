@@ -17,7 +17,9 @@ message Role {
   string name = 1;
   string description = 2;
   bool builtin = 3;
-  // For built-in roles, computed from the registered kinds.
+  // For built-in roles, computed from the registered kinds as the answering
+  // server last loaded them, the same ones its checks use. Just after a kind
+  // changes on another server, this can briefly lag.
   repeated Permission permissions = 4;
 }
 

@@ -416,8 +416,9 @@ func TestManagementBuiltinsAreReadOnly(t *testing.T) {
 }
 
 // security.mdx: a domain owner may "purge bindings on its own kinds", and
-// no one else may, tenant Admins included. It works in a tenant with no
-// Admin, since the last-Admin guard only keeps one a tenant had.
+// no one else may, tenant Admins included, nor staff acting as the owner,
+// since a caller acting as someone else may only read. It works in a tenant
+// with no Admin, since the last-Admin guard only keeps one a tenant had.
 func TestPurgeResourceRules(t *testing.T) {
 	m := seedManagement(t)
 	if _, err := m.tenants.EnsureTenant(t.Context(), as("filament", &latchkeyv1.EnsureTenantRequest{Tenant: "initech"})); err != nil {
@@ -447,6 +448,7 @@ func TestPurgeResourceRules(t *testing.T) {
 		{"filament", "alchemy.function", "the owner, on another domain's kind"},
 		{"filament", "filament", "the owner, with no kind type"},
 		{"filament", "filament.", "the owner, with an empty kind type"},
+		{"filament-as-staff", pipeline, "staff acting as the owner"},
 	} {
 		if _, err := purge(c.token, "acme", c.kind); codeOf(err) != connect.CodePermissionDenied {
 			t.Errorf("%s: %v, want PermissionDenied", c.why, err)

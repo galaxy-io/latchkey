@@ -22,9 +22,10 @@ const (
 )
 
 // PaginationRequest narrows a List response to one page. Absent means the
-// full result. page_size is defaulted and capped server-side;
-// cursor is an opaque token from a prior response, absent meaning the first
-// page.
+// first page of up to 1000 items, the most a page holds, and next_cursor says
+// whether more remain. When present, page_size defaults to 25, even when
+// following a cursor, and is capped at 1000; cursor is an opaque token from a
+// prior response, absent meaning the first page.
 type PaginationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PageSize      int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`

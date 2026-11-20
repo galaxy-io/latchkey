@@ -67,6 +67,8 @@ var (
 
 		// Staff acting as derek, acme's Admin.
 		"derek-as-staff": {Subject: derek, Tenant: "acme", Impersonator: "staff:sam"},
+		// Staff acting as filament, the owner of the filament domain.
+		"filament-as-staff": {Subject: filament, Impersonator: "staff:sam"},
 	}
 	authority = server.Authority{
 		Owners:    map[string]engine.Subject{"filament": filament, "alchemy": alchemy},

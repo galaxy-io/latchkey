@@ -41,7 +41,9 @@ type TenantReadTx interface {
 
 	// ListGroups lists the built-in group, then the other groups by name.
 	// A non-empty search keeps the groups whose name contains it, ignoring
-	// case. Deleted directory groups are left out.
+	// the case of ASCII letters only, so "émile" does not find "Émile". That
+	// is the one folding SQLite and Postgres share. Deleted directory groups
+	// are left out.
 	ListGroups(ctx context.Context, search string, p Page) ([]Group, int, error)
 	// ListMembers lists a group's members by type and id. The built-in
 	// group's members are every active user, and its stored rows are none.
@@ -50,7 +52,7 @@ type TenantReadTx interface {
 
 	// ListSubjects lists the tenant's subjects by type and id. A non-empty
 	// search keeps the subjects whose id, display name or email contains it,
-	// ignoring case.
+	// ignoring the case of ASCII letters only, as ListGroups does.
 	ListSubjects(ctx context.Context, search string, p Page) ([]Subject, int, error)
 	// GetSubject returns one subject, or ErrNotFound.
 	GetSubject(ctx context.Context, s engine.Subject) (Subject, error)

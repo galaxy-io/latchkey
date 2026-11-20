@@ -297,6 +297,44 @@ func TestJustInTimeUsersAreSaved(t *testing.T) {
 	}
 }
 
+// Staff acting as a product may check, but a check they make saves nobody,
+// since a caller acting as someone else may only read. The saver works
+// through its queue in order, so once a later user's save lands, an earlier
+// one would have too.
+func TestImpersonatedChecksSaveNobody(t *testing.T) {
+	a := seedAcme(t)
+	carol := engine.Subject{Type: engine.User, ID: "carol"}
+	dave := engine.Subject{Type: engine.User, ID: "dave"}
+	if d := a.check(t, "filament-as-staff", a.on(carol, pipeline, read, "")); !d.GetAllowed() {
+		t.Fatalf("decision = %v, want allowed through Everyone", d)
+	}
+	if _, err := a.authz.CheckBatch(t.Context(), as("filament-as-staff", &latchkeyv1.CheckBatchRequest{
+		Checks: []*latchkeyv1.CheckRequest{a.on(carol, pipeline, read, "")},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if d := a.check(t, "filament", a.on(dave, pipeline, read, "")); !d.GetAllowed() {
+		t.Fatalf("decision = %v, want allowed through Everyone", d)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tenant, err := a.store.LoadTenant(t.Context(), "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := tenant.Subjects[dave]; ok {
+			if _, saved := tenant.Subjects[carol]; saved {
+				t.Error("a check by staff acting as filament saved carol")
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("dave was never saved")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestCheckBatch(t *testing.T) {
 	a := seedAcme(t)
 	batch := func(checks ...*latchkeyv1.CheckRequest) (*latchkeyv1.CheckBatchResponse, error) {

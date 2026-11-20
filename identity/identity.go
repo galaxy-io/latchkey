@@ -29,7 +29,7 @@ type Caller struct {
 	// to none, such as a product checking on behalf of its users.
 	Tenant string
 	// Impersonator is the staff member acting as Subject, when one is. A
-	// caller with one may read but never write through the management API.
+	// caller with one may read but never write through the API.
 	// No built-in authenticator sets it yet. The Galaxy Cloud edge will.
 	Impersonator string
 }

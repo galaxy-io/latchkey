@@ -66,6 +66,28 @@ func WorkedExample(t *testing.T, r interface {
 	t.Run("revisions", func(t *testing.T) { checkRevisions(t, r) })
 	t.Run("tenant reads", func(t *testing.T) { checkTenantReads(t, r, snap) })
 	t.Run("directory records", func(t *testing.T) { checkDirectoryReadOnly(t, r) })
+	t.Run("no Admin through a deleted group", func(t *testing.T) { checkDeletedGroupGrantsNoAdmin(t, r) })
+}
+
+// checkDeletedGroupGrantsNoAdmin runs last, since it writes. Acme's one
+// Admin is rickastley: derek's Admin binding is through a deleted directory
+// group, so deactivating rickastley would leave the tenant with no Admin, and
+// the last-Admin guard refuses it.
+func checkDeletedGroupGrantsNoAdmin(t *testing.T, w interface {
+	datastore.Reader
+	datastore.TenantReader
+	datastore.Writer
+},
+) {
+	before := policyOf(t, w, Acme)
+	_, err := w.WriteTenant(t.Context(), Acme, actor, func(tx datastore.TenantTx) error {
+		_, err := tx.SetSubjectActive(t.Context(), rickastley, false)
+		return err
+	})
+	if !errors.Is(err, datastore.ErrLastAdmin) {
+		t.Errorf("deactivating Acme's last Admin = %v, want ErrLastAdmin", err)
+	}
+	checkSamePolicy(t, before, policyOf(t, w, Acme))
 }
 
 func checkKinds(t *testing.T, snap *engine.Snapshot) {

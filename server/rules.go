@@ -28,44 +28,83 @@ type call struct {
 // configuration and the snapshot, never the database.
 type rule func(s *Server, c call) bool
 
+// access is an RPC's rule, and whether the RPC only reads. Every entry in
+// rules says which, so a new RPC cannot be left unclassified. A caller acting
+// as someone else, staff impersonating a user or a product, may make read
+// calls only, as security.mdx's impersonation rule says. The guard refuses
+// their writes before the rule runs, and is the one place that does: no
+// handler checks again. So an RPC marked reads must change nothing for such
+// a caller, not even as a side effect; Check and CheckBatch save a new user
+// only for a caller acting as themselves.
+type access struct {
+	rule  rule
+	reads bool
+}
+
+// reads marks an RPC that changes nothing, which an impersonated caller may
+// make when r allows it.
+func reads(r rule) access { return access{rule: r, reads: true} }
+
+// writes marks an RPC that changes something, which an impersonated caller
+// may never make.
+func writes(r rule) access { return access{rule: r} }
+
+// errImpersonatedWrite is refused to a caller acting as someone else.
+var errImpersonatedWrite = errors.New("writes are not allowed while acting as someone else")
+
+// admit reports whether the caller may make a call to procedure, as a
+// PermissionDenied error when it may not.
+func (s *Server) admit(procedure string, c call) error {
+	a, ok := rules[procedure]
+	switch {
+	case !ok:
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s may not call %s", c.caller.Subject, procedure))
+	case c.caller.Impersonator != "" && !a.reads:
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s as %s: %w", c.caller.Impersonator, c.caller.Subject, errImpersonatedWrite))
+	case !a.rule(s, c):
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s may not call %s", c.caller.Subject, procedure))
+	}
+	return nil
+}
+
 // rules is the one place that says who may call what. An RPC missing from it
 // is denied.
-var rules = map[string]rule{
-	latchkeyv1connect.DomainServiceRegisterDomainProcedure: ownsRequestedDomain,
-	latchkeyv1connect.DomainServiceListKindsProcedure:      anyCaller,
-	latchkeyv1connect.DomainServiceRetireKindProcedure:     operator,
-	latchkeyv1connect.DomainServiceRestoreKindProcedure:    operator,
-	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   operatorOrOwner,
+var rules = map[string]access{
+	latchkeyv1connect.DomainServiceRegisterDomainProcedure: writes(ownsRequestedDomain),
+	latchkeyv1connect.DomainServiceListKindsProcedure:      reads(anyCaller),
+	latchkeyv1connect.DomainServiceRetireKindProcedure:     writes(operator),
+	latchkeyv1connect.DomainServiceRestoreKindProcedure:    writes(operator),
+	latchkeyv1connect.TenantServiceEnsureTenantProcedure:   writes(operatorOrOwner),
 
-	latchkeyv1connect.AuthorizationServiceCheckProcedure:         ownerOrSelfCheck,
-	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    ownerOrSelfCheck,
-	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: adminOrSelfExplain,
+	latchkeyv1connect.AuthorizationServiceCheckProcedure:         reads(ownerOrSelfCheck),
+	latchkeyv1connect.AuthorizationServiceCheckBatchProcedure:    reads(ownerOrSelfCheck),
+	latchkeyv1connect.AuthorizationServiceExplainAccessProcedure: reads(adminOrSelfExplain),
 
 	// The management API. inTenant only matches identities. Its handlers
 	// require an Admin, in the request's own transaction (management.go).
-	latchkeyv1connect.RoleServiceListRolesProcedure:  inTenant,
-	latchkeyv1connect.RoleServiceGetRoleProcedure:    inTenant,
-	latchkeyv1connect.RoleServiceCreateRoleProcedure: inTenant,
-	latchkeyv1connect.RoleServiceUpdateRoleProcedure: inTenant,
-	latchkeyv1connect.RoleServiceDeleteRoleProcedure: inTenant,
+	latchkeyv1connect.RoleServiceListRolesProcedure:  reads(inTenant),
+	latchkeyv1connect.RoleServiceGetRoleProcedure:    reads(inTenant),
+	latchkeyv1connect.RoleServiceCreateRoleProcedure: writes(inTenant),
+	latchkeyv1connect.RoleServiceUpdateRoleProcedure: writes(inTenant),
+	latchkeyv1connect.RoleServiceDeleteRoleProcedure: writes(inTenant),
 
-	latchkeyv1connect.BindingServiceListBindingsProcedure:  inTenant,
-	latchkeyv1connect.BindingServiceCreateBindingProcedure: inTenant,
-	latchkeyv1connect.BindingServiceDeleteBindingProcedure: inTenant,
-	latchkeyv1connect.BindingServicePurgeResourceProcedure: ownsPurgedKind,
+	latchkeyv1connect.BindingServiceListBindingsProcedure:  reads(inTenant),
+	latchkeyv1connect.BindingServiceCreateBindingProcedure: writes(inTenant),
+	latchkeyv1connect.BindingServiceDeleteBindingProcedure: writes(inTenant),
+	latchkeyv1connect.BindingServicePurgeResourceProcedure: writes(ownsPurgedKind),
 
-	latchkeyv1connect.GroupServiceListGroupsProcedure:    inTenant,
-	latchkeyv1connect.GroupServiceCreateGroupProcedure:   inTenant,
-	latchkeyv1connect.GroupServiceUpdateGroupProcedure:   inTenant,
-	latchkeyv1connect.GroupServiceDeleteGroupProcedure:   inTenant,
-	latchkeyv1connect.GroupServiceListMembersProcedure:   inTenant,
-	latchkeyv1connect.GroupServiceAddMembersProcedure:    inTenant,
-	latchkeyv1connect.GroupServiceRemoveMembersProcedure: inTenant,
+	latchkeyv1connect.GroupServiceListGroupsProcedure:    reads(inTenant),
+	latchkeyv1connect.GroupServiceCreateGroupProcedure:   writes(inTenant),
+	latchkeyv1connect.GroupServiceUpdateGroupProcedure:   writes(inTenant),
+	latchkeyv1connect.GroupServiceDeleteGroupProcedure:   writes(inTenant),
+	latchkeyv1connect.GroupServiceListMembersProcedure:   reads(inTenant),
+	latchkeyv1connect.GroupServiceAddMembersProcedure:    writes(inTenant),
+	latchkeyv1connect.GroupServiceRemoveMembersProcedure: writes(inTenant),
 
-	latchkeyv1connect.SubjectServiceListSubjectsProcedure:     inTenant,
-	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       inTenant,
-	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       inTenant,
-	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: inTenant,
+	latchkeyv1connect.SubjectServiceListSubjectsProcedure:     reads(inTenant),
+	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       reads(inTenant),
+	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       writes(inTenant),
+	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: writes(inTenant),
 }
 
 // inTenant allows a caller acting from inside the tenant its request names.
@@ -203,7 +242,7 @@ func (s *Server) authenticate(ctx context.Context, spec connect.Spec, _ connect.
 }
 
 // guard is the interceptor in front of every handler. It applies the RPC's
-// rule to the caller the gate authenticated. A request with no caller is
+// access to the caller the gate authenticated. A request with no caller is
 // refused, so a handler mounted without the gate still fails closed.
 type guard struct{ s *Server }
 
@@ -213,11 +252,8 @@ func (g guard) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if !ok {
 			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
 		}
-		procedure := req.Spec().Procedure
-		allowed, ok := rules[procedure]
-		if !ok || !allowed(g.s, call{caller: caller, msg: req.Any()}) {
-			return nil, connect.NewError(connect.CodePermissionDenied,
-				fmt.Errorf("%s may not call %s", caller.Subject, procedure))
+		if err := g.s.admit(req.Spec().Procedure, call{caller: caller, msg: req.Any()}); err != nil {
+			return nil, err
 		}
 		return next(ctx, req)
 	}

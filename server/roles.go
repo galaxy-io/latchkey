@@ -34,7 +34,7 @@ func (r roleService) ListRoles(ctx context.Context, req *connect.Request[latchke
 	if err != nil {
 		return nil, err
 	}
-	kinds := r.snap.Current().Kinds
+	kinds := builtinKinds(r.Server)
 	resp := &latchkeyv1.ListRolesResponse{Pagination: pageResponse(page, len(roles), total), Revision: rev}
 	for _, role := range roles {
 		resp.Roles = append(resp.Roles, protoRole(role, kinds))
@@ -52,7 +52,17 @@ func (r roleService) GetRole(ctx context.Context, req *connect.Request[latchkeyv
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&latchkeyv1.GetRoleResponse{Role: protoRole(role, r.snap.Current().Kinds), Revision: rev}), nil
+	return connect.NewResponse(&latchkeyv1.GetRoleResponse{Role: protoRole(role, builtinKinds(r.Server)), Revision: rev}), nil
+}
+
+// builtinKinds are the kinds the built-in roles' permissions are expanded
+// over: this replica's snapshot, the same kinds its checks use, not a read in
+// the request's transaction. Just after a kind is registered or retired on
+// another replica, they can lag until the snapshot catches up, so a listed
+// built-in role may briefly name a retired kind or miss a new one. Nothing
+// decides from them.
+func builtinKinds(s *Server) map[string]engine.Kind {
+	return s.snap.Current().Kinds
 }
 
 func (r roleService) CreateRole(ctx context.Context, req *connect.Request[latchkeyv1.CreateRoleRequest]) (*connect.Response[latchkeyv1.CreateRoleResponse], error) {

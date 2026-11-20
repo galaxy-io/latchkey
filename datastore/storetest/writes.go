@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -33,23 +34,24 @@ type AuditFunc func(t *testing.T, tenant string) []Audit
 // against data other tests left.
 func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 	cases := map[string]func(*testing.T, *fixture){
-		"ensure tenant":        testEnsureTenant,
-		"revision rule":        testRevisionRule,
-		"concurrent writes":    testConcurrentWrites,
-		"roles":                testRoles,
-		"role updates":         testRoleUpdates,
-		"bindings":             testBindings,
-		"groups":               testGroups,
-		"subjects":             testSubjects,
-		"tenant isolation":     testTenantIsolation,
-		"unprovisioned tenant": testUnprovisioned,
-		"domains":              testDomains,
-		"kind parents":         testKindParents,
-		"retiring":             testRetiring,
-		"unscoping":            testUnscoping,
-		"read your writes":     testReadYourWrites,
-		"last admin":           testLastAdmin,
-		"admins not counted":   testAdminsThatDoNotCount,
+		"ensure tenant":         testEnsureTenant,
+		"revision rule":         testRevisionRule,
+		"concurrent writes":     testConcurrentWrites,
+		"roles":                 testRoles,
+		"role updates":          testRoleUpdates,
+		"bindings":              testBindings,
+		"groups":                testGroups,
+		"subjects":              testSubjects,
+		"tenant isolation":      testTenantIsolation,
+		"unprovisioned tenant":  testUnprovisioned,
+		"domains":               testDomains,
+		"kind parents":          testKindParents,
+		"retiring":              testRetiring,
+		"unscoping":             testUnscoping,
+		"read your writes":      testReadYourWrites,
+		"last admin":            testLastAdmin,
+		"admins not counted":    testAdminsThatDoNotCount,
+		"admins through groups": testAdminsThroughGroups,
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) { test(t, newFixture(t, s, audits)) })
@@ -111,14 +113,75 @@ func (f *fixture) mustWrite(t *testing.T, want uint64, fn func(datastore.TenantT
 }
 
 // wantErr runs fn as a tenant write and checks it fails with want and
-// changes nothing.
+// changes nothing: not the revision, the audit log or any of the tenant's
+// rows, even when fn changed some before it failed.
 func (f *fixture) wantErr(t *testing.T, want error, fn func(datastore.TenantTx) error) {
 	t.Helper()
 	n := len(f.audits(t, f.tenant))
+	before := policyOf(t, f.s, f.tenant)
 	if _, err := f.s.WriteTenant(t.Context(), f.tenant, actor, fn); !errors.Is(err, want) {
 		t.Fatalf("error = %v, want %v", err, want)
 	}
 	checkUnchanged(t, f.rev, f.revision(t), n, len(f.audits(t, f.tenant)))
+	checkSamePolicy(t, before, policyOf(t, f.s, f.tenant))
+}
+
+// tenantRows is everything stored for one tenant: the policy the snapshot
+// loads, and the records the management API reads, which add sources,
+// display names, emails, descriptions, external ids and who made each
+// binding.
+type tenantRows struct {
+	Policy   *engine.Tenant
+	Subjects []datastore.Subject
+	Groups   []datastore.Group
+	Roles    []datastore.Role
+	Bindings []datastore.Binding
+}
+
+// policyOf reads a tenant's rows, in an order that does not depend on how
+// the backend returned them.
+func policyOf(t *testing.T, r interface {
+	datastore.Reader
+	datastore.TenantReader
+}, tenant string,
+) tenantRows {
+	t.Helper()
+	p, err := r.LoadTenant(t.Context(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for s := range p.Memberships {
+		slices.Sort(p.Memberships[s])
+	}
+	slices.SortFunc(p.Bindings, func(a, b engine.Binding) int { return strings.Compare(a.ID, b.ID) })
+	rows := tenantRows{Policy: p}
+	all := datastore.Page{Limit: 100000}
+	if _, err := r.ReadTenant(t.Context(), tenant, func(tx datastore.TenantReadTx) error {
+		var err error
+		if rows.Subjects, _, err = tx.ListSubjects(t.Context(), "", all); err != nil {
+			return err
+		}
+		if rows.Groups, _, err = tx.ListGroups(t.Context(), "", all); err != nil {
+			return err
+		}
+		if rows.Roles, _, err = tx.ListRoles(t.Context(), all); err != nil {
+			return err
+		}
+		rows.Bindings, _, err = tx.ListBindings(t.Context(), datastore.BindingFilter{}, all)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+// checkSamePolicy fails when a refused write left any of the tenant's rows
+// changed.
+func checkSamePolicy(t *testing.T, before, after tenantRows) {
+	t.Helper()
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("a failed write changed the tenant's rows:\nbefore %+v\nafter  %+v", before, after)
+	}
 }
 
 // mustInstance runs fn as an instance write and checks it as checkChange
@@ -134,14 +197,17 @@ func (f *fixture) mustInstance(t *testing.T, want uint64, fn func(datastore.Inst
 }
 
 // instanceErr runs fn as an instance write and checks it fails with want and
-// changes nothing.
+// changes nothing: not the revision, the audit log or any kind.
 func (f *fixture) instanceErr(t *testing.T, want error, fn func(datastore.InstanceTx) error) {
 	t.Helper()
-	before, n := f.instanceRevision(t), len(f.audits(t, ""))
+	before, n, kinds := f.instanceRevision(t), len(f.audits(t, "")), f.kinds(t)
 	if _, err := f.s.WriteInstance(t.Context(), actor, fn); !errors.Is(err, want) {
 		t.Fatalf("error = %v, want %v", err, want)
 	}
 	checkUnchanged(t, before, f.instanceRevision(t), n, len(f.audits(t, "")))
+	if after := f.kinds(t); !reflect.DeepEqual(kinds, after) {
+		t.Fatalf("a failed instance write changed the kinds:\nbefore %+v\nafter  %+v", kinds, after)
+	}
 }
 
 // checkChange checks a write moved the revision from before by want, 1 for

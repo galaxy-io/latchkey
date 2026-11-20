@@ -135,9 +135,12 @@ most one reload.
 ## Impersonation
 
 When staff act as a subject, the check carries an `actor`. Until
-capabilities are designed, a check with an actor allows only `read`, and
-management writes are denied. Management reads are allowed. The audit log
-records the staff member.
+capabilities are designed, a check with an actor allows only `read`. A caller
+acting as someone else may make read calls only: every write is denied,
+whether it manages a tenant, registers a domain, provisions a tenant or
+purges a resource's bindings, and their checks never save a user seen for
+the first time. Management reads are allowed. The audit log records the
+staff member.
 
 ## Admin UI
 

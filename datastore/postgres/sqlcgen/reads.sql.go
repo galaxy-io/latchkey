@@ -13,30 +13,50 @@ import (
 
 const adminExists = `-- name: AdminExists :one
 SELECT EXISTS (
-  SELECT 1 FROM subjects s
-   WHERE s.tenant_id = $1::text AND s.active
-     AND ($2::text = '' OR (s.type = $2::text AND s.id = $3::text))
-     AND EXISTS (
-       SELECT 1 FROM bindings b
-        WHERE b.tenant_id = s.tenant_id AND b.role_id = $4::uuid
-          AND b.kind IS NULL AND b.resource_id IS NULL
-          AND ((b.member_type = s.type AND b.member_id = s.id)
-            OR (b.member_type = 'group' AND b.member_id IN (
-                  SELECT m.group_id::text FROM group_members m JOIN groups g ON g.id = m.group_id
-                   WHERE m.tenant_id = s.tenant_id AND m.subject_type = s.type AND m.subject_id = s.id
-                     AND g.deleted_at IS NULL
-                  UNION ALL
-                  SELECT g.id::text FROM groups g
-                   WHERE g.tenant_id = s.tenant_id AND g.source = 'builtin' AND s.type = 'user'
-                     AND g.deleted_at IS NULL))))
+  SELECT 1 FROM bindings b
+   WHERE b.tenant_id = $1::text AND b.role_id = $2::uuid
+     AND b.kind IS NULL AND b.resource_id IS NULL
+     AND (
+       -- Any Admin: the binding reaches some active subject.
+       ($3::text = '' AND (
+          (b.member_type <> 'group' AND EXISTS (
+             SELECT 1 FROM subjects s
+              WHERE s.tenant_id = b.tenant_id AND s.type = b.member_type AND s.id = b.member_id AND s.active))
+          OR (b.member_type = 'group' AND EXISTS (
+             SELECT 1 FROM groups g
+              WHERE g.tenant_id = b.tenant_id AND g.deleted_at IS NULL
+                AND g.id = (CASE WHEN b.member_type = 'group' THEN b.member_id END)::uuid AND g.id::text = b.member_id
+                AND ((g.source = 'builtin' AND EXISTS (
+                        SELECT 1 FROM subjects s
+                         WHERE s.tenant_id = g.tenant_id AND s.type = 'user' AND s.active))
+                  OR EXISTS (
+                        SELECT 1 FROM group_members m
+                         WHERE m.group_id = g.id AND (
+                           SELECT s.active FROM subjects s
+                            WHERE s.tenant_id = m.tenant_id AND s.type = m.subject_type AND s.id = m.subject_id)))))))
+       -- One subject: it is active, and the binding reaches it.
+       OR ($3::text <> '' AND EXISTS (
+             SELECT 1 FROM subjects s
+              WHERE s.tenant_id = b.tenant_id AND s.type = $3::text AND s.id = $4::text AND s.active)
+           AND ((b.member_type = $3::text AND b.member_id = $4::text)
+             OR (b.member_type = 'group' AND EXISTS (
+                SELECT 1 FROM groups g
+                 WHERE g.tenant_id = b.tenant_id AND g.deleted_at IS NULL
+                   AND g.id = (CASE WHEN b.member_type = 'group' THEN b.member_id END)::uuid AND g.id::text = b.member_id
+                   AND ((g.source = 'builtin' AND $3::text = 'user')
+                     OR EXISTS (
+                        SELECT 1 FROM group_members m
+                         WHERE m.tenant_id = g.tenant_id AND m.group_id = g.id
+                           AND m.subject_type = $3::text AND m.subject_id = $4::text))))))
+     )
 )
 `
 
 type AdminExistsParams struct {
 	TenantID    string
+	AdminRoleID string
 	Type        string
 	ID          string
-	AdminRoleID string
 }
 
 // An Admin is a known, active subject with a tenant-scoped Admin binding to
@@ -44,12 +64,20 @@ type AdminExistsParams struct {
 // built-in group. engine.Snapshot.IsAdmin is the same rule. With a type and
 // id it asks about one subject. With both empty it asks whether the tenant
 // has any Admin, for the last-Admin guard, so the two can never disagree.
+// It starts from the tenant's Admin bindings, usually a handful, found
+// through bindings' unique index on (tenant_id, role_id, ...), and from each
+// reaches subjects only by key: the bound subject, the group by its id, then
+// each member's own row. So it never walks the tenant's subjects, except the
+// Everyone branch looking for an active user, which stops at the first. The
+// two modes are separate branches, each able to use its indexes, and
+// storetest checks both against the same fixtures. Each write runs it under
+// the tenant's lock.
 func (q *Queries) AdminExists(ctx context.Context, arg AdminExistsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, adminExists,
 		arg.TenantID,
+		arg.AdminRoleID,
 		arg.Type,
 		arg.ID,
-		arg.AdminRoleID,
 	)
 	var exists bool
 	err := row.Scan(&exists)
