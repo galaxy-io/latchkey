@@ -1,12 +1,15 @@
-// Package sdk is how a product enforces Latchkey. Products import it as
-// latchkeysdk. A Registration compiles the product's Latchkey annotations
-// once, at startup: the kinds its domain pushes to Latchkey, and what each
-// RPC requires, which the interceptor enforces.
+// Package latchkey is how a product enforces Latchkey. A Registration
+// compiles the product's Latchkey annotations once, at startup: the kinds its
+// domain pushes to Latchkey, and what each RPC requires, which the
+// interceptor enforces.
 //
 // The package depends only on the standard library, Latchkey's generated
-// API, Connect, protobuf and golang.org/x/sync, so products take on little.
-// A test enforces that.
-package sdk
+// API, Connect, protobuf and golang.org/x/mod's semver, so products take on
+// little. A test enforces that. It never imports the rest of
+// Latchkey, such as the engine or the server: those may import it, as
+// embedded mode will, so the dependency only ever points this way and no
+// import cycle can form.
+package latchkey
 
 import (
 	"cmp"
@@ -16,10 +19,12 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
+	"golang.org/x/mod/semver"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -88,8 +93,9 @@ type Registration struct {
 // and compiles them once: the domain's kinds to push, and each method's
 // requirements for the interceptor. The product passes its services
 // explicitly, so protos pulled in from dependencies are never scanned.
-// version is the semver of the product's build. Latchkey ignores a push
-// older than the newest it has seen.
+// version is the semver of the product's build, with or without the leading
+// v, such as 1.4.2 or v1.4.2-rc.1, as the server reads it. Latchkey ignores a
+// push older than the newest it has seen.
 //
 // An error means the annotations are wrong and the product must refuse to
 // start. It lists every problem, not only the first.
@@ -99,8 +105,11 @@ func NewRegistration(domain, version string, services []protoreflect.ServiceDesc
 		opt(&o)
 	}
 	c := newCompiler(domain)
-	if version == "" {
+	switch {
+	case version == "":
 		c.fail("", "the version is empty")
+	case !isSemver(version):
+		c.fail("", "version %q is not semver, such as 1.4.2 or v1.4.2", version)
 	}
 	if len(services) == 0 {
 		c.fail("", "no services were passed")
@@ -135,6 +144,17 @@ func NewRegistration(domain, version string, services []protoreflect.ServiceDesc
 		push.RetiredActions[kind] = &latchkeyv1.ActionList{Actions: sortedActions(actions)}
 	}
 	return &Registration{push: push, methods: c.methods, firstWait: firstPushWait, longestWait: longestPushWait, attemptTimeout: pushAttemptTimeout, sleep: sleep}, nil
+}
+
+// isSemver reports whether the server will accept version, which it reads
+// as semver with or without the leading v (canonicalVersion in
+// datastore/internal/write). Refusing anything else here fails the product
+// at startup, not on every push.
+func isSemver(version string) bool {
+	if !strings.HasPrefix(version, "v") {
+		version = "v" + version
+	}
+	return semver.IsValid(version)
 }
 
 // Push sends the domain's kinds once with RegisterDomain. A push that

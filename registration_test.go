@@ -1,4 +1,4 @@
-package sdk
+package latchkey
 
 import (
 	"errors"
@@ -482,6 +482,10 @@ var refusals = []refusal{
 		want: []string{"the version is empty"},
 	},
 	{
+		name: "version that is not semver", version: "latest", specs: ingestion(),
+		want: []string{`version "latest" is not semver`},
+	},
+	{
 		name: "no services",
 		want: []string{"no services were passed"},
 	},
@@ -587,6 +591,22 @@ func TestRegistrationListsEveryProblem(t *testing.T) {
 	} {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("error %q\nwant it to contain %q", err, w)
+		}
+	}
+}
+
+// The version is checked as the server checks it, semver with or without
+// the leading v, so a version the server would refuse on every push fails
+// at startup instead. datastore/internal/write checks the two agree.
+func TestRegistrationVersions(t *testing.T) {
+	for _, v := range []string{"1.4.2", "v1.4.2", "1.4.2-rc.1", "v1.4.2+build.5", "v1", "1.2", "0.0.0"} {
+		if _, err := NewRegistration("filament", v, services(t, ingestion()...)); err != nil {
+			t.Errorf("version %q: %v", v, err)
+		}
+	}
+	for _, v := range []string{"latest", "1.4.2.1", "vv1.2.3", " 1.2.3", "1.4.2 ", "01.2.3", "V1.2.3", "v"} {
+		if _, err := NewRegistration("filament", v, services(t, ingestion()...)); err == nil || !strings.Contains(err.Error(), "is not semver") {
+			t.Errorf("version %q: %v, want it refused as not semver", v, err)
 		}
 	}
 }
