@@ -16,7 +16,6 @@ import {
   ACCESS_SHAPE_FILTER_TO_LABEL_MAP,
   ACCESS_SHAPE_SECTIONS,
 } from "@/pages/access/components/shape/constants";
-import { ACCESS_SCROLL_END_TOLERANCE_PX, ACCESS_WHEEL_LINE_PX } from "@/pages/access/constants";
 import {
   type AccessNode,
   AccessNodeType,
@@ -272,18 +271,6 @@ export const flattenAccessTree = (
       ...(isExpanded ? flattenAccessTree(children, expandedIds, isAllExpanded) : []),
     ];
   });
-
-export const isAccessScrolledToEnd = (scroll: HTMLElement) =>
-  scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - ACCESS_SCROLL_END_TOLERANCE_PX;
-
-const ACCESS_WHEEL_DELTA_MODE_TO_SCALE_MAP: Record<number, (pageHeight: number) => number> = {
-  [WheelEvent.DOM_DELTA_PIXEL]: () => 1,
-  [WheelEvent.DOM_DELTA_LINE]: () => ACCESS_WHEEL_LINE_PX,
-  [WheelEvent.DOM_DELTA_PAGE]: (pageHeight) => pageHeight,
-};
-
-export const getAccessWheelDeltaPx = (event: WheelEvent, pageHeight: number) =>
-  event.deltaY * (ACCESS_WHEEL_DELTA_MODE_TO_SCALE_MAP[event.deltaMode]?.(pageHeight) ?? 1);
 
 const isSubjectOf = (binding: Binding, type: SubjectType) =>
   binding.member?.member.case === "subject" && binding.member.member.value.type === type;

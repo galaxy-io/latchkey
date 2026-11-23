@@ -1,6 +1,5 @@
 import { type FC, useMemo } from "react";
 
-import { css } from "@linaria/core";
 import { styled } from "@linaria/react";
 import { MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
 
@@ -11,7 +10,6 @@ import EmptyLayout from "@galaxy-io/dls/layout/EmptyLayout";
 import Flex, { AlignItems, FlexDirection } from "@galaxy-io/dls/layout/Flex";
 import PageLayout from "@galaxy-io/dls/layout/PageLayout";
 import ScrollArea from "@galaxy-io/dls/layout/ScrollArea";
-import { HAIRLINE_WIDTH } from "@galaxy-io/dls/styles/mixins";
 import { t } from "@galaxy-io/dls/theme/tokens/t";
 
 import type { Binding } from "@/gen/latchkey/v1/bindings_pb";
@@ -33,7 +31,6 @@ import {
   ACCESS_VIEW_TO_TREE_HEADER_MAP,
   ACCESS_WORDMARK_SIZE,
 } from "@/pages/access/constants";
-import { useAccessScrollTakeover } from "@/pages/access/hooks/useAccessScrollTakeover";
 import type { AccessShapeFilter, AccessView } from "@/pages/access/types";
 import {
   ACCESS_VIEW_TO_TREE_BUILDER_MAP,
@@ -60,12 +57,6 @@ import { createListRolesInput, useSuspenseListRolesQuery } from "@/api/queries/r
 import { createListSubjectsInput, useSuspenseListSubjectsQuery } from "@/api/queries/subjects";
 
 import { createMemberNameLookup } from "@/utils/members";
-
-const ACCESS_PAGE_SCROLL_CSS = css`
-  container-type: size;
-`;
-
-const ACCESS_AUDIT_TAKEOVER_HEIGHT = `calc(100cqh + ${HAIRLINE_WIDTH})`;
 
 const AccessLayout = styled.div`
   container: ${ACCESS_LAYOUT_CONTAINER_NAME} / inline-size;
@@ -96,7 +87,6 @@ const AccessPage: FC = () => {
   const updateSearch = useLatchkeySearchUpdate<AccessSearch & LatchkeyLayoutSearch>();
   const openDrawer = useLatchkeyDrawerOpen();
   const openFlow = useLatchkeyFlowOpen();
-  const { scrollRef, takeoverRef } = useAccessScrollTakeover();
 
   const { data: kindsData } = useSuspenseListKindsQuery({ input: createListKindsInput() });
   const { data: domainsData } = useSuspenseListDomainsQuery({ input: createListDomainsInput() });
@@ -163,7 +153,7 @@ const AccessPage: FC = () => {
       }
       toolbar={<ListSearch placeholder="Search domains, kinds, roles and members" />}
     >
-      <ScrollArea ariaLabel="Access" ref={scrollRef} className={ACCESS_PAGE_SCROLL_CSS}>
+      <ScrollArea ariaLabel="Access">
         <AccessLayout>
           <Flex direction={FlexDirection.COLUMN} padding={16}>
             <AccessBlock>
@@ -203,13 +193,7 @@ const AccessPage: FC = () => {
             </AccessBlock>
           </Flex>
         </AccessLayout>
-        <Flex
-          ref={takeoverRef}
-          direction={FlexDirection.COLUMN}
-          height={ACCESS_AUDIT_TAKEOVER_HEIGHT}
-        >
-          <AccessAuditWidget />
-        </Flex>
+        <AccessAuditWidget />
       </ScrollArea>
     </PageLayout>
   );

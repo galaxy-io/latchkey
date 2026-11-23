@@ -21,8 +21,6 @@ import type { AccessSearch } from "@/module/schemas";
 import { useListAuditEntriesInfiniteQuery } from "@/api/queries/audit";
 
 const ACCESS_AUDIT_WIDGET_CSS = css`
-  flex: 1 1 0;
-  min-height: 0;
   border-inline: none;
   border-bottom: none;
   border-radius: 0;
