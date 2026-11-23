@@ -10,7 +10,7 @@ import { HOST_OIDC_CONFIG } from "@/host/utils";
 
 const HostSignInErrorPage: FC<ErrorComponentProps> = ({ error }) => (
   <ErrorLayout
-    header="Sign-in failed"
+    header={HOST_OIDC_CONFIG ? "Sign-in failed" : "Sign-in is not configured"}
     description={
       error instanceof Error ? error.message : "The identity provider did not sign you in"
     }

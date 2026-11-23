@@ -81,7 +81,7 @@ Every screen follows these, so the product reads as one author's work.
 
 ## Sign-in
 
-The standalone host signs in as the docs require: the OIDC authorization code flow with PKCE, a public client, the access token in memory only, sent as a bearer header. `src/host/auth` owns it, and module code never sees it. The server writes `{ oidc: { issuer, clientId, tenantClaim, subjectClaim, audience } }` into the `latchkey-runtime-config` script from `LATCHKEY_UI_OIDC_CLIENT_ID`, and in dev `vite.config.ts` writes the same script for the local issuer. With none the UI signs nobody in, as behind the Galaxy Cloud edge. The authorization request carries `audience` when it is set. A 401 starts a new sign-in. Never store the token, never set a cookie.
+The standalone host signs in as the docs require: the OIDC authorization code flow with PKCE, a public client, the access token in memory only, sent as a bearer header. `src/host/auth` owns it, and module code never sees it. The server writes `{ oidc: { issuer, clientId, tenantClaim, subjectClaim, audience } }` into the `latchkey-runtime-config` script from `LATCHKEY_UI_OIDC_CLIENT_ID`, and in dev `vite.config.ts` writes the same script for the local issuer. With none the standalone host fails closed. `_app` throws and `HostSignInErrorPage` says sign-in is not configured, naming the variable. It never guesses a tenant. In Galaxy Cloud the shell mounts the module and passes the tenant to `LatchkeyLayout`. The authorization request carries `audience` when it is set. A 401 starts a new sign-in. Never store the token, never set a cookie.
 
 ## Conventions
 

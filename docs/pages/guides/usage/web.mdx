@@ -32,7 +32,8 @@ The UI signs in through the same caller authenticator as the API. Standalone
 that is an OIDC login using the authorization code flow with PKCE, with the
 client in
 [`LATCHKEY_UI_OIDC_CLIENT_ID`](/pages/guides/deployment/configuration#admin-ui).
-The server writes the issuer and client into the page, and an expired token
+Without it the standalone UI says sign-in is not configured and loads nothing,
+so it never guesses a tenant. The server writes the issuer and client into the page, and an expired token
 starts a new sign-in. In Galaxy Cloud the UI is reached through the edge and
 uses the caller assertion the edge signs. The UI has no account menu of its
 own. Standalone, Sign out is in the command palette. In Galaxy Cloud the cloud
