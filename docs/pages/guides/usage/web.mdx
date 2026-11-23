@@ -20,19 +20,38 @@ tokens come from `@galaxy-io/dls`. Built with `-tags embedui`, the server
 embeds `ui/build` with `go:embed` and serves it at `/` beside the API, the
 same arrangement as Alchemy, so `go build ./...` needs no Node.
 
+`just ui` runs the UI on its in-memory mock at `localhost:5175`, and
+`just build` builds the UI and then a server that embeds it. A server built
+without the tag serves a placeholder page at `/`. The server tells the UI
+where the other Galaxy products are served through the
+[Galaxy product variables](/pages/guides/deployment/configuration#galaxy-products).
+
 ## Signing in
 
 The UI signs in through the same caller authenticator as the API. Standalone
-that is an OIDC login using the authorization code flow with PKCE. In Galaxy
-Cloud the UI is reached through the edge and uses the caller assertion the
-edge signs. See [Security](/pages/guides/concepts/security#admin-ui) for how
-the UI handles its token.
+that is an OIDC login using the authorization code flow with PKCE, with the
+client in
+[`LATCHKEY_UI_OIDC_CLIENT_ID`](/pages/guides/deployment/configuration#admin-ui).
+The server writes the issuer and client into the page, and an expired token
+starts a new sign-in. In Galaxy Cloud the UI is reached through the edge and
+uses the caller assertion the edge signs. The UI has no account menu of its
+own. Standalone, Sign out is in the command palette. In Galaxy Cloud the cloud
+shell owns the account, sign-out and theme. See
+[Security](/pages/guides/concepts/security#admin-ui) for how the UI handles its
+token.
+
+Locally, `just infra` starts an issuer with a sign-in page and `just serve`
+trusts it and makes `admin` the first Admin of the `acme` tenant. `just ui-live`
+then runs the UI against that server. Sign in as `admin`.
 
 ## Screens
 
 | Screen | In V1 | After V1 |
 | --- | --- | --- |
-| Members | Users and service accounts with their tenant-wide role. Assign or remove a role, add a subject by IdP id, and deactivate a subject that was added by hand. | Bulk actions and filters beyond search |
-| Groups | List groups, create and delete manual groups and edit their members. Directory groups are shown read only. | Nested groups |
-| Bindings | Every binding in one table, filtered by member, role or resource. A Grant access form takes a member, a role and then either the whole tenant or a kind plus a pasted resource id. Removing the Everyone → Viewer binding first lists who would lose read. | Resource search |
+| Access | The page the UI opens to. A tree of who can do what that drills from each domain to its kinds, the roles that act on each kind and the members bound to them with where each binding applies. A second view starts from each member and drills to the domains, kinds and roles they hold. Beside it a Shape panel counts bindings by scope, by who holds them and by role, each section drawn as one bar split by share. Selecting one narrows the tree to those bindings. Below it the audit runs the full width of the page and loads more as you scroll, and selecting a change opens it. Selecting a binding opens it | None planned |
+| Kinds | The kinds each domain registered, with their actions, how a binding can scope them and whether they are admin only or retired | None planned |
 | Roles | Built-in roles and what each allows, plus creating and editing custom roles | Wildcard previews |
+| Members | A card for every user and service account with its name, email and status. Add a subject by IdP id, see its effective access and check a decision, and deactivate a subject that was added by hand. | An org chart, bulk actions and filters beyond search |
+| Groups | A wide card for every group with a stack of the people in it. Create and delete manual groups and edit their members. Directory groups are shown read only. | Nested groups |
+| Bindings | Every binding in one table, filtered by member, role or resource. A Grant access form takes a member, a role and then either the whole tenant or a kind plus a pasted resource id. Selecting a binding opens what it grants on each kind, every scope where the member holds that role, the group's members and who granted it. From there you add the same role on another resource or remove the binding. Removing the Everyone → Viewer binding first lists who would lose read. | Resource search |
+| Audit | Every change, newest first. Each row leads with its revision and time, then says what changed in one sentence, such as 1 member added to platform by Alice Park. Filter by actor, by type and by timeframe, which starts at the last 24 hours. Open an entry to see what changed as a diff. | A volume chart, which needs the server to count entries |

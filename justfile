@@ -54,7 +54,7 @@ token service="filament":
       "http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/dev/token" | jq -er .access_token
 
 # regenerate all checked-in generated code
-gen: proto sqlc
+gen: proto sqlc ui-gen
 
 sqlc_cmd := "go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1"
 
@@ -93,10 +93,10 @@ proto-check:
     if [ -n "$changes" ]; then echo "generated files are out of date:"; echo "$changes"; git diff -- api; exit 1; fi
 
 # run all formatters; `just format check` reports without fixing
-format mode="fix": (go-format mode) (proto-format mode)
+format mode="fix": (go-format mode) (ui-format mode) (proto-format mode)
 
 # run all linters; `just lint check` reports without fixing
-lint mode="fix": (go-lint mode) proto-lint
+lint mode="fix": (go-lint mode) (ui-lint mode) proto-lint
 
 # gofumpt + goimports (settings in .golangci.yaml)
 go-format mode="fix":
@@ -117,6 +117,56 @@ test-integration:
 # tidy go.mod and go.sum
 tidy:
     go mod tidy
+
+# run the admin UI dev server on :5175, proxying the API to the server on :8080 when VITE_API_URL is set
+ui:
+    cd ui && pnpm install && pnpm dev
+
+# run the server and the admin UI together, signed in through the local issuer; Ctrl-C stops both
+dev:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'kill $(jobs -p) 2>/dev/null' EXIT
+    LATCHKEY_SERVER_ADDR="127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}" just serve &
+    until curl -sf "http://127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}/readyz" > /dev/null 2>&1; do sleep 0.5; done
+    API_PROXY_TARGET="http://127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}" just ui-live
+
+# run the admin UI against `just serve` instead of the mock, signing in through the local issuer
+ui-live:
+    cd ui && pnpm install && VITE_API_URL= \
+      VITE_LATCHKEY_OIDC_ISSUER="http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/users" \
+      VITE_LATCHKEY_OIDC_CLIENT_ID=latchkey-ui VITE_LATCHKEY_OIDC_TENANT_CLAIM=tenant pnpm dev
+
+# generate the UI's TypeScript protobuf messages and service descriptors
+ui-gen:
+    cd ui && pnpm install && pnpm codegen
+
+# build the admin UI into ui/build, which `just build` embeds with -tags embedui
+ui-build:
+    cd ui && pnpm install && pnpm build
+
+# build the server with the admin UI embedded into bin/server
+build: ui-build
+    go build -tags embedui -o bin/server ./cmd/server
+
+# run every UI gate: types, lint, format, both builds, the package checks, and the committed generated code
+ui-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ui
+    pnpm install --frozen-lockfile
+    pnpm codegen
+    pnpm check
+    changes="$(git status --porcelain -- src/gen src/host/routeTree.gen.ts)"
+    if [ -n "$changes" ]; then echo "generated UI code is out of date:"; echo "$changes"; exit 1; fi
+
+# Biome format for the UI package
+ui-format mode="fix":
+    cd ui && pnpm run {{ if mode == "check" { "format:check" } else { "format" } }}
+
+# Biome lint for the UI package
+ui-lint mode="fix":
+    cd ui && pnpm run {{ if mode == "check" { "lint:check" } else { "lint" } }}
 
 # serve the docs site locally
 docs:

@@ -1,14 +1,14 @@
 # Latchkey: agent guide
 
-Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService`, `AuthorizationService`, `AuditService` and the management API (`RoleService`, `BindingService`, `GroupService` and `SubjectService`), and serves the admin UI from `ui/`. The SDK, the root package `latchkey`, has registration so far. Directory sync, the rest of the SDK, the React admin UI itself and the CLI are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
+Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService`, `AuthorizationService`, `AuditService` and the management API (`RoleService`, `BindingService`, `GroupService` and `SubjectService`), and serves the React admin UI from `ui/`. The SDK, the root package `latchkey`, has registration so far. Directory sync, the rest of the SDK and the CLI are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
 
 ## Skills
 
-The repository ships its conventions as skills under `.agents/skills/` (`.claude` is a symlink to `.agents`, so Claude Code loads them automatically). There are none yet. A `latchkey-ui` skill comes with `ui/`, shaped like `alchemy-ui` and `filament-ui`.
+The repository ships its conventions as skills under `.agents/skills/` (`.claude` is a symlink to `.agents`, so Claude Code loads them automatically). `latchkey-ui` covers `ui/`, shaped like `alchemy-ui` and `filament-ui`.
 
 ## UI
 
-Work in `ui/` will follow the `latchkey-ui` skill, loaded with the org's `galaxy-ui` skill for the Galaxy app architecture and the design system.
+Work in `ui/` follows the `latchkey-ui` skill, loaded with the org's `galaxy-ui` skill for the Galaxy app architecture and the design system.
 
 - React 18, Vite, TanStack Router, ConnectRPC through `@connectrpc/connect-query`, Linaria and `@galaxy-io/dls`, the Galaxy app stack.
 - The UI is the minimum an Admin needs (`docs/pages/guides/usage/web.mdx`). It holds no authorization logic. Validation and guards come back from the server as errors.
@@ -42,7 +42,7 @@ Configuration is explicit environment variables, one per value, prefixed `LATCHK
 
 ## Repository
 
-- `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres and a local token issuer, `just serve` runs the server against that issuer on SQLite, `just token <service>` prints a token for it, and `just docs` serves the docs site.
+- `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres and a local token issuer, `just serve` runs the server against that issuer on SQLite, `just token <service>` prints a token for it, `just ui` runs the admin UI on its mock, `just ui-live` runs it against `just serve` with a real sign-in, `just build` builds the server with the UI embedded, and `just docs` serves the docs site.
 - Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it.
 - `design/` holds local design notes, including the decision record. It is ignored by git, so never commit it or link to it from tracked files.
 - The repository is private until it is ready. Do not push Latchkey code or protos anywhere public, such as the Buf Schema Registry. Filament is public, so until Latchkey is too, do not add Latchkey annotations, dependencies or references to Filament. Once public, products integrate only through annotations and the SDK, and Latchkey's UI never goes into a product's UI.
