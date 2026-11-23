@@ -63,7 +63,9 @@ export type Role = Message<"latchkey.v1.Role"> & {
   builtin: boolean;
 
   /**
-   * For built-in roles, computed from the registered kinds.
+   * For built-in roles, computed from the registered kinds as the answering
+   * server last loaded them, the same ones its checks use. Just after a kind
+   * changes on another server, this can briefly lag.
    *
    * @generated from field: repeated latchkey.v1.Permission permissions = 4;
    */

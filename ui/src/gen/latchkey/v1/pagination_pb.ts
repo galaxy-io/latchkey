@@ -14,9 +14,10 @@ export const file_latchkey_v1_pagination: GenFile = /*@__PURE__*/
 
 /**
  * PaginationRequest narrows a List response to one page. Absent means the
- * full result. page_size is defaulted and capped server-side;
- * cursor is an opaque token from a prior response, absent meaning the first
- * page.
+ * first page of up to 1000 items, the most a page holds, and next_cursor says
+ * whether more remain. When present, page_size defaults to 25, even when
+ * following a cursor, and is capped at 1000; cursor is an opaque token from a
+ * prior response, absent meaning the first page.
  *
  * @generated from message latchkey.v1.PaginationRequest
  */

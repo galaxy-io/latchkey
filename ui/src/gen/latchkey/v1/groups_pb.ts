@@ -199,6 +199,9 @@ export type ListGroupsRequest = Message<"latchkey.v1.ListGroupsRequest"> & {
   pagination?: PaginationRequest | undefined;
 
   /**
+   * Optional search over the name, matching any part of it and ignoring
+   * the case of ASCII letters only.
+   *
    * @generated from field: string search = 3;
    */
   search: string;

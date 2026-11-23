@@ -31,6 +31,9 @@ export const file_latchkey_v1_service: GenFile = /*@__PURE__*/
 
 /**
  * AuthorizationService is the hot path. Called by interceptors and UIs.
+ * Domain owners may check any subject. Anyone else may check only itself,
+ * in its own tenant. UNAVAILABLE means the replica could not confirm its
+ * policy against the database in time, and callers treat it as a deny.
  *
  * @generated from service latchkey.v1.AuthorizationService
  */
@@ -45,7 +48,7 @@ export const AuthorizationService: GenService<{
   },
   /**
    * All-must-pass requirements and UI button state, evaluated against one
-   * snapshot.
+   * snapshot of one tenant.
    *
    * @generated from rpc latchkey.v1.AuthorizationService.CheckBatch
    */

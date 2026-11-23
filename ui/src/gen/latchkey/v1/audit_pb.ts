@@ -14,7 +14,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file latchkey/v1/audit.proto.
  */
 export const file_latchkey_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChdsYXRjaGtleS92MS9hdWRpdC5wcm90bxILbGF0Y2hrZXkudjEi8wEKCkF1ZGl0RW50cnkSCgoCaWQYASABKAkSDgoGdGVuYW50GAIgASgJEhAKCHJldmlzaW9uGAMgASgEEg0KBWFjdG9yGAQgASgJEhQKDGltcGVyc29uYXRvchgFIAEoCRIRCglvcGVyYXRpb24YBiABKAkSJwoGYmVmb3JlGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBImCgVhZnRlchgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAipwEKF0xpc3RBdWRpdEVudHJpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFYWN0b3IYAyABKAkSMgoKcGFnaW5hdGlvbhgEIAEoCzIeLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXF1ZXN0Eg4KBmVudGl0eRgFIAEoCSJ5ChhMaXN0QXVkaXRFbnRyaWVzUmVzcG9uc2USKAoHZW50cmllcxgBIAMoCzIXLmxhdGNoa2V5LnYxLkF1ZGl0RW50cnkSMwoKcGFnaW5hdGlvbhgCIAEoCzIfLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_latchkey_v1_pagination]);
+  fileDesc("ChdsYXRjaGtleS92MS9hdWRpdC5wcm90bxILbGF0Y2hrZXkudjEi8wEKCkF1ZGl0RW50cnkSCgoCaWQYASABKAkSDgoGdGVuYW50GAIgASgJEhAKCHJldmlzaW9uGAMgASgEEg0KBWFjdG9yGAQgASgJEhQKDGltcGVyc29uYXRvchgFIAEoCRIRCglvcGVyYXRpb24YBiABKAkSJwoGYmVmb3JlGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBImCgVhZnRlchgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAipwEKF0xpc3RBdWRpdEVudHJpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFYWN0b3IYAyABKAkSDgoGZW50aXR5GAQgASgJEjIKCnBhZ2luYXRpb24YBSABKAsyHi5sYXRjaGtleS52MS5QYWdpbmF0aW9uUmVxdWVzdCJ5ChhMaXN0QXVkaXRFbnRyaWVzUmVzcG9uc2USKAoHZW50cmllcxgBIAMoCzIXLmxhdGNoa2V5LnYxLkF1ZGl0RW50cnkSMwoKcGFnaW5hdGlvbhgCIAEoCzIfLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_latchkey_v1_pagination]);
 
 /**
  * AuditEntry is one write to Latchkey's policy, as the audit log records it.
@@ -111,17 +111,17 @@ export type ListAuditEntriesRequest = Message<"latchkey.v1.ListAuditEntriesReque
   actor: string;
 
   /**
-   * @generated from field: latchkey.v1.PaginationRequest pagination = 4;
-   */
-  pagination?: PaginationRequest | undefined;
-
-  /**
    * What the write changed, the part of an operation before the dot, such
    * as "binding" or "role".
    *
-   * @generated from field: string entity = 5;
+   * @generated from field: string entity = 4;
    */
   entity: string;
+
+  /**
+   * @generated from field: latchkey.v1.PaginationRequest pagination = 5;
+   */
+  pagination?: PaginationRequest | undefined;
 };
 
 /**

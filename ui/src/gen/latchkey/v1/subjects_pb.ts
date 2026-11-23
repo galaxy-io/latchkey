@@ -168,7 +168,8 @@ export type ListSubjectsRequest = Message<"latchkey.v1.ListSubjectsRequest"> & {
   pagination?: PaginationRequest | undefined;
 
   /**
-   * Optional search over id, display name and email.
+   * Optional search over id, display name and email, matching any part of
+   * them and ignoring the case of ASCII letters only.
    *
    * @generated from field: string search = 3;
    */

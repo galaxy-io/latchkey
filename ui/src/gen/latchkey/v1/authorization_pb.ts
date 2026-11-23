@@ -50,8 +50,9 @@ export type CheckRequest = Message<"latchkey.v1.CheckRequest"> & {
   resourceId: string;
 
   /**
-   * Optional read-your-writes for a tenant write: wait (bounded) until the
-   * tenant's snapshot reaches this access revision, and deny on timeout.
+   * Optional read-your-writes for a tenant write: the access revision the
+   * write returned. A replica behind it reads the database at once, and
+   * denies with REVISION_TIMEOUT if the database has not reached it either.
    *
    * @generated from field: uint64 min_revision = 6;
    */
@@ -67,9 +68,9 @@ export type CheckRequest = Message<"latchkey.v1.CheckRequest"> & {
   actor?: Subject | undefined;
 
   /**
-   * Optional read-your-writes for a domain or kind write: wait (bounded)
-   * until the snapshot reaches this instance revision, and deny on timeout.
-   * The two revisions are separate counters, so each has its own field.
+   * Optional read-your-writes for a domain or kind write: the instance
+   * revision it returned, read the same way as min_revision. The two
+   * revisions are separate counters, so each has its own field.
    *
    * @generated from field: uint64 min_instance_revision = 8;
    */
@@ -131,6 +132,9 @@ export const CheckResponseSchema: GenMessage<CheckResponse> = /*@__PURE__*/
  */
 export type CheckBatchRequest = Message<"latchkey.v1.CheckBatchRequest"> & {
   /**
+   * Every check names the same tenant. At most 1,000 checks. The batch reads
+   * for the highest min_revision and min_instance_revision among them.
+   *
    * @generated from field: repeated latchkey.v1.CheckRequest checks = 1;
    */
   checks: CheckRequest[];

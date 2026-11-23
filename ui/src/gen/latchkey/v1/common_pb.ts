@@ -232,9 +232,8 @@ export type Domain = Message<"latchkey.v1.Domain"> & {
   displayName: string;
 
   /**
-   * The product's logo, shown as it is at the height of the text beside it,
-   * in whatever shape it has. An https URL, or a base64 data URI of a PNG,
-   * JPEG, WebP or SVG image of at most 64 KiB. Empty shows no logo.
+   * The product's logo, an escaped https URL of at most 2048 bytes. Empty
+   * shows no logo.
    *
    * @generated from field: string logo_url = 3;
    */
