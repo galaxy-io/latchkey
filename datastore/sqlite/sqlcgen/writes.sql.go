@@ -182,7 +182,7 @@ func (q *Queries) FindBinding(ctx context.Context, arg FindBindingParams) (*Bind
 }
 
 const getDomain = `-- name: GetDomain :one
-SELECT name, owner_type, owner_id, newest_version, db_role, registered_at FROM domains WHERE name = ?1
+SELECT name, owner_type, owner_id, newest_version, db_role, registered_at, display_name, logo_url FROM domains WHERE name = ?1
 `
 
 func (q *Queries) GetDomain(ctx context.Context, name string) (*Domain, error) {
@@ -195,6 +195,8 @@ func (q *Queries) GetDomain(ctx context.Context, name string) (*Domain, error) {
 		&i.NewestVersion,
 		&i.DbRole,
 		&i.RegisteredAt,
+		&i.DisplayName,
+		&i.LogoUrl,
 	)
 	return &i, err
 }
@@ -226,7 +228,7 @@ func (q *Queries) GetGroup(ctx context.Context, arg GetGroupParams) (*Group, err
 }
 
 const getKind = `-- name: GetKind :one
-SELECT name, domain, actions, admin_only, resource_scoped, parent_kind, retired_at FROM kinds WHERE name = ?1
+SELECT name, domain, actions, admin_only, resource_scoped, parent_kind, retired_at, display_name FROM kinds WHERE name = ?1
 `
 
 func (q *Queries) GetKind(ctx context.Context, name string) (*Kind, error) {
@@ -240,6 +242,7 @@ func (q *Queries) GetKind(ctx context.Context, name string) (*Kind, error) {
 		&i.ResourceScoped,
 		&i.ParentKind,
 		&i.RetiredAt,
+		&i.DisplayName,
 	)
 	return &i, err
 }
@@ -674,6 +677,22 @@ func (q *Queries) RoleHasBindings(ctx context.Context, arg RoleHasBindingsParams
 	return column_1, err
 }
 
+const setDomainDisplay = `-- name: SetDomainDisplay :exec
+UPDATE domains SET display_name = ?1, logo_url = ?2
+ WHERE name = ?3
+`
+
+type SetDomainDisplayParams struct {
+	DisplayName sql.NullString
+	LogoUrl     sql.NullString
+	Name        string
+}
+
+func (q *Queries) SetDomainDisplay(ctx context.Context, arg SetDomainDisplayParams) error {
+	_, err := q.db.ExecContext(ctx, setDomainDisplay, arg.DisplayName, arg.LogoUrl, arg.Name)
+	return err
+}
+
 const setDomainVersion = `-- name: SetDomainVersion :exec
 UPDATE domains SET newest_version = CAST(?1 AS TEXT) WHERE name = ?2
 `
@@ -744,10 +763,12 @@ func (q *Queries) UpsertDomainOwner(ctx context.Context, arg UpsertDomainOwnerPa
 }
 
 const upsertKind = `-- name: UpsertKind :exec
-INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_kind)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_kind, display_name)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+        ?7)
 ON CONFLICT (name) DO UPDATE SET actions = excluded.actions, admin_only = excluded.admin_only,
-  resource_scoped = excluded.resource_scoped, parent_kind = excluded.parent_kind
+  resource_scoped = excluded.resource_scoped, parent_kind = excluded.parent_kind,
+  display_name = excluded.display_name
 `
 
 type UpsertKindParams struct {
@@ -757,6 +778,7 @@ type UpsertKindParams struct {
 	AdminOnly      int64
 	ResourceScoped int64
 	ParentKind     sql.NullString
+	DisplayName    sql.NullString
 }
 
 // Actions are a JSON array; booleans are 0 or 1.
@@ -768,6 +790,7 @@ func (q *Queries) UpsertKind(ctx context.Context, arg UpsertKindParams) error {
 		arg.AdminOnly,
 		arg.ResourceScoped,
 		arg.ParentKind,
+		arg.DisplayName,
 	)
 	return err
 }

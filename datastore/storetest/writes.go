@@ -46,6 +46,7 @@ func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 		"unprovisioned tenant":  testUnprovisioned,
 		"domains":               testDomains,
 		"kind parents":          testKindParents,
+		"display names":         testDisplayNames,
 		"retiring":              testRetiring,
 		"unscoping":             testUnscoping,
 		"read your writes":      testReadYourWrites,

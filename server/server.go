@@ -42,6 +42,7 @@ type Store interface {
 	datastore.TenantReader
 	datastore.InstanceAuditReader
 	datastore.Writer
+	datastore.DomainReader
 }
 
 // configActor is the audit actor for what configuration changes at startup.

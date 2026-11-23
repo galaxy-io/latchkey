@@ -178,7 +178,7 @@ func (q *Queries) ListGroups(ctx context.Context, tenantID pgtype.Text) ([]*List
 }
 
 const listKinds = `-- name: ListKinds :many
-SELECT name, actions, admin_only, resource_scoped, parent_kind,
+SELECT name, actions, admin_only, resource_scoped, parent_kind, display_name,
        (retired_at IS NOT NULL)::bool AS retired
   FROM kinds
 `
@@ -189,6 +189,7 @@ type ListKindsRow struct {
 	AdminOnly      bool
 	ResourceScoped bool
 	ParentKind     pgtype.Text
+	DisplayName    pgtype.Text
 	Retired        bool
 }
 
@@ -207,6 +208,7 @@ func (q *Queries) ListKinds(ctx context.Context) ([]*ListKindsRow, error) {
 			&i.AdminOnly,
 			&i.ResourceScoped,
 			&i.ParentKind,
+			&i.DisplayName,
 			&i.Retired,
 		); err != nil {
 			return nil, err

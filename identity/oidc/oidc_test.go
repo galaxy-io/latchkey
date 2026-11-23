@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -265,5 +266,21 @@ func TestNewRefusesBadOptions(t *testing.T) {
 				t.Errorf("error %q does not name the package", err)
 			}
 		})
+	}
+}
+
+// The UI signs in with the users' issuer, so it learns the endpoints it calls
+// from the same discovery the API trusts.
+func TestUserEndpoints(t *testing.T) {
+	idp, cluster := newIssuer(t), newIssuer(t)
+	if got, want := authenticator(t, idp, cluster).UserEndpoints(), []string{idp.url + "/token"}; !slices.Equal(got, want) {
+		t.Errorf("UserEndpoints() = %v, want %v", got, want)
+	}
+	services, err := New(t.Context(), Options{ServiceIssuer: cluster.url, Audience: audience})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := services.UserEndpoints(); got != nil {
+		t.Errorf("UserEndpoints() with no users' issuer = %v", got)
 	}
 }

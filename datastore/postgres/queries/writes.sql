@@ -35,14 +35,20 @@ ON CONFLICT (name) DO UPDATE SET owner_type = excluded.owner_type, owner_id = ex
 -- name: SetDomainVersion :exec
 UPDATE domains SET newest_version = @version::text WHERE name = @name;
 
+-- name: SetDomainDisplay :exec
+UPDATE domains SET display_name = sqlc.narg('display_name')::text, logo_url = sqlc.narg('logo_url')::text
+ WHERE name = @name;
+
 -- name: GetKind :one
 SELECT * FROM kinds WHERE name = @name;
 
 -- name: UpsertKind :exec
-INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_kind)
-VALUES (@name, @domain, @actions::text[], @admin_only, @resource_scoped, sqlc.narg('parent_kind')::text)
+INSERT INTO kinds (name, domain, actions, admin_only, resource_scoped, parent_kind, display_name)
+VALUES (@name, @domain, @actions::text[], @admin_only, @resource_scoped, sqlc.narg('parent_kind')::text,
+        sqlc.narg('display_name')::text)
 ON CONFLICT (name) DO UPDATE SET actions = excluded.actions, admin_only = excluded.admin_only,
-  resource_scoped = excluded.resource_scoped, parent_kind = excluded.parent_kind;
+  resource_scoped = excluded.resource_scoped, parent_kind = excluded.parent_kind,
+  display_name = excluded.display_name;
 
 -- name: RetireKind :exec
 UPDATE kinds SET retired_at = now() WHERE name = @name;

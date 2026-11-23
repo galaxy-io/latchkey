@@ -123,7 +123,7 @@ func loadKinds(ctx context.Context, q *sqlcgen.Queries) (map[string]engine.Kind,
 		if err := json.Unmarshal([]byte(r.Actions), &actions); err != nil {
 			return nil, 0, fmt.Errorf("kind %s actions: %w", r.Name, err)
 		}
-		kinds[r.Name] = policy.Kind(r.Name, actions, r.AdminOnly != 0, r.ResourceScoped != 0, r.ParentKind.String, r.RetiredAt.Valid)
+		kinds[r.Name] = policy.Kind(r.Name, actions, r.AdminOnly != 0, r.ResourceScoped != 0, r.ParentKind.String, r.DisplayName.String, r.RetiredAt.Valid)
 	}
 	return kinds, policy.Revision(rev), nil
 }

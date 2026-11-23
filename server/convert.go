@@ -91,6 +91,7 @@ func protoKind(k engine.Kind) *latchkeyv1.Kind {
 		ResourceScoped: k.ResourceScoped,
 		ParentKind:     k.ParentKind,
 		Retired:        k.Retired,
+		DisplayName:    k.DisplayName,
 	}
 }
 

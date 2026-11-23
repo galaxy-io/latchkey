@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity/oidc"
+	"github.com/galaxy-io/latchkey/ui"
 )
 
 // setEnv clears every variable Load reads, then sets the given ones, so a
@@ -20,6 +22,7 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_OIDC_ISSUER", "LATCHKEY_OIDC_AUDIENCE", "LATCHKEY_OIDC_SUBJECT_CLAIM", "LATCHKEY_OIDC_TENANT_CLAIM",
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
 		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "LATCHKEY_MAX_STALENESS",
+		"GALAXY_ALCHEMY_URL", "GALAXY_FILAMENT_URL", "GALAXY_LATCHKEY_URL", "LATCHKEY_UI_OIDC_CLIENT_ID",
 	} {
 		t.Setenv(v, env[v])
 	}
@@ -41,6 +44,8 @@ func TestLoad(t *testing.T) {
 		"LATCHKEY_BOOTSTRAP_TENANT":   "org_01HACME",
 		"LATCHKEY_BOOTSTRAP_ADMIN":    "user:derek",
 		"LATCHKEY_MAX_STALENESS":      "90s",
+		"GALAXY_FILAMENT_URL":         "https://filament.example.com/",
+		"LATCHKEY_UI_OIDC_CLIENT_ID":  "latchkey-ui",
 	})
 	cfg, err := Load()
 	if err != nil {
@@ -76,6 +81,14 @@ func TestLoad(t *testing.T) {
 	if cfg.Bootstrap == nil || *cfg.Bootstrap != (Bootstrap{Tenant: "org_01HACME", Admin: engine.Subject{Type: engine.User, ID: "derek"}}) {
 		t.Errorf("Bootstrap = %+v", cfg.Bootstrap)
 	}
+	wantOIDC := ui.OIDC{Issuer: "https://idp.example.com", ClientID: "latchkey-ui", TenantClaim: "org_id", SubjectClaim: "oid"}
+	if cfg.UI.OIDC == nil || !reflect.DeepEqual(*cfg.UI.OIDC, wantOIDC) {
+		t.Errorf("UI.OIDC = %+v, want %+v", cfg.UI.OIDC, wantOIDC)
+	}
+	wantProducts := map[string]string{"filament": "https://filament.example.com"}
+	if !maps.Equal(cfg.UI.ProductURLs, wantProducts) {
+		t.Errorf("UI.ProductURLs = %v", cfg.UI.ProductURLs)
+	}
 }
 
 // With only a database, as `server -migrate` runs, Load succeeds with the
@@ -92,7 +105,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MaxStaleness != 5*time.Minute {
 		t.Errorf("MaxStaleness = %v, want 5m", cfg.MaxStaleness)
 	}
-	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Bootstrap != nil {
+	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Bootstrap != nil || len(cfg.UI.ProductURLs) != 0 {
 		t.Errorf("Load() = %+v, want nobody configured", cfg)
 	}
 }
@@ -108,18 +121,28 @@ func TestLoadRefuses(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"no postgres dsn":          {map[string]string{}, "LATCHKEY_DATASTORE"},
-		"no sqlite path":           {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
-		"unknown backend":          {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
-		"owner missing":            {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
-		"owner not typed":          {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
-		"owner with space":         {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
-		"domain twice":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
-		"operator a group":         {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
-		"bootstrap admin alone":    {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"bootstrap tenant alone":   {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"staleness not a duration": {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},
-		"staleness zero":           {with(map[string]string{"LATCHKEY_MAX_STALENESS": "0s"}), "LATCHKEY_MAX_STALENESS"},
+		"no postgres dsn":             {map[string]string{}, "LATCHKEY_DATASTORE"},
+		"no sqlite path":              {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
+		"unknown backend":             {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
+		"owner missing":               {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
+		"owner not typed":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
+		"owner with space":            {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
+		"domain twice":                {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
+		"operator a group":            {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
+		"bootstrap admin alone":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap tenant alone":      {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"staleness not a duration":    {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},
+		"staleness zero":              {with(map[string]string{"LATCHKEY_MAX_STALENESS": "0s"}), "LATCHKEY_MAX_STALENESS"},
+		"ui client without an issuer": {with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui"}), "LATCHKEY_UI_OIDC_CLIENT_ID"},
+		"ui client with only an issuer": {
+			with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui", "LATCHKEY_OIDC_ISSUER": "https://idp.example.com", "LATCHKEY_OIDC_AUDIENCE": "latchkey"}),
+			"LATCHKEY_UI_OIDC_CLIENT_ID",
+		},
+		"ui client with only a tenant claim": {
+			with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui", "LATCHKEY_OIDC_TENANT_CLAIM": "org_id"}),
+			"LATCHKEY_UI_OIDC_CLIENT_ID",
+		},
+		"product url not a url": {with(map[string]string{"GALAXY_LATCHKEY_URL": "latchkey.example.com"}), "GALAXY_LATCHKEY_URL"},
 		"bootstrap admin untyped": {
 			with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_ADMIN": "derek"}),
 			"LATCHKEY_BOOTSTRAP_ADMIN",
@@ -161,5 +184,14 @@ func TestLoadReportsEverything(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "filament") {
 		t.Errorf("error %q reports the good entry", err)
+	}
+}
+
+// The UI reads the subject from sub unless the API is told otherwise.
+func TestLoadUIOIDCDefaultsTheSubjectClaim(t *testing.T) {
+	setEnv(t, map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui"})
+	got, err := loadUIOIDC(oidc.Options{Issuer: "https://idp.example.com", TenantClaim: "org_id"})
+	if err != nil || got == nil || got.SubjectClaim != "sub" {
+		t.Errorf("loadUIOIDC = %+v, %v, want subject claim sub", got, err)
 	}
 }

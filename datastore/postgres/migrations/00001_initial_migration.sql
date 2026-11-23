@@ -35,7 +35,11 @@ CREATE TABLE domains (
   newest_version text,
   -- The owning product's Postgres role in embedded mode; purge_resource checks it.
   db_role        text,
-  registered_at  timestamptz NOT NULL DEFAULT now()
+  registered_at  timestamptz NOT NULL DEFAULT now(),
+  -- What people see for the domain. NULL shows the name as it is, and no
+  -- logo. The checks match the write path's.
+  display_name   text CHECK (char_length(display_name) BETWEEN 1 AND 64),
+  logo_url       text CHECK (char_length(logo_url) BETWEEN 1 AND 2048)
 );
 
 -- Shared by every tenant; written by domain registration.
@@ -47,6 +51,7 @@ CREATE TABLE kinds (
   resource_scoped bool NOT NULL DEFAULT true, -- false for child kinds
   parent_kind     text REFERENCES kinds,      -- 'filament.pipeline' for 'filament.run'
   retired_at      timestamptz,
+  display_name    text CHECK (char_length(display_name) BETWEEN 1 AND 64), -- NULL shows the name
   CHECK (name ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$' AND starts_with(name, domain || '.'))
 );
 

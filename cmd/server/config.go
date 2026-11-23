@@ -15,6 +15,7 @@ import (
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
+	"github.com/galaxy-io/latchkey/ui"
 )
 
 // Config is everything the server reads from the environment. Load reads
@@ -31,6 +32,7 @@ type Config struct {
 	// database before checks answer Unavailable. LATCHKEY_MAX_STALENESS, a
 	// Go duration such as 5m, which is the default.
 	MaxStaleness time.Duration
+	UI           ui.Config // GALAXY_<PRODUCT>_URL, shared by every Galaxy product
 }
 
 // Datastore opens the backend LATCHKEY_DATASTORE chose. Load picks the
@@ -100,6 +102,13 @@ func Load() (Config, error) {
 	}
 	if cfg.MaxStaleness, err = loadDuration(os.Getenv("LATCHKEY_MAX_STALENESS"), 5*time.Minute); err != nil {
 		fail("LATCHKEY_MAX_STALENESS", err)
+	}
+	if cfg.UI.OIDC, err = loadUIOIDC(cfg.Identity); err != nil {
+		fail("LATCHKEY_UI_OIDC_CLIENT_ID", err)
+	}
+	// The error already names its GALAXY_<PRODUCT>_URL variable.
+	if cfg.UI.ProductURLs, err = ui.ProductURLsFromEnv(os.Getenv); err != nil {
+		problems = append(problems, err.Error())
 	}
 	if len(problems) > 0 {
 		return Config{}, errors.New(strings.Join(problems, "; "))
@@ -211,4 +220,23 @@ func list(value string) []string {
 		}
 	}
 	return entries
+}
+
+// loadUIOIDC reads the admin UI's client id. The UI signs in with the users'
+// identity provider and reads its token with the API's claim names, so it
+// needs that issuer and its tenant claim. Unset leaves the UI's sign-in off.
+func loadUIOIDC(identity oidc.Options) (*ui.OIDC, error) {
+	clientID := os.Getenv("LATCHKEY_UI_OIDC_CLIENT_ID")
+	if clientID == "" {
+		return nil, nil
+	}
+	if identity.Issuer == "" || identity.TenantClaim == "" {
+		return nil, errors.New("needs LATCHKEY_OIDC_ISSUER and LATCHKEY_OIDC_TENANT_CLAIM")
+	}
+	return &ui.OIDC{
+		Issuer:       identity.Issuer,
+		ClientID:     clientID,
+		TenantClaim:  identity.TenantClaim,
+		SubjectClaim: cmp.Or(identity.SubjectClaim, "sub"),
+	}, nil
 }

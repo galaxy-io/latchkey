@@ -27,7 +27,9 @@ CREATE TABLE domains (
   owner_id       TEXT NOT NULL,
   newest_version TEXT,
   db_role        TEXT,
-  registered_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  registered_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  display_name   TEXT CHECK (length(display_name) BETWEEN 1 AND 64),
+  logo_url       TEXT CHECK (length(logo_url) BETWEEN 1 AND 2048)
 );
 
 CREATE TABLE kinds (
@@ -38,6 +40,7 @@ CREATE TABLE kinds (
   resource_scoped INTEGER NOT NULL DEFAULT 1,
   parent_kind     TEXT REFERENCES kinds (name),
   retired_at      TEXT,
+  display_name    TEXT CHECK (length(display_name) BETWEEN 1 AND 64),
   -- <domain>.<type>, the type under the same rule as domain names.
   CHECK (substr(name, 1, length(domain) + 1) = domain || '.'
          AND substr(name, length(domain) + 2) GLOB '[a-z]*'
