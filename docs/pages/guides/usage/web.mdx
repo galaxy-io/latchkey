@@ -20,7 +20,7 @@ tokens come from `@galaxy-io/dls`. Built with `-tags embedui`, the server
 embeds `ui/build` with `go:embed` and serves it at `/` beside the API, the
 same arrangement as Alchemy, so `go build ./...` needs no Node.
 
-`just ui` runs the UI on its in-memory mock at `localhost:5175`, and
+`just dev` runs the server and the UI at `localhost:5175` together, and
 `just build` builds the UI and then a server that embeds it. A server built
 without the tag serves a placeholder page at `/`. The server tells the UI
 where the other Galaxy products are served through the
@@ -41,7 +41,7 @@ shell owns the account, sign-out and theme. See
 token.
 
 Locally, `just infra` starts an issuer with a sign-in page and `just serve`
-trusts it and makes `admin` the first Admin of the `acme` tenant. `just ui-live`
+trusts it and makes `admin` the first Admin of the `acme` tenant. `just ui`
 then runs the UI against that server. Sign in as `admin`.
 
 ## Screens

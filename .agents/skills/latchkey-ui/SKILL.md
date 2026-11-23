@@ -1,6 +1,6 @@
 ---
 name: latchkey-ui
-description: Design and build Latchkey's admin UI (ui/). Who uses it, its screens and flows, the conventions every file follows, the module surface (LatchkeyLayout, LatchkeyPath, route options, URL hooks, the tenant), sign-in, the query layer over the Latchkey services, the mock, and the gates. Use whenever someone designs, builds or reviews anything under ui/, adds a screen, route, search param, query hook, mutation, form, table, drawer or modal, wires a Latchkey RPC into the UI, or writes Latchkey UI copy. Load the galaxy-ui skill alongside it for the Galaxy app architecture and @galaxy-io/dls.
+description: Design and build Latchkey's admin UI (ui/). Who uses it, its screens and flows, the conventions every file follows, the module surface (LatchkeyLayout, LatchkeyPath, route options, URL hooks, the tenant), sign-in, the query layer over the Latchkey services, and the gates. Use whenever someone designs, builds or reviews anything under ui/, adds a screen, route, search param, query hook, mutation, form, table, drawer or modal, wires a Latchkey RPC into the UI, or writes Latchkey UI copy. Load the galaxy-ui skill alongside it for the Galaxy app architecture and @galaxy-io/dls.
 ---
 
 # Building Latchkey UI
@@ -78,11 +78,10 @@ Every screen follows these, so the product reads as one author's work.
 | Route options | `latchkeyLayoutRouteOptions` (`staticData: { latchkey: true }`), `latchkeyNotFoundRouteOptions`, one `*RouteOptions` per page |
 | Command palette | `useLatchkeyCommandItems({ tenant, base, transport })` |
 | Styles | `@galaxy-io/latchkey-ui/styles.css`, every class the module renders, all prefixed `latchkey-`. A host imports it once after the three DLS stylesheets |
-| Mock | `registerLatchkeyMockServices(router)` and `createMockTransport()` in `./mock`, serving every service the UI calls, errors included |
 
 ## Sign-in
 
-The standalone host signs in as the docs require: the OIDC authorization code flow with PKCE, a public client, the access token in memory only, sent as a bearer header. `src/host/auth` owns it, and module code never sees it. The server writes `{ oidc: { issuer, clientId, tenantClaim, subjectClaim } }` into the `latchkey-runtime-config` script from `LATCHKEY_UI_OIDC_CLIENT_ID`; with none the UI runs on the mock and signs nobody in. A 401 starts a new sign-in. Never store the token, never set a cookie.
+The standalone host signs in as the docs require: the OIDC authorization code flow with PKCE, a public client, the access token in memory only, sent as a bearer header. `src/host/auth` owns it, and module code never sees it. The server writes `{ oidc: { issuer, clientId, tenantClaim, subjectClaim, audience } }` into the `latchkey-runtime-config` script from `LATCHKEY_UI_OIDC_CLIENT_ID`, and in dev `vite.config.ts` writes the same script for the local issuer. With none the UI signs nobody in, as behind the Galaxy Cloud edge. The authorization request carries `audience` when it is set. A 401 starts a new sign-in. Never store the token, never set a cookie.
 
 ## Conventions
 
@@ -96,7 +95,6 @@ The standalone host signs in as the docs require: the OIDC authorization code fl
 - **Hotkeys.** No hotkey on a page's create button. `/` on `ListSearch` and the audit actor search, ⌘↵ on every modal's primary button (`hotKeys` with `shouldBindHotKey`).
 - **Columns and titles.** Table columns live in the folder's `constants.tsx`, binding columns shared by several tables in `components/binding/constants.tsx`. A create action's title (`MEMBER_ADD_TITLE`, `GROUP_CREATE_TITLE`, `ROLE_CREATE_TITLE`, `GRANT_ACCESS_TITLE`) is one constant used by the button, the modal and the command palette.
 - **The DLS first.** Reach for a DLS export before writing anything: `isSearchMatch` for client-side search, `formatDate` / `formatRelativeTime` / `formatNumber` and `EMPTY_VALUE` for values, `useEndReached` for infinite lists, `CopyButton`, `useDisclosure`, `useLocalStorage`, `useGalaxyTheme`. The only `styled` code is copied verbatim from Alchemy or Filament (`IconTile`, `KeyValueList`, the root route, the choice card), plus `DomainLogo`'s image (the DLS has no image component), `AuditSentenceLine` (a nowrap line whose every part keeps its width), and the Shape panel's row toggle and segmented bar. A `Flex` that only sizes itself inside its parent is a `FlexItem`. Never repeat a default (`isTabular` with mono, `wrap={FlexWrap.NOWRAP}`). Counts are sans `isTabular` through `formatNumber`, never mono. A new shared component composes DLS parts and copies a house original where one exists (`DrawerSection` is Filament's `ConnectionDrawerSection`).
-- **Mock parity.** A new RPC or error path the UI depends on is served by `src/mock` the way the server serves it.
 
 ## The layout of `ui/src`
 
@@ -108,7 +106,6 @@ src
 ├── pages/       access/ · kinds/ · roles/ · members/ (card/, drawer/) · groups/ (card/, drawer/) · bindings/ (drawer/, grant/) · audit/
 ├── components/  RouterLink · ListSearch · RelativeTime · IconTile · KeyValueList · KeyValueListRow · CopyableId · DrawerHeader · DrawerSection · OverlayError · StatusMark · Mention · HoverDetails · action/ (ActionChip, ActionChips) · audit/ (AuditSentence and its parts) · domain/ (DomainName, DomainMention, DomainLogo) · kind/ (KindName, KindMention, KindDetails, formatKindLabel) · binding/ (BindingScope, shared columns, the kind and action rules `bindingAppliesToKind` and `readRoleKindActions`) · galaxy/ (GalaxyTile) · latchkey/ (LatchkeySource) · group/ (GroupAvatar, GroupLabel, GroupMention, GroupMemberCount, GroupSourceLabel) · member/ (MemberAvatar, MemberLabel, SubjectLabel, MemberMention, SubjectMention, MemberStatus) · role/ (RoleName, RoleSource, createRoleOptions)
 ├── api/         utils · queries/{audit,authorization,bindings,groups,kinds,roles,subjects}
-├── mock/        seed · store · payloads · constants · utils · transport · services/
 ├── hooks/       useConfirm · useOverlaySession · useMemberEntity · useKindEntity · useDomains
 ├── utils/       errors · format · members · select · subjects
 └── gen/         generated from ../protos, never edited
@@ -137,13 +134,13 @@ rg -n 'EMPTY_VALUE.*@/utils' .
 rg -nUP '<(Chip|Avatar|Alert|Icon)\b[^>]*\scolor=' -g '*.tsx' --glob '!components/role/RoleSource.tsx' --glob '!components/action/ActionChip.tsx' --glob '!gen/**' .
 rg -nUP '<Text(>|\s++(?!size=))' -g 'constants.tsx' pages components
 rg -n 'seed=|isSquare' -g '*.tsx' --glob '!components/group/GroupAvatar.tsx' --glob '!gen/**' .
-rg -n 'toLowerCase\(\)\.includes|styled\.' --glob '!gen/**' --glob '!mock/**' --glob '!components/IconTile.tsx' --glob '!components/KeyValueList.tsx' --glob '!host/routes/__root.tsx' --glob '!**/GrantAccessScopeOption.tsx' .
-rg -n 'create\((List|Get|Search|Explain)\w*RequestSchema' --glob '!gen/**' --glob '!api/**' --glob '!mock/**' .
+rg -n 'toLowerCase\(\)\.includes|styled\.' --glob '!gen/**' --glob '!components/IconTile.tsx' --glob '!components/KeyValueList.tsx' --glob '!host/routes/__root.tsx' --glob '!**/GrantAccessScopeOption.tsx' .
+rg -n 'create\((List|Get|Search|Explain)\w*RequestSchema' --glob '!gen/**' --glob '!api/**' .
 ```
 
 ## Verify
 
-`.agents/launch.json` names `ui` (5175, the mock) and `ui-live` (5175, against `just serve` with sign-in). `just dev` runs the server and the live UI together. Check Dark and Light, every empty, filtered-empty, error and not-found state, a read-only directory record, and the URL after every interaction.
+`.agents/launch.json` names `latchkey-ui` (5175), `latchkey-ui-attach` (5175), `latchkey-ui-verify` (5178, its own Vite cache) and `latchkey-host-fixture` (5177, after `pnpm build:lib`). Verify against a real server (`just dev`), never a mock. Check Dark and Light, every empty, filtered-empty, error and not-found state, a read-only directory record, and the URL after every interaction.
 
 ## Before you hand it over
 
@@ -152,5 +149,4 @@ rg -n 'create\((List|Get|Search|Explain)\w*RequestSchema' --glob '!gen/**' --glo
 - [ ] It follows the design language: monochrome, status only through `StatusMark`, the plus on create and the arrow on View all are the only button icons, sans for names and mono for machine values, `BODY_SM` table cells, drawers use `KeyValueList` and sections.
 - [ ] Types come from the protos, enum maps are exhaustive `Record`s, `UNSPECIFIED` handled by behaviour.
 - [ ] View state is in the URL through `module/schemas.ts` and `module/hooks.ts`. No absolute paths in library code.
-- [ ] Every RPC the screen calls is served by the mock, errors included.
 - [ ] `pnpm check` passes, the greps print nothing, `src/host/routeTree.gen.ts` and `src/gen/` are committed.

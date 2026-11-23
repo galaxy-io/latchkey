@@ -32,10 +32,6 @@
       "types": "./dist/module/commands.d.ts",
       "import": "./dist/module/commands.js"
     },
-    "./mock": {
-      "types": "./dist/mock/transport.d.ts",
-      "import": "./dist/mock/transport.js"
-    },
     "./pages/NotFoundPage": {
       "types": "./dist/pages/NotFoundPage.d.ts",
       "import": "./dist/pages/NotFoundPage.js"

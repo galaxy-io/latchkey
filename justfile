@@ -118,7 +118,7 @@ test-integration:
 tidy:
     go mod tidy
 
-# run the admin UI dev server on :5175, proxying the API to the server on :8080 when VITE_API_URL is set
+# run the admin UI on :5175 against `just serve`, signing in through the issuer `just infra` starts
 ui:
     cd ui && pnpm install && pnpm dev
 
@@ -129,14 +129,7 @@ dev:
     trap 'kill $(jobs -p) 2>/dev/null' EXIT
     LATCHKEY_SERVER_ADDR="127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}" just serve &
     until curl -sf "http://127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}/readyz" > /dev/null 2>&1; do sleep 0.5; done
-    API_PROXY_TARGET="http://127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}" just ui-live
-
-# run the admin UI against `just serve` instead of the mock, signing in through the local issuer
-ui-live:
-    cd ui && pnpm install && VITE_API_URL= \
-      VITE_LATCHKEY_OIDC_ISSUER="http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/users" \
-      VITE_LATCHKEY_OIDC_CLIENT_ID=latchkey-ui VITE_LATCHKEY_OIDC_TENANT_CLAIM=tenant \
-      VITE_LATCHKEY_OIDC_AUDIENCE=latchkey pnpm dev
+    API_PROXY_TARGET="http://127.0.0.1:${LATCHKEY_SERVER_PORT:-8080}" just ui
 
 # generate the UI's TypeScript protobuf messages and service descriptors
 ui-gen:

@@ -14,14 +14,8 @@ const getHostRuntimeConfig = (): HostRuntimeConfig => {
 };
 
 const getHostOidcConfig = (): HostOidcConfig | undefined => {
-  const oidc = getHostRuntimeConfig().oidc ?? {
-    issuer: import.meta.env.VITE_LATCHKEY_OIDC_ISSUER ?? "",
-    clientId: import.meta.env.VITE_LATCHKEY_OIDC_CLIENT_ID ?? "",
-    tenantClaim: import.meta.env.VITE_LATCHKEY_OIDC_TENANT_CLAIM ?? "",
-    subjectClaim: import.meta.env.VITE_LATCHKEY_OIDC_SUBJECT_CLAIM,
-    audience: import.meta.env.VITE_LATCHKEY_OIDC_AUDIENCE,
-  };
-  if (!oidc.issuer || !oidc.clientId || !oidc.tenantClaim) return undefined;
+  const oidc = getHostRuntimeConfig().oidc;
+  if (!oidc) return undefined;
   return { ...oidc, subjectClaim: oidc.subjectClaim || HOST_AUTH_DEFAULT_SUBJECT_CLAIM };
 };
 

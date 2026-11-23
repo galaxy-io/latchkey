@@ -5,14 +5,13 @@ Admin UI for Latchkey, built with Vite + React + [@galaxy-io/dls](https://www.np
 ## Develop
 
 ```bash
-just ui        # this UI on :5175, on the in-memory mock
-just infra     # postgres + the local token issuer
-just ui-live   # this UI on :5175 against `just serve`, with OIDC sign-in
+just infra   # postgres + the local token issuer
+just dev     # server (:8080) + this UI (:5175)
 ```
 
-`just dev` runs `just serve` and `just ui-live` together. From `ui/`, `pnpm dev` is the same as `just ui`.
+Or run the pieces individually: `just serve` and `just ui`. Sign in as `admin`, the `acme` tenant's first Admin.
 
-With `VITE_API_URL` unset the app runs on `src/mock/`, which serves every Latchkey service in memory for the tenant `acme`. With it set to an empty string the dev server proxies every `latchkey.v1` service to `http://localhost:8080`, so the app is same-origin in dev and prod alike. Set `API_PROXY_TARGET` to proxy to another local server, or `VITE_API_URL` to point the app at a remote Latchkey. `just ui-live` signs in through the local issuer with the authorization code flow and PKCE, and keeps the token in memory only.
+The dev server proxies every `latchkey.v1` service to `http://localhost:8080` (the port `just serve` binds), so the app is same-origin in dev and prod alike. Set `API_PROXY_TARGET` to proxy to another local server, or `VITE_API_URL` to point the app at a remote Latchkey instance. In dev, Vite writes the runtime config the server writes in production, so the UI signs in through the local issuer with the authorization code flow and PKCE and keeps the token in memory only. The `LATCHKEY_OIDC_*` and `LATCHKEY_UI_OIDC_CLIENT_ID` variables `just serve` reads override it.
 
 ## Build & embed
 
@@ -43,7 +42,6 @@ pnpm check:host      # type-check and build the fixture host against the package
 | `./routes` | one `*RouteOptions` per page, plus `latchkeyLayoutRouteOptions` and `latchkeyNotFoundRouteOptions` |
 | `./LatchkeyLayout` | the shell, its sidebar and the URL-driven drawers and modals |
 | `./commands` | `useLatchkeyCommandItems({ tenant, base, transport })` for a host command palette |
-| `./mock` | `registerLatchkeyMockServices(router)` and `createMockTransport()`, every service the UI calls, errors included |
 | `./pages/<Page>` | `AccessPage`, `MembersPage`, `GroupsPage`, `BindingsPage`, `RolesPage`, `KindsPage`, `AuditPage`, `NotFoundPage` |
 | `./styles.css` | every class the module renders, all prefixed `latchkey-` |
 
@@ -58,13 +56,12 @@ pnpm check:host      # type-check and build the fixture host against the package
    - A layout route `{ ...latchkeyLayoutRouteOptions, component: Layout }`.
    - One child per page, `{ ...rolesRouteOptions, component: RolesPage }`.
    - A `$` splat `{ ...latchkeyNotFoundRouteOptions, component: NotFoundPage }`.
-   - The `/` → `members` redirect as a host file with an absolute path.
+   - The `/` → `access` redirect as a host file with an absolute path.
    - No `defaultPendingComponent`, `defaultErrorComponent` or `defaultNotFoundComponent` is needed. The route options carry Latchkey's own.
 7. **Add the commands.** Spread `useLatchkeyCommandItems({ tenant, base, transport })` into the host's command palette. `base` is the mount path, used when the palette renders outside the mount.
 8. **Own the query client.** Skip retries for `NotFound`, `PermissionDenied`, `Unauthenticated`, `InvalidArgument` and `Unimplemented`. A `staleTime` of 30s is recommended.
 9. **Proxy** every `latchkey.v1` service in `vite.config.ts` to the Latchkey API at the transport's `baseUrl`.
 10. **Give the layout a box.** `LatchkeyLayout` fills its parent, so the parent needs a definite height (a flex child with `min-height: 0`).
-11. **Test on the mock.** Register `registerLatchkeyMockServices` on a `createRouterTransport` router, or use `createMockTransport()`, and pass it to the `TransportProvider`. The fixture host runs this way.
 
 ## Codegen
 

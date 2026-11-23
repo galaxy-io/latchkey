@@ -1,6 +1,7 @@
 import type { FC } from "react";
 
 import { TransportProvider } from "@connectrpc/connect-query";
+import { createConnectTransport } from "@connectrpc/connect-web";
 import {
   createRootRoute,
   createRoute,
@@ -15,7 +16,6 @@ import {
 import CommandPalette from "@galaxy-io/dls/navigation/CommandPalette";
 import { useLatchkeyCommandItems } from "@galaxy-io/latchkey-ui/commands";
 import LatchkeyLayout from "@galaxy-io/latchkey-ui/LatchkeyLayout";
-import { createMockTransport } from "@galaxy-io/latchkey-ui/mock";
 import { createLatchkeyFlowSearch, Flow, LatchkeyPath } from "@galaxy-io/latchkey-ui/paths";
 import {
   accessRouteOptions,
@@ -32,7 +32,7 @@ import {
 const MOUNT_PATH = "latchkey";
 const FIXTURE_TENANT = "galaxy";
 
-const latchkeyTransport = createMockTransport();
+const latchkeyTransport = createConnectTransport({ baseUrl: "" });
 
 const HomePage: FC = () => {
   const commandItems = useLatchkeyCommandItems({

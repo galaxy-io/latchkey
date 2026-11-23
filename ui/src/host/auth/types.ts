@@ -3,7 +3,6 @@ export interface HostOidcConfig {
   clientId: string;
   tenantClaim: string;
   subjectClaim: string;
-  /** The API's audience, requested for the access token when set. */
   audience?: string;
 }
 

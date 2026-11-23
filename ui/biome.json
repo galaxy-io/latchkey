@@ -48,8 +48,6 @@
               ":BLANK_LINE:",
               "@/host/**",
               ":BLANK_LINE:",
-              "@/mock/**",
-              ":BLANK_LINE:",
               "@/api/**",
               ":BLANK_LINE:",
               "@/hooks/**",

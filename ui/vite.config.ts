@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 import { GalaxyTheme } from "@galaxy-io/dls/theme/enums";
 import { galaxyDls } from "@galaxy-io/dls/vite";
@@ -26,6 +26,30 @@ export const API_PROXY = Object.fromEntries(
     { target: API_PROXY_TARGET, changeOrigin: true },
   ]),
 );
+
+const DEV_OIDC = {
+  issuer:
+    process.env.LATCHKEY_OIDC_ISSUER ??
+    `http://localhost:${process.env.LATCHKEY_ISSUER_PORT ?? "8089"}/users`,
+  clientId: process.env.LATCHKEY_UI_OIDC_CLIENT_ID ?? "latchkey-ui",
+  tenantClaim: process.env.LATCHKEY_OIDC_TENANT_CLAIM ?? "tenant",
+  subjectClaim: process.env.LATCHKEY_OIDC_SUBJECT_CLAIM ?? "sub",
+  audience: process.env.LATCHKEY_OIDC_AUDIENCE ?? "latchkey",
+};
+
+const devRuntimeConfig = (): Plugin => ({
+  name: "latchkey-dev-runtime-config",
+  apply: "serve",
+  transformIndexHtml: () => [
+    {
+      tag: "script",
+      attrs: { type: "application/json", id: "latchkey-runtime-config" },
+      children: JSON.stringify({ oidc: DEV_OIDC }),
+      injectTo: "head-prepend",
+    },
+  ],
+});
+
 const VERIFY_MODE = "verify";
 const VERIFY_CACHE_DIR = "node_modules/.vite-verify";
 
@@ -39,6 +63,7 @@ export default defineConfig(({ mode }) => ({
       generatedRouteTree: "./src/host/routeTree.gen.ts",
     }),
     viteReact(),
+    devRuntimeConfig(),
     galaxyDls({ prefix: CLASS_PREFIX, theme: GalaxyTheme.SYSTEM }),
   ],
   server: {

@@ -6,12 +6,9 @@ import { getHostSession } from "@/host/auth/session";
 import type { HostOidcConfig } from "@/host/auth/types";
 import { HOST_OIDC_CONFIG } from "@/host/utils";
 
-import { createMockTransport } from "@/mock/transport";
-
 import { IS_DEBUG } from "@/constants";
 
-const API_URL: string | undefined = import.meta.env.VITE_API_URL;
-const IS_MOCK_API = API_URL === undefined;
+const API_URL: string = import.meta.env.VITE_API_URL ?? "";
 const IS_PRODUCTION = import.meta.env.PROD;
 
 const createLoggingInterceptor = (): Interceptor => {
@@ -62,7 +59,7 @@ const DEFAULT_INTERCEPTORS = [
 ];
 
 const createTransport = ({
-  baseUrl = API_URL ?? "",
+  baseUrl = API_URL,
   interceptors = DEFAULT_INTERCEPTORS,
   useBinaryFormat = IS_PRODUCTION,
 }: {
@@ -77,4 +74,4 @@ const createTransport = ({
   });
 };
 
-export const transport = IS_MOCK_API ? createMockTransport() : createTransport();
+export const transport = createTransport();

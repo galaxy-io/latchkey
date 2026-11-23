@@ -42,7 +42,7 @@ Configuration is explicit environment variables, one per value, prefixed `LATCHK
 
 ## Repository
 
-- `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres and a local token issuer, `just serve` runs the server against that issuer on SQLite, `just token <service>` prints a token for it, `just ui` runs the admin UI on its mock, `just ui-live` runs it against `just serve` with a real sign-in, `just build` builds the server with the UI embedded, and `just docs` serves the docs site.
+- `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres and a local token issuer, `just serve` runs the server against that issuer on SQLite, `just token <service>` prints a token for it, `just ui` runs the admin UI against `just serve` with a real sign-in, `just dev` runs the two together, `just build` builds the server with the UI embedded, and `just docs` serves the docs site.
 - Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it.
 - `design/` holds local design notes, including the decision record. It is ignored by git, so never commit it or link to it from tracked files.
 - The repository is private until it is ready. Do not push Latchkey code or protos anywhere public, such as the Buf Schema Registry. Filament is public, so until Latchkey is too, do not add Latchkey annotations, dependencies or references to Filament. Once public, products integrate only through annotations and the SDK, and Latchkey's UI never goes into a product's UI.
