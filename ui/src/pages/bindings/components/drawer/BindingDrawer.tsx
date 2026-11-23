@@ -9,6 +9,7 @@ import type { Subject } from "@/gen/latchkey/v1/common_pb";
 
 import DrawerHeader from "@/components/DrawerHeader";
 import GroupAvatar from "@/components/group/GroupAvatar";
+import { useMemberEntity } from "@/components/member/hooks/useMemberEntity";
 import MemberAvatar from "@/components/member/MemberAvatar";
 import { formatMemberName } from "@/components/member/utils";
 import OverlayError from "@/components/OverlayError";
@@ -26,8 +27,6 @@ import { createListGroupsInput, useListGroupsQuery } from "@/api/queries/groups"
 import { createListKindsInput, useListKindsQuery } from "@/api/queries/kinds";
 import { createGetRoleInput, useGetRoleQuery } from "@/api/queries/roles";
 import { createListSubjectsInput, useListSubjectsQuery } from "@/api/queries/subjects";
-
-import { useMemberEntity } from "@/hooks/useMemberEntity";
 
 interface BindingDrawerProps {
   bindingId: Binding["id"] | undefined;

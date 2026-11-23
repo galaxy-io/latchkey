@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type UseQueryOptions, useQuery } from "@connectrpc/connect-query";
+import { type UseQueryOptions, useQuery, useSuspenseQuery } from "@connectrpc/connect-query";
 
 import {
   type ListDomainsRequest,
@@ -21,4 +21,8 @@ export const useListDomainsQuery = ({
   options?: UseQueryOptions<typeof DomainService.method.listDomains.output, ListDomainsResponse>;
 }) => {
   return useQuery(DomainService.method.listDomains, input, options);
+};
+
+export const useSuspenseListDomainsQuery = ({ input }: { input: ListDomainsRequest }) => {
+  return useSuspenseQuery(DomainService.method.listDomains, input);
 };

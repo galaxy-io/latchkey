@@ -7,9 +7,8 @@ import type { Member } from "@/gen/latchkey/v1/common_pb";
 
 import GroupMention from "@/components/group/GroupMention";
 import { MEMBER_LABEL_SKELETON_WIDTH } from "@/components/member/constants";
+import { useMemberEntity } from "@/components/member/hooks/useMemberEntity";
 import SubjectMention from "@/components/member/SubjectMention";
-
-import { useMemberEntity } from "@/hooks/useMemberEntity";
 
 interface MemberMentionProps {
   member: Member | undefined;

@@ -7,14 +7,15 @@ import { findDomain, formatDomainLabel } from "@/components/domain/utils";
 import HoverDetails from "@/components/HoverDetails";
 import Mention from "@/components/Mention";
 
-import { useDomains } from "@/hooks/useDomains";
+import { createListDomainsInput, useListDomainsQuery } from "@/api/queries/domains";
 
 interface DomainMentionProps {
   domain: string;
 }
 
 const DomainMention: FC<DomainMentionProps> = ({ domain }) => {
-  const domains = useDomains();
+  const { data } = useListDomainsQuery({ input: createListDomainsInput() });
+  const domains = data?.domains ?? [];
   const record = findDomain(domain, domains);
   const label = formatDomainLabel(domain, domains);
 

@@ -53,12 +53,11 @@ import type { AccessSearch, LatchkeyLayoutSearch } from "@/module/schemas";
 import { Flow } from "@/module/types";
 
 import { createListBindingsInput, useSuspenseListBindingsQuery } from "@/api/queries/bindings";
+import { createListDomainsInput, useSuspenseListDomainsQuery } from "@/api/queries/domains";
 import { createListGroupsInput, useSuspenseListGroupsQuery } from "@/api/queries/groups";
 import { createListKindsInput, useSuspenseListKindsQuery } from "@/api/queries/kinds";
 import { createListRolesInput, useSuspenseListRolesQuery } from "@/api/queries/roles";
 import { createListSubjectsInput, useSuspenseListSubjectsQuery } from "@/api/queries/subjects";
-
-import { useDomains } from "@/hooks/useDomains";
 
 import { createMemberNameLookup } from "@/utils/members";
 
@@ -100,7 +99,7 @@ const AccessPage: FC = () => {
   const { scrollRef, takeoverRef } = useAccessScrollTakeover();
 
   const { data: kindsData } = useSuspenseListKindsQuery({ input: createListKindsInput() });
-  const domains = useDomains();
+  const { data: domainsData } = useSuspenseListDomainsQuery({ input: createListDomainsInput() });
   const { data: rolesData } = useSuspenseListRolesQuery({ input: createListRolesInput(tenant) });
   const { data: bindingsData } = useSuspenseListBindingsQuery({
     input: createListBindingsInput(tenant),
@@ -124,9 +123,9 @@ const AccessPage: FC = () => {
         tree,
         q,
         createMemberNameLookup(groupsData.groups, subjectsData.subjects),
-        domains,
+        domainsData.domains,
       ),
-    [tree, q, groupsData.groups, subjectsData.subjects, domains],
+    [tree, q, groupsData.groups, subjectsData.subjects, domainsData.domains],
   );
 
   const handleBindingClick = (binding: Binding) => {

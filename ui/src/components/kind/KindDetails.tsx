@@ -3,8 +3,7 @@ import type { FC, ReactNode } from "react";
 import type { Kind } from "@/gen/latchkey/v1/common_pb";
 
 import HoverDetails from "@/components/HoverDetails";
-
-import type { useKindEntity } from "@/hooks/useKindEntity";
+import type { useKindEntity } from "@/components/kind/hooks/useKindEntity";
 
 interface KindDetailsProps {
   name: Kind["name"];

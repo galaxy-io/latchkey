@@ -3,9 +3,8 @@ import type { Domain, Kind } from "@/gen/latchkey/v1/common_pb";
 import { findDomain, formatDomainLabel, readKindPatternDomain } from "@/components/domain/utils";
 import { formatKindLabel, indexKindsByName } from "@/components/kind/utils";
 
+import { createListDomainsInput, useListDomainsQuery } from "@/api/queries/domains";
 import { createListKindsInput, useListKindsQuery } from "@/api/queries/kinds";
-
-import { useDomains } from "@/hooks/useDomains";
 
 const NO_KINDS: Kind[] = [];
 
@@ -18,7 +17,8 @@ interface KindEntity {
 }
 
 export const useKindEntity = (name: Kind["name"]): KindEntity => {
-  const domains = useDomains();
+  const { data: domainsData } = useListDomainsQuery({ input: createListDomainsInput() });
+  const domains = domainsData?.domains ?? [];
   const { data } = useListKindsQuery({ input: createListKindsInput() });
   const displayName = indexKindsByName(data?.kinds ?? NO_KINDS).get(name)?.displayName ?? "";
   const domainName = readKindPatternDomain(name);

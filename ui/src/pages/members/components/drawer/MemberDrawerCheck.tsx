@@ -28,8 +28,7 @@ import {
   type ExplainAccessCheck,
   useExplainAccessQuery,
 } from "@/api/queries/authorization";
-
-import { useDomains } from "@/hooks/useDomains";
+import { createListDomainsInput, useListDomainsQuery } from "@/api/queries/domains";
 
 import { getErrorMessage } from "@/utils/errors";
 import { mapOptionIdToEnum } from "@/utils/select";
@@ -55,7 +54,7 @@ interface MemberDrawerCheckProps {
 
 const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups }) => {
   const tenant = useLatchkeyTenant();
-  const domains = useDomains();
+  const { data: domainsData } = useListDomainsQuery({ input: createListDomainsInput() });
   const [state, setState] = useState<MemberDrawerCheckState>(DEFAULT_STATE);
   const kind = kinds.find((candidate) => candidate.name === state.kind);
   const needsResource = state.action !== null && !TENANT_ONLY_ACTIONS.has(state.action);
@@ -146,7 +145,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
             <SelectInput
               label="Kind"
               placeholder="Select a kind..."
-              options={createKindOptions(kinds, domains)}
+              options={createKindOptions(kinds, domainsData?.domains ?? [])}
               value={state.kind}
               onChange={(next) => setState((prev) => ({ ...prev, kind: next, action: null }))}
               size={SelectInputSize.SMALL}

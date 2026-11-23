@@ -37,8 +37,7 @@ import {
 import { useLatchkeyTenant } from "@/module/hooks";
 
 import { useCreateBindingMutation } from "@/api/queries/bindings";
-
-import { useDomains } from "@/hooks/useDomains";
+import { createListDomainsInput, useListDomainsQuery } from "@/api/queries/domains";
 
 import { getErrorMessage } from "@/utils/errors";
 import { parseMemberKey } from "@/utils/members";
@@ -70,7 +69,7 @@ const GrantAccessModalContent: FC<GrantAccessModalContentProps> = ({
 }) => {
   const { toast } = useToast();
   const tenant = useLatchkeyTenant();
-  const domains = useDomains();
+  const { data: domainsData } = useListDomainsQuery({ input: createListDomainsInput() });
   const [state, setState] = useState<GrantAccessModalState>(() =>
     createGrantAccessModalState({ memberKey, groupId, roleName, binding }),
   );
@@ -80,8 +79,8 @@ const GrantAccessModalContent: FC<GrantAccessModalContentProps> = ({
     [groups, subjects],
   );
   const kindOptions = useMemo(
-    () => createKindOptions(resourceKinds, domains),
-    [resourceKinds, domains],
+    () => createKindOptions(resourceKinds, domainsData?.domains ?? []),
+    [resourceKinds, domainsData?.domains],
   );
   const roleOptions = useMemo(() => createRoleOptions(roles), [roles]);
 

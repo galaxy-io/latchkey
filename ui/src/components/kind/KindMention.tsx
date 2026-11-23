@@ -5,10 +5,9 @@ import { FontFamily } from "@galaxy-io/dls/theme/enums";
 import type { Kind } from "@/gen/latchkey/v1/common_pb";
 
 import DomainLogo from "@/components/domain/DomainLogo";
+import { useKindEntity } from "@/components/kind/hooks/useKindEntity";
 import KindDetails from "@/components/kind/KindDetails";
 import Mention from "@/components/Mention";
-
-import { useKindEntity } from "@/hooks/useKindEntity";
 
 interface KindMentionProps {
   name: Kind["name"];

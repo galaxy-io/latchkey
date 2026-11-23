@@ -8,9 +8,8 @@ import Tooltip from "@galaxy-io/dls/tooltip/Tooltip";
 import type { Kind } from "@/gen/latchkey/v1/common_pb";
 
 import DomainLogo from "@/components/domain/DomainLogo";
+import { useKindEntity } from "@/components/kind/hooks/useKindEntity";
 import KindDetails from "@/components/kind/KindDetails";
-
-import { useKindEntity } from "@/hooks/useKindEntity";
 
 interface KindNameProps {
   name: Kind["name"];

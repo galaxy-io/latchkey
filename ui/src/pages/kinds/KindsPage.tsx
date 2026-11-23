@@ -21,18 +21,17 @@ import { filterKinds } from "@/pages/kinds/utils";
 import { useKindsSearch, useLatchkeySearchUpdate } from "@/module/hooks";
 import type { KindsSearch } from "@/module/schemas";
 
+import { createListDomainsInput, useSuspenseListDomainsQuery } from "@/api/queries/domains";
 import { createListKindsInput, useSuspenseListKindsQuery } from "@/api/queries/kinds";
-
-import { useDomains } from "@/hooks/useDomains";
 
 const banner = <Alert isBanner variant={AlertVariant.PRIMARY} header={KINDS_BANNER_HEADER} />;
 
 const KindsPage: FC = () => {
-  const domains = useDomains();
   const { q, domain, retired } = useKindsSearch();
   const updateSearch = useLatchkeySearchUpdate<KindsSearch>();
 
   const { data } = useSuspenseListKindsQuery({ input: createListKindsInput() });
+  const { data: domainsData } = useSuspenseListDomainsQuery({ input: createListDomainsInput() });
   const kinds = filterKinds(data.kinds, q, retired, domain);
   const hasRetired = data.kinds.some((kind) => kind.retired);
 
@@ -68,7 +67,7 @@ const KindsPage: FC = () => {
             <SelectInput
               ariaLabel="Domain"
               placeholder="All domains"
-              options={createDomainOptions(data.kinds, domains)}
+              options={createDomainOptions(data.kinds, domainsData.domains)}
               value={domain ?? null}
               onChange={handleDomainChange}
               isClearable

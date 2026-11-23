@@ -7,14 +7,15 @@ import { FontFamily } from "@galaxy-io/dls/theme/enums";
 import DomainLogo from "@/components/domain/DomainLogo";
 import { findDomain, formatDomainLabel } from "@/components/domain/utils";
 
-import { useDomains } from "@/hooks/useDomains";
+import { createListDomainsInput, useListDomainsQuery } from "@/api/queries/domains";
 
 interface DomainNameProps {
   domain: string;
 }
 
 const DomainName: FC<DomainNameProps> = ({ domain }) => {
-  const domains = useDomains();
+  const { data } = useListDomainsQuery({ input: createListDomainsInput() });
+  const domains = data?.domains ?? [];
   const record = findDomain(domain, domains);
   const label = formatDomainLabel(domain, domains);
 

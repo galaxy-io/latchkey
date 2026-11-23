@@ -8,9 +8,8 @@ import type { Member } from "@/gen/latchkey/v1/common_pb";
 
 import GroupLabel from "@/components/group/GroupLabel";
 import { MEMBER_LABEL_SKELETON_WIDTH } from "@/components/member/constants";
+import { useMemberEntity } from "@/components/member/hooks/useMemberEntity";
 import SubjectLabel from "@/components/member/SubjectLabel";
-
-import { useMemberEntity } from "@/hooks/useMemberEntity";
 
 interface MemberLabelProps {
   member: Member | undefined;
