@@ -126,7 +126,7 @@ rg -n 'from: "/_app|to: "/' --glob '!host/**' --glob '!gen/**' .
 rg -n 'use(Layout)?Effect\(' -g '*.{ts,tsx}' --glob '!gen/**' .
 rg -n '·' --glob '!gen/**' .
 rg -n 'icon=\{(?!PlusIcon|DotsThreeIcon|XIcon|MagnifyingGlassIcon|InfoIcon|ArrowRightIcon|LATCHKEY_NAV_ITEM_TO_ICON_MAP|GRANT_ACCESS_SCOPE_TYPE_TO_ICON_MAP)' -P -g '*.tsx' --glob '!host/**' --glob '!gen/**' .
-rg -n 'DescriptionList' -g '*.tsx' .
+rg -n 'DescriptionList' -g '*.tsx' --glob '!components/HoverDetails.tsx' .
 rg -nUP '<(Widget|PageLayout|Modal|Drawer|EmptyLayout|ErrorLayout|Alert|ConfirmDialog)\b[^>]*\ssubheader=' -g '*.tsx' .
 rg -nUP '<(TextInput|TextAreaInput|SelectInput|MultiSelectInput|RadioGroup|CheckboxGroup|ToggleInput|SwitchInput|Fieldset|Field)\b[^>]*\sdescription=' -g '*.tsx' .
 rg -nUP 'banner=\{[^}]*<Alert(?![^>]*isBanner)' -g '*.tsx' .

@@ -33,6 +33,7 @@ interface BindingDrawerContentProps {
   binding: Binding;
   role: Role | undefined;
   kinds: Kind[] | undefined;
+  isAccessError: boolean;
   memberRoleBindings: Binding[];
   onBindingClick: (binding: Binding) => void;
   onMemberClick: (subject: Subject) => void;
@@ -42,6 +43,7 @@ const BindingDrawerContent: FC<BindingDrawerContentProps> = ({
   binding,
   role,
   kinds,
+  isAccessError,
   memberRoleBindings,
   onBindingClick,
   onMemberClick,
@@ -73,6 +75,7 @@ const BindingDrawerContent: FC<BindingDrawerContentProps> = ({
         emptyHeader="No access"
         emptyMessage="Its role holds no action on what this binding covers."
         isLoading={isAccessLoading}
+        isError={isAccessError}
         isFlush
       >
         <InfiniteTable<BindingKindAccess>
@@ -107,6 +110,7 @@ const BindingDrawerContent: FC<BindingDrawerContentProps> = ({
           emptyHeader="No members"
           emptyMessage="The group is empty so this binding reaches no one."
           isLoading={membersQuery.isLoading}
+          isError={membersQuery.isError}
           isFlush
         >
           <InfiniteTable<Subject>

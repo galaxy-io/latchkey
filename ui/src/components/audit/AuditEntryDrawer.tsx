@@ -75,7 +75,7 @@ const AuditEntryDrawer: FC<AuditEntryDrawerProps> = ({ entry, isOpen, isLoading,
           <KeyValueListRow label="Actor" value={<AuditActor actor={entry.actor} />} />
           {entry.impersonator && (
             <KeyValueListRow
-              label="On behalf of"
+              label="Impersonator"
               value={<AuditActor actor={entry.impersonator} />}
             />
           )}

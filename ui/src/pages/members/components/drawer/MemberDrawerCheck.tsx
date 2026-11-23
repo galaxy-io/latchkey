@@ -1,4 +1,4 @@
-import { type FC, useState } from "react";
+import { type FC, useMemo, useState } from "react";
 
 import Button, { ButtonSize, ButtonVariant } from "@galaxy-io/dls/buttons/Button";
 import { InputSize } from "@galaxy-io/dls/inputs/Input";
@@ -61,7 +61,12 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
   const canCheck =
     !!state.kind && state.action !== null && (!needsResource || state.resourceId.trim() !== "");
 
-  const { data, error, isLoading } = useExplainAccessQuery({
+  const kindOptions = useMemo(
+    () => createKindOptions(kinds, domainsData?.domains ?? []),
+    [kinds, domainsData?.domains],
+  );
+
+  const { data, error, isLoading, refetch } = useExplainAccessQuery({
     input: createExplainAccessInput(tenant, subject, state.submitted),
     options: { enabled: !!state.submitted, retry: false },
   });
@@ -69,8 +74,15 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
   const granting = data?.bindings.find(({ binding }) => binding?.id === decision?.bindingId);
   const viaGroup = groups.find((group) => group.id === granting?.viaGroupId);
 
+  const handleChange = (patch: Partial<MemberDrawerCheckState>) =>
+    setState((prev) => ({ ...prev, ...patch, submitted: undefined }));
+
   const handleCheck = () => {
     if (!state.kind || state.action === null) return;
+    if (state.submitted) {
+      void refetch();
+      return;
+    }
     setState((prev) => ({
       ...prev,
       submitted: {
@@ -145,9 +157,9 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
             <SelectInput
               label="Kind"
               placeholder="Select a kind..."
-              options={createKindOptions(kinds, domainsData?.domains ?? [])}
+              options={kindOptions}
               value={state.kind}
-              onChange={(next) => setState((prev) => ({ ...prev, kind: next, action: null }))}
+              onChange={(next) => handleChange({ kind: next, action: null })}
               size={SelectInputSize.SMALL}
               isSearchable
               fillWidth
@@ -163,10 +175,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
               }))}
               value={state.action === null ? null : String(state.action)}
               onChange={(next) =>
-                setState((prev) => ({
-                  ...prev,
-                  action: next === null ? null : mapOptionIdToEnum(Action, next),
-                }))
+                handleChange({ action: next === null ? null : mapOptionIdToEnum(Action, next) })
               }
               isDisabled={!kind}
               size={SelectInputSize.SMALL}
@@ -180,7 +189,7 @@ const MemberDrawerCheck: FC<MemberDrawerCheckProps> = ({ subject, kinds, groups 
                 placeholder="orders_daily..."
                 family={FontFamily.MONO}
                 value={state.resourceId}
-                onChange={(resourceId) => setState((prev) => ({ ...prev, resourceId }))}
+                onChange={(resourceId) => handleChange({ resourceId })}
                 onEnter={handleCheck}
                 size={InputSize.SMALL}
                 fillWidth

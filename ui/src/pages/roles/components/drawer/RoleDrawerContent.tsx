@@ -32,7 +32,7 @@ interface RoleDrawerContentProps {
 const RoleDrawerContent: FC<RoleDrawerContentProps> = ({ role, onBindingClick }) => {
   const tenant = useLatchkeyTenant();
   const groups = groupRolePermissions(role.permissions);
-  const { data, isLoading } = useListBindingsQuery({
+  const { data, isLoading, isError } = useListBindingsQuery({
     input: createListBindingsInput(tenant, { role: role.name }),
   });
   const bindings = data?.bindings ?? [];
@@ -73,6 +73,7 @@ const RoleDrawerContent: FC<RoleDrawerContentProps> = ({ role, onBindingClick })
         emptyHeader="No bindings yet"
         emptyMessage="Grant it to a member or group to put it to use."
         isLoading={isLoading}
+        isError={isError}
         isFlush
       >
         <InfiniteTable<Binding>

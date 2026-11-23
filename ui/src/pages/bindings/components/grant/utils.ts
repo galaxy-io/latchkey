@@ -33,8 +33,6 @@ export const createGrantAccessMemberOptions = (groups: Group[], subjects: Subjec
       record.subject?.type === SubjectType.SERVICE
         ? GRANT_ACCESS_SERVICE_OPTION_GROUP
         : GRANT_ACCESS_USER_OPTION_GROUP,
-    isDisabled: !record.active,
-    disabledReason: record.active ? undefined : "Inactive members are denied everything",
   })),
 ];
 

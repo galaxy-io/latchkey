@@ -7,6 +7,7 @@ import type { Role } from "@/gen/latchkey/v1/roles_pb";
 import {
   bindingAppliesToKind,
   formatBindingScope,
+  readBindingKindActions,
   readRoleKindActions,
 } from "@/components/binding/utils";
 import { formatDomainLabel, groupKindsByDomain } from "@/components/domain/utils";
@@ -140,7 +141,7 @@ const createMemberKindNodes = (
       .filter((binding) => bindingAppliesToKind(binding, kind))
       .flatMap((binding): AccessNode[] => {
         const role = rolesByName.get(binding.role);
-        const actions = readRoleKindActions(role, kind);
+        const actions = readBindingKindActions(binding, role, kind);
         if (actions.length === 0) return [];
         return [
           {

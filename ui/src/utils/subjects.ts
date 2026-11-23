@@ -11,14 +11,15 @@ const SUBJECT_TYPE_TO_PREFIX_MAP: Record<SubjectType, string> = {
 export const formatSubjectKey = (subject: Subject | undefined) =>
   subject ? `${SUBJECT_TYPE_TO_PREFIX_MAP[subject.type]}:${subject.id}` : "";
 
-const PREFIX_TO_SUBJECT_TYPE_MAP: Record<string, SubjectType | undefined> = {
-  user: SubjectType.USER,
-  service: SubjectType.SERVICE,
-};
+const PREFIX_TO_SUBJECT_TYPE_MAP = new Map<string, SubjectType>([
+  ["user", SubjectType.USER],
+  ["service", SubjectType.SERVICE],
+]);
 
 export const parseSubjectKey = (key: string): Subject | undefined => {
   const separator = key.indexOf(":");
-  const type = PREFIX_TO_SUBJECT_TYPE_MAP[key.slice(0, separator)];
+  if (separator < 0) return undefined;
+  const type = PREFIX_TO_SUBJECT_TYPE_MAP.get(key.slice(0, separator));
   const id = key.slice(separator + 1);
   return type && id ? create(SubjectSchema, { type, id }) : undefined;
 };

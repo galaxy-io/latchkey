@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { type FC, useMemo } from "react";
 
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 
@@ -34,6 +34,10 @@ const KindsPage: FC = () => {
   const { data: domainsData } = useSuspenseListDomainsQuery({ input: createListDomainsInput() });
   const kinds = filterKinds(data.kinds, q, retired, domain);
   const hasRetired = data.kinds.some((kind) => kind.retired);
+  const domainOptions = useMemo(
+    () => createDomainOptions(data.kinds, domainsData.domains),
+    [data.kinds, domainsData.domains],
+  );
 
   const handleDomainChange = (next: string | null) => {
     void updateSearch((prev) => ({ ...prev, domain: next ?? undefined }), { replace: true });
@@ -67,7 +71,7 @@ const KindsPage: FC = () => {
             <SelectInput
               ariaLabel="Domain"
               placeholder="All domains"
-              options={createDomainOptions(data.kinds, domainsData.domains)}
+              options={domainOptions}
               value={domain ?? null}
               onChange={handleDomainChange}
               isClearable

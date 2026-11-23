@@ -1,7 +1,13 @@
 import type { Domain, Kind } from "@/gen/latchkey/v1/common_pb";
 
-import { DOMAIN_WILDCARD_SUFFIX, KIND_NAME_SEPARATOR } from "@/components/domain/constants";
+import {
+  DOMAIN_RESTRICTED,
+  DOMAIN_WILDCARD_SUFFIX,
+  KIND_NAME_SEPARATOR,
+} from "@/components/domain/constants";
 import { formatKindLabel } from "@/components/kind/utils";
+
+import { createIndexer } from "@/utils/lookups";
 
 type DomainList = readonly Domain[];
 
@@ -11,8 +17,10 @@ export const readKindDomain = (kindName: Kind["name"]) =>
 export const readKindPatternDomain = (name: Kind["name"]) =>
   name.includes(KIND_NAME_SEPARATOR) ? readKindDomain(name) : undefined;
 
+const indexDomainsByName = createIndexer((domain: Domain) => domain.name);
+
 export const findDomain = (domain: string, domains: DomainList) =>
-  domains.find((candidate) => candidate.name === domain);
+  indexDomainsByName(domains).get(domain);
 
 export const formatDomainLabel = (domain: string, domains: DomainList) =>
   findDomain(domain, domains)?.displayName || domain;
@@ -46,3 +54,6 @@ export const createDomainOptions = (kinds: Kind[], domains: DomainList) =>
     id: domain,
     label: formatDomainLabel(domain, domains),
   }));
+
+export const isRestrictedKind = (kind: Kind) =>
+  kind.adminOnly || readKindDomain(kind.name) === DOMAIN_RESTRICTED;

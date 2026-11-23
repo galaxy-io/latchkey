@@ -12,10 +12,15 @@ import { ACTION_TO_LABEL_MAP } from "@/components/action/constants";
 import { DOMAIN_WILDCARD_SUFFIX } from "@/components/domain/constants";
 import DomainName from "@/components/domain/DomainName";
 
+import {
+  ROLE_MODAL_UNREGISTERED_HEADER,
+  ROLE_MODAL_UNREGISTERED_TOOLTIP,
+} from "@/pages/roles/components/modal/constants";
 import type { RolePermissionsInputRow } from "@/pages/roles/components/modal/types";
 import {
   createPermissionKey,
   getRolePermissionsInputDomains,
+  getRoleUnregisteredRows,
 } from "@/pages/roles/components/modal/utils";
 
 import { mapOptionIdToEnum } from "@/utils/select";
@@ -28,6 +33,7 @@ interface RolePermissionsInputProps {
 
 const RolePermissionsInput: FC<RolePermissionsInputProps> = ({ kinds, value, onChange }) => {
   const domains = getRolePermissionsInputDomains(kinds);
+  const unregisteredRows = getRoleUnregisteredRows(domains, value);
 
   const handleRowChange = (row: RolePermissionsInputRow, actionIds: string[]) => {
     const rowKeys = new Set(
@@ -39,7 +45,7 @@ const RolePermissionsInput: FC<RolePermissionsInputProps> = ({ kinds, value, onC
     onChange([...value.filter((key) => !rowKeys.has(key)), ...next].sort());
   };
 
-  if (domains.length === 0) {
+  if (domains.length === 0 && unregisteredRows.length === 0) {
     return (
       <EmptyLayout
         size={EmptyLayoutSize.SMALL}
@@ -76,6 +82,27 @@ const RolePermissionsInput: FC<RolePermissionsInputProps> = ({ kinds, value, onC
           ))}
         </Widget>
       ))}
+      {unregisteredRows.length > 0 && (
+        <Widget header={ROLE_MODAL_UNREGISTERED_HEADER} size={WidgetSize.SMALL}>
+          {unregisteredRows.map((row) => (
+            <CheckboxGroup
+              key={row.kindPattern}
+              label={row.label}
+              labelTooltip={ROLE_MODAL_UNREGISTERED_TOOLTIP}
+              orientation={Orientation.HORIZONTAL}
+              size={CheckboxGroupSize.SMALL}
+              options={row.actions.map((action) => ({
+                id: String(action),
+                label: ACTION_TO_LABEL_MAP[action],
+              }))}
+              value={row.actions
+                .filter((action) => value.includes(createPermissionKey(row.kindPattern, action)))
+                .map(String)}
+              onChange={(ids) => handleRowChange(row, ids)}
+            />
+          ))}
+        </Widget>
+      )}
     </Fieldset>
   );
 };

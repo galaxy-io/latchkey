@@ -53,6 +53,7 @@ const BindingsPage: FC = () => {
 
   const { data } = useSuspenseListBindingsQuery({ input: createListBindingsInput(tenant) });
   const { data: rolesData } = useSuspenseListRolesQuery({ input: createListRolesInput(tenant) });
+  const roleOptions = useMemo(() => createRoleOptions(rolesData.roles), [rolesData.roles]);
   const { data: groupsData } = useSuspenseListGroupsQuery({ input: createListGroupsInput(tenant) });
   const { data: subjectsData } = useSuspenseListSubjectsQuery({
     input: createListSubjectsInput(tenant),
@@ -103,7 +104,7 @@ const BindingsPage: FC = () => {
             <SelectInput
               ariaLabel="Role"
               placeholder="All roles"
-              options={createRoleOptions(rolesData.roles)}
+              options={roleOptions}
               value={roleFilter ?? null}
               onChange={(next) =>
                 void updateSearch((prev) => ({ ...prev, roleFilter: next ?? undefined }), {

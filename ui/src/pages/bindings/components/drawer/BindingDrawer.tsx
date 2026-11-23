@@ -82,6 +82,7 @@ const BindingDrawer: FC<BindingDrawerProps> = ({
         binding={binding}
         role={roleQuery.data?.role}
         kinds={kindsQuery.data?.kinds}
+        isAccessError={roleQuery.isError || kindsQuery.isError}
         memberRoleBindings={filterMemberRoleBindings(bindings, binding)}
         onBindingClick={onOpenBinding}
         onMemberClick={onOpenMember}
@@ -116,7 +117,8 @@ const BindingDrawer: FC<BindingDrawerProps> = ({
         }
         hasDividers
         actions={
-          binding && (
+          binding &&
+          groupsQuery.data && (
             <BindingDrawerActions
               binding={binding}
               onAddResource={onAddResource}

@@ -4,13 +4,13 @@ import { Action, type Kind } from "@/gen/latchkey/v1/common_pb";
 import { type Permission, PermissionSchema, type Role } from "@/gen/latchkey/v1/roles_pb";
 
 import { DOMAIN_WILDCARD_SUFFIX } from "@/components/domain/constants";
-import { groupKindsByDomain, readKindDomain } from "@/components/domain/utils";
+import { groupKindsByDomain, isRestrictedKind } from "@/components/domain/utils";
 import { formatKindLabel } from "@/components/kind/utils";
 
-import { ROLE_MODAL_RESTRICTED_DOMAIN } from "@/pages/roles/components/modal/constants";
 import type {
   RoleModalState,
   RolePermissionsInputDomain,
+  RolePermissionsInputRow,
 } from "@/pages/roles/components/modal/types";
 
 import { mapOptionIdToEnum } from "@/utils/select";
@@ -36,8 +36,7 @@ export const hasRoleModalChanges = (state: RoleModalState, initial: RoleModalSta
   state.description.trim() !== initial.description.trim() ||
   [...state.permissionKeys].sort().join() !== [...initial.permissionKeys].sort().join();
 
-const isGrantableKind = (kind: Kind) =>
-  !kind.adminOnly && !kind.retired && readKindDomain(kind.name) !== ROLE_MODAL_RESTRICTED_DOMAIN;
+const isGrantableKind = (kind: Kind) => !kind.retired && !isRestrictedKind(kind);
 
 export const getRolePermissionsInputDomains = (kinds: Kind[]): RolePermissionsInputDomain[] =>
   groupKindsByDomain(kinds.filter(isGrantableKind)).map(([domain, sorted]) => {
@@ -58,3 +57,31 @@ export const getRolePermissionsInputDomains = (kinds: Kind[]): RolePermissionsIn
       ],
     };
   });
+
+export const getRoleUnregisteredRows = (
+  domains: RolePermissionsInputDomain[],
+  permissionKeys: string[],
+): RolePermissionsInputRow[] => {
+  const shown = new Set(
+    domains.flatMap(({ rows }) =>
+      rows.flatMap((row) =>
+        row.actions.map((action) => createPermissionKey(row.kindPattern, action)),
+      ),
+    ),
+  );
+  const rows = new Map<string, RolePermissionsInputRow>();
+  for (const permission of mapPermissionKeysToPermissions(
+    permissionKeys.filter((key) => !shown.has(key)),
+  )) {
+    const row = rows.get(permission.kindPattern) ?? {
+      kindPattern: permission.kindPattern,
+      label: permission.kindPattern,
+      actions: [],
+    };
+    row.actions.push(permission.action);
+    rows.set(permission.kindPattern, row);
+  }
+  return [...rows.values()]
+    .map((row) => ({ ...row, actions: row.actions.sort((a, b) => a - b) }))
+    .sort((a, b) => a.kindPattern.localeCompare(b.kindPattern));
+};

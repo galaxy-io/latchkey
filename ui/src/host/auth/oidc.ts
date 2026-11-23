@@ -28,20 +28,24 @@ interface OidcTokenResponse {
 const DEFAULT_TOKEN_LIFETIME_S = 300;
 
 let discovery: Promise<OidcDiscovery> | undefined;
+let pendingSignIn: Promise<void> | undefined;
 
 const discover = (config: HostOidcConfig) => {
-  discovery ??= fetch(`${config.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`).then(
-    (response) => {
+  discovery ??= fetch(`${config.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`)
+    .then((response) => {
       if (!response.ok) throw new Error(`Identity provider discovery failed: ${response.status}`);
       return response.json() as Promise<OidcDiscovery>;
-    },
-  );
+    })
+    .catch((error: unknown) => {
+      discovery = undefined;
+      throw error;
+    });
   return discovery;
 };
 
 const getRedirectUri = () => `${window.location.origin}${HOST_AUTH_CALLBACK_PATH}`;
 
-export const startSignIn = async (config: HostOidcConfig, returnTo: string) => {
+const redirectToSignIn = async (config: HostOidcConfig, returnTo: string) => {
   const { authorization_endpoint } = await discover(config);
   const attempt: HostSignInAttempt = {
     state: createRandomString(),
@@ -61,6 +65,14 @@ export const startSignIn = async (config: HostOidcConfig, returnTo: string) => {
     ...(config.audience ? { audience: config.audience } : {}),
   }).toString();
   window.location.assign(url.href);
+};
+
+export const startSignIn = (config: HostOidcConfig, returnTo: string) => {
+  pendingSignIn ??= redirectToSignIn(config, returnTo).catch((error: unknown) => {
+    pendingSignIn = undefined;
+    throw error;
+  });
+  return pendingSignIn;
 };
 
 const takeSignInAttempt = (): HostSignInAttempt | undefined => {

@@ -135,6 +135,7 @@ const GroupDrawer: FC<GroupDrawerProps> = ({
           emptyHeader="No access"
           emptyMessage="Grant the group a role and every member holds it."
           isLoading={bindingsQuery.isLoading}
+          isError={bindingsQuery.isError}
           isFlush
         >
           <InfiniteTable<Binding>

@@ -9,6 +9,7 @@ import Box from "@galaxy-io/dls/layout/Box";
 import Flex, { AlignItems, FlexDirection, JustifyContent } from "@galaxy-io/dls/layout/Flex";
 import FlexItem from "@galaxy-io/dls/layout/FlexItem";
 import Text, { TextSize, TextVariant, TextWeight } from "@galaxy-io/dls/text/Text";
+import { EMPTY_VALUE } from "@galaxy-io/dls/utils/format";
 import Widget from "@galaxy-io/dls/widget/Widget";
 
 import type { Group } from "@/gen/latchkey/v1/groups_pb";
@@ -34,10 +35,15 @@ interface GroupCardProps {
 
 const GroupCard: FC<GroupCardProps> = ({ group, records, isSelected, onClick }) => {
   const tenant = useLatchkeyTenant();
-  const { data } = useListMembersQuery({
+  const { data, isError } = useListMembersQuery({
     input: createListMembersInput(tenant, group.id, GROUP_MEMBER_PREVIEW_COUNT),
   });
   const total = data?.pagination?.total ?? 0;
+
+  const renderMemberCount = () => {
+    if (isError) return EMPTY_VALUE;
+    return total === 0 ? "No members" : pluralize("member", total, true);
+  };
 
   return (
     <Widget isInteractive onClick={onClick} isSelected={isSelected} ariaLabel={group.name}>
@@ -59,9 +65,9 @@ const GroupCard: FC<GroupCardProps> = ({ group, records, isSelected, onClick }) 
             >
               {group.name}
             </Text>
-            {data ? (
+            {data || isError ? (
               <Text size={TextSize.BODY_SM} variant={TextVariant.SECONDARY} lineClamp={1}>
-                {total === 0 ? "No members" : pluralize("member", total, true)}
+                {renderMemberCount()}
               </Text>
             ) : (
               <Box width={GROUP_CARD_COUNT_SKELETON_WIDTH}>

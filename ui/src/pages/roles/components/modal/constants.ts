@@ -22,4 +22,7 @@ export const ROLE_MODAL_MODE_TO_ERROR_HEADER_MAP: Record<RoleModalMode, string> 
   [RoleModalMode.EDIT]: "Save failed",
 };
 
-export const ROLE_MODAL_RESTRICTED_DOMAIN = "latchkey";
+export const ROLE_MODAL_UNREGISTERED_HEADER = "No longer registered";
+
+export const ROLE_MODAL_UNREGISTERED_TOOLTIP =
+  "The role holds this, but its kind is retired, admin only or no longer registered. Uncheck it to remove it.";

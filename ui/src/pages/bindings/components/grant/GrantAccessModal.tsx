@@ -61,7 +61,7 @@ const GrantAccessModal: FC<GrantAccessModalProps> = ({
     subjectsQuery.error ??
     rolesQuery.error ??
     kindsQuery.error ??
-    bindingsQuery.error;
+    (bindingId ? bindingsQuery.error : null);
   const groups = groupsQuery.data?.groups;
   const subjects = subjectsQuery.data?.subjects;
   const roles = rolesQuery.data?.roles;
