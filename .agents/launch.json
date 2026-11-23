@@ -1,0 +1,49 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "latchkey-ui",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "ui",
+        "dev"
+      ],
+      "port": 5175
+    },
+    {
+      "name": "latchkey-ui-attach",
+      "url": "http://localhost:5175",
+      "port": 5175
+    },
+    {
+      "name": "latchkey-ui-verify",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "ui",
+        "exec",
+        "vite",
+        "--mode",
+        "verify",
+        "--port",
+        "5178",
+        "--strictPort"
+      ],
+      "port": 5178
+    },
+    {
+      "name": "latchkey-host-fixture",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "ui",
+        "exec",
+        "vite",
+        "--config",
+        "fixtures/host/vite.config.ts"
+      ],
+      "port": 5177
+    }
+  ]
+}
