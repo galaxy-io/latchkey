@@ -19,6 +19,7 @@ const getHostOidcConfig = (): HostOidcConfig | undefined => {
     clientId: import.meta.env.VITE_LATCHKEY_OIDC_CLIENT_ID ?? "",
     tenantClaim: import.meta.env.VITE_LATCHKEY_OIDC_TENANT_CLAIM ?? "",
     subjectClaim: import.meta.env.VITE_LATCHKEY_OIDC_SUBJECT_CLAIM,
+    audience: import.meta.env.VITE_LATCHKEY_OIDC_AUDIENCE,
   };
   if (!oidc.issuer || !oidc.clientId || !oidc.tenantClaim) return undefined;
   return { ...oidc, subjectClaim: oidc.subjectClaim || HOST_AUTH_DEFAULT_SUBJECT_CLAIM };

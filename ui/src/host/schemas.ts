@@ -5,6 +5,7 @@ const hostOidcConfigSchema = z.object({
   clientId: z.string().min(1),
   tenantClaim: z.string().min(1),
   subjectClaim: z.string().optional(),
+  audience: z.string().optional(),
 });
 
 export const hostRuntimeConfigSchema = z.object({

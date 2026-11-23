@@ -58,6 +58,7 @@ export const startSignIn = async (config: HostOidcConfig, returnTo: string) => {
     state: attempt.state,
     code_challenge: await createCodeChallenge(attempt.verifier),
     code_challenge_method: "S256",
+    ...(config.audience ? { audience: config.audience } : {}),
   }).toString();
   window.location.assign(url.href);
 };

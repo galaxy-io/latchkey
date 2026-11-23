@@ -135,7 +135,8 @@ dev:
 ui-live:
     cd ui && pnpm install && VITE_API_URL= \
       VITE_LATCHKEY_OIDC_ISSUER="http://localhost:${LATCHKEY_ISSUER_PORT:-8089}/users" \
-      VITE_LATCHKEY_OIDC_CLIENT_ID=latchkey-ui VITE_LATCHKEY_OIDC_TENANT_CLAIM=tenant pnpm dev
+      VITE_LATCHKEY_OIDC_CLIENT_ID=latchkey-ui VITE_LATCHKEY_OIDC_TENANT_CLAIM=tenant \
+      VITE_LATCHKEY_OIDC_AUDIENCE=latchkey pnpm dev
 
 # generate the UI's TypeScript protobuf messages and service descriptors
 ui-gen:
