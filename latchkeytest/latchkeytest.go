@@ -64,6 +64,9 @@ func AssertMuxCovered(t testing.TB, mux http.Handler, reg *latchkey.Registration
 // the probe with 415, so a catch-all such as an SPA at / does not count.
 func mounted(mux http.Handler, procedure string) bool {
 	req := httptest.NewRequest(http.MethodPost, procedure, strings.NewReader("{}"))
+	// HTTP/2, since Connect answers a bidirectional stream over HTTP/1 with
+	// 505 before it reads the content type.
+	req.Proto, req.ProtoMajor, req.ProtoMinor = "HTTP/2.0", 2, 0
 	req.Header.Set("Content-Type", probeContentType)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)

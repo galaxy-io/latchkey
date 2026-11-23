@@ -340,12 +340,12 @@ may check other subjects or purge.
   <Step title="Deletes">
     After a unary handler succeeds on a `delete` requirement of a
     resource-scoped kind, the SDK queues `PurgeResource` for that kind and id,
-    and `ic.Run` sends it, retrying with backoff from 1 to 30 seconds. A purge
-    Latchkey refuses for good, such as one the caller may not make, is logged
-    and dropped. A failed purge never fails the user's request. The queue
-    holds 1,000 purges and drops new ones when full. A leftover binding
-    grants nothing, because resource ids are never reused. Without
-    `WithPurger` nothing is purged.
+    and `ic.Run` sends it, retrying with backoff from 1 to 30 seconds, up to
+    10 attempts. A purge that fails every attempt is logged and dropped, as
+    is one Latchkey refuses for good, such as one the caller may not make. A
+    failed purge never fails the user's request. The queue holds 1,000 purges
+    and drops new ones when full. A leftover binding grants nothing, because
+    resource ids are never reused. Without `WithPurger` nothing is purged.
   </Step>
   <Step title="Caching">
     A request that needs one check is cached by tenant, subject, kind, action
@@ -388,8 +388,8 @@ Latchkey, such as health checks, are passed to it to ignore.
 
 ## Tenant and subject
 
-- **Tenant per request.** The SDK asks the product for each request's
-  tenant, so one product process can serve many tenants. The tenant must be
+- **Tenant per request.** The caller function returns each request's tenant
+  with its subject, so one product process can serve many tenants. The tenant must be
   the platform or IdP tenant id that provisioning uses. Filament passes
   `caller.TenantExternalID`, not its own tenant UUID.
 - **Reuse the product's identity.** A product that already authenticates its
@@ -398,9 +398,9 @@ Latchkey, such as health checks, are passed to it to ignore.
   provider user id or service name and a tenant, from Zitadel, Keycloak or
   the trusted `X-Forwarded-User`, `X-Forwarded-Tenant` and
   `X-Forwarded-Service` headers.
-- **Machine users.** The subject function returns a `service:` subject for
+- **Machine users.** The caller function returns a `service:` subject for
   machine users. Filament's Zitadel and Keycloak service accounts arrive as
-  user ids, so its subject function checks the provider's machine-user marker
+  user ids, so its caller function checks the provider's machine-user marker
   first. Otherwise they would land in Everyone.
 - **Routes outside Connect.** Annotations cover Connect handlers only. Wrap a
   plain HTTP route, such as Alchemy's `POST /functions/<id>/invoke`, with

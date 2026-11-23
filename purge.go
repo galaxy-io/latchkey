@@ -35,8 +35,9 @@ func (ic *Interceptor) queuePurges(ctx context.Context, tenant string, deleted [
 }
 
 // Run purges deleted resources until ctx ends, retrying each failure with
-// backoff from 1 to 30 seconds. A purge the server refuses for good, such as
-// one the caller may not make, is logged and dropped. Without WithPurger it
+// backoff from 1 to 30 seconds, up to 10 attempts. A purge the server refuses
+// for good, such as one the caller may not make, or that fails every attempt,
+// is logged and dropped. Without WithPurger it
 // returns at once.
 func (ic *Interceptor) Run(ctx context.Context) {
 	if ic.purges == nil {
@@ -52,15 +53,22 @@ func (ic *Interceptor) Run(ctx context.Context) {
 	}
 }
 
+// maxPurgeAttempts bounds the retries of one purge to a few minutes, so a
+// purge that keeps failing cannot hold up the ones behind it.
+const maxPurgeAttempts = 10
+
 func (ic *Interceptor) purgeUntilDone(ctx context.Context, p purge) {
 	wait := firstPushWait
-	for {
+	for attempt := 1; ; attempt++ {
 		err := ic.purgeOnce(ctx, p)
 		switch {
 		case err == nil:
 			return
 		case needsAFix(err), errors.Is(err, errPurgerPanicked):
 			ic.logger().ErrorContext(ctx, "latchkey purge refused, dropping it", "tenant", p.tenant, "kind", p.kind, "resource", p.id, "error", err)
+			return
+		case attempt == maxPurgeAttempts:
+			ic.logger().ErrorContext(ctx, "latchkey purge kept failing, dropping it", "tenant", p.tenant, "kind", p.kind, "resource", p.id, "error", err)
 			return
 		}
 		ic.logger().WarnContext(ctx, "latchkey purge failed, retrying", "tenant", p.tenant, "kind", p.kind, "resource", p.id, "error", err, "retry_in", wait)

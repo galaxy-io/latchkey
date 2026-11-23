@@ -125,6 +125,7 @@ type fakeAuthorizer struct {
 	short    bool // answer one result too few
 	panics   bool
 	empty    bool // answer nil, nil
+	late     bool // allow everything, but only after the deadline
 	revision uint64
 	instance uint64
 	denies   int // batches answered with a deny
@@ -146,7 +147,7 @@ func checkName(c *latchkeyv1.CheckRequest) string {
 func (a *fakeAuthorizer) CheckBatch(ctx context.Context, req *connect.Request[latchkeyv1.CheckBatchRequest]) (*connect.Response[latchkeyv1.CheckBatchResponse], error) {
 	a.mu.Lock()
 	a.batches = append(a.batches, req.Msg.GetChecks())
-	err, block, short, panics, empty := a.err, a.block, a.short, a.panics, a.empty
+	err, block, short, panics, empty, late := a.err, a.block, a.short, a.panics, a.empty, a.late
 	resp := &latchkeyv1.CheckBatchResponse{Revision: a.revision, InstanceRevision: a.instance}
 	denied := false
 	for _, c := range req.Msg.GetChecks() {
@@ -165,6 +166,13 @@ func (a *fakeAuthorizer) CheckBatch(ctx context.Context, req *connect.Request[la
 	if block {
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}
+	if late {
+		<-ctx.Done()
+		for _, r := range resp.Results {
+			r.Allowed = true
+		}
+		return connect.NewResponse(resp), nil
 	}
 	if panics {
 		panic("authorizer bug")
@@ -218,16 +226,17 @@ func testCaller(ctx context.Context) (string, *latchkeyv1.Subject, bool) {
 
 // harness serves enf.v1.Pipelines behind an interceptor.
 type harness struct {
-	t       *testing.T
-	ic      *Interceptor
-	az      *fakeAuthorizer
-	srv     *httptest.Server
-	log     *bytes.Buffer
-	logMu   sync.Mutex
-	mu      sync.Mutex
-	handled []string // procedures whose handler saw the request
-	fail    bool     // handlers return an error
-	stream  chan struct{}
+	t        *testing.T
+	ic       *Interceptor
+	az       *fakeAuthorizer
+	srv      *httptest.Server
+	log      *bytes.Buffer
+	logMu    sync.Mutex
+	mu       sync.Mutex
+	handled  []string // procedures whose handler saw the request
+	fail     bool     // handlers return an error
+	stream   chan struct{}
+	uploaded int // messages Upload's handler received
 }
 
 func serve(t *testing.T, mode Mode, az Authorizer, opts ...InterceptorOption) *harness {
@@ -294,6 +303,9 @@ func serve(t *testing.T, mode Mode, az Authorizer, opts ...InterceptorOption) *h
 	mux.Handle(pUpload, connect.NewClientStreamHandler(pUpload, func(_ context.Context, s *connect.ClientStream[latchkeyv1.CheckRequest]) (*connect.Response[latchkeyv1.CheckResponse], error) {
 		h.mark(pUpload)
 		for s.Receive() {
+			h.mu.Lock()
+			h.uploaded++
+			h.mu.Unlock()
 		}
 		return connect.NewResponse(&latchkeyv1.CheckResponse{}), s.Err()
 	}, ic.HandlerOption()))
@@ -474,12 +486,17 @@ func TestInterceptorFailsClosed(t *testing.T) {
 		"short results": func(a *fakeAuthorizer) { a.short = true },
 		"panic":         func(a *fakeAuthorizer) { a.panics = true },
 		"no answer":     func(a *fakeAuthorizer) { a.empty = true },
+		"late allow":    func(a *fakeAuthorizer) { a.late = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			az := newAuthorizer("filament.pipeline/update/p1")
 			az.set(f)
 			h := serve(t, ModeRemote, az, WithCheckTimeout(20*time.Millisecond))
-			wantCode(t, h.call(pUpdate, "alice", id("p1")), connect.CodeUnavailable)
+			err := h.call(pUpdate, "alice", id("p1"))
+			wantCode(t, err, connect.CodeUnavailable)
+			if strings.Contains(err.Error(), "down") || strings.Contains(err.Error(), "results") {
+				t.Errorf("the caller sees the cause: %v", err)
+			}
 			if h.ran(pUpdate) {
 				t.Error("the handler ran")
 			}

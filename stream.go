@@ -93,7 +93,12 @@ func (s *stream) Receive(msg any) error {
 	first := s.atFirst
 	s.atFirst = false
 	s.mu.Unlock()
-	if err := s.StreamingHandlerConn.Receive(msg); err != nil || !first {
+	err := s.StreamingHandlerConn.Receive(msg)
+	if closed := s.closed(); closed != nil {
+		// A read that was waiting when a recheck closed the stream.
+		return closed
+	}
+	if err != nil || !first {
 		return err
 	}
 	var m protoreflect.Message

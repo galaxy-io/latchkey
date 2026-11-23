@@ -34,10 +34,12 @@ var probeFile = func() protoreflect.FileDescriptor {
 	proto.SetExtension(opts, latchkeyv1.E_Requires, []*latchkeyv1.Requirement{{Action: latchkeyv1.Action_ACTION_READ}})
 	covered.Method = method(opts)
 	uncovered := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Uncovered"), Method: method(nil)}
+	chat := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Chat"), Method: method(nil)}
+	chat.Method[0].ClientStreaming, chat.Method[0].ServerStreaming = proto.Bool(true), proto.Bool(true)
 	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
 		Name: proto.String("lkt/v1/probe.proto"), Package: proto.String("lkt.v1"), Syntax: proto.String("proto3"),
 		Dependency: []string{"latchkey/v1/authorization.proto"},
-		Service:    []*descriptorpb.ServiceDescriptorProto{covered, uncovered},
+		Service:    []*descriptorpb.ServiceDescriptorProto{covered, uncovered, chat},
 	}, protoregistry.GlobalFiles)
 	if err != nil {
 		panic(err)
@@ -94,6 +96,18 @@ func TestAssertMuxCovered(t *testing.T) {
 	AssertMuxCovered(r, covered, reg, "lkt.v1.Uncovered")
 	if len(r.errors) != 0 {
 		t.Errorf("an ignored service failed: %v", r.errors)
+	}
+
+	// A bidirectional stream is found too, though Connect refuses one over
+	// HTTP/1 before it reads the content type.
+	covered.Handle("/lkt.v1.Chat/Get", connect.NewBidiStreamHandler("/lkt.v1.Chat/Get", func(context.Context, *connect.BidiStream[latchkeyv1.CheckRequest, latchkeyv1.CheckResponse]) error {
+		ran = true
+		return nil
+	}))
+	r = &recorder{}
+	AssertMuxCovered(r, covered, reg, "lkt.v1.Uncovered")
+	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "lkt.v1.Chat/Get is mounted") {
+		t.Errorf("errors = %v, want one naming lkt.v1.Chat/Get", r.errors)
 	}
 	if ran {
 		t.Error("a probe ran a handler")

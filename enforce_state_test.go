@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -120,6 +121,7 @@ func TestDecisionCacheLimits(t *testing.T) {
 // fakePurger records purges and fails as told.
 type fakePurger struct {
 	mu     sync.Mutex
+	tried  []string // every attempt's resource id, in order
 	got    []string
 	fails  int   // transient failures before succeeding
 	err    error // a lasting error
@@ -131,6 +133,7 @@ func (p *fakePurger) PurgeResource(_ context.Context, req *connect.Request[latch
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.calls++
+	p.tried = append(p.tried, req.Msg.GetResourceId())
 	if p.panics {
 		panic("purger bug")
 	}
@@ -192,21 +195,40 @@ func TestInterceptorPurgesDeletes(t *testing.T) {
 }
 
 // A purge the server refuses for good, or a panicking Purger, is dropped
-// after one try, and the queue moves on.
+// after one try, one that keeps failing after maxPurgeAttempts, and the
+// queue moves on.
 func TestRunDropsPurgesThatCannotSucceed(t *testing.T) {
-	for name, p := range map[string]*fakePurger{
-		"refused": {err: connect.NewError(connect.CodePermissionDenied, errors.New("not the owner"))},
-		"panics":  {panics: true},
+	retries := func(id string) []string {
+		out := make([]string, maxPurgeAttempts)
+		for i := range out {
+			out[i] = id
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		p     *fakePurger
+		tried []string
+	}{
+		"refused":       {&fakePurger{err: connect.NewError(connect.CodePermissionDenied, errors.New("not the owner"))}, []string{"a", "b"}},
+		"panics":        {&fakePurger{panics: true}, []string{"a", "b"}},
+		"keeps failing": {&fakePurger{fails: 1 << 30}, append(retries("a"), retries("b")...)},
 	} {
+		p := tc.p
 		t.Run(name, func(t *testing.T) {
 			h := serve(t, ModeRemote, newAuthorizer(), WithPurger(p))
 			h.ic.queuePurges(t.Context(), "acme", []check{{kind: "filament.pipeline", action: del, id: "a"}, {kind: "filament.pipeline", action: del, id: "b"}})
 			ctx, cancel := context.WithCancel(t.Context())
 			done := make(chan struct{})
 			go func() { defer close(done); h.ic.Run(ctx) }()
-			waitFor(t, "both purges", func() bool { _, calls := p.state(); return calls == 2 })
+			waitFor(t, "both purges", func() bool { _, calls := p.state(); return calls == len(tc.tried) })
 			cancel()
 			<-done
+			p.mu.Lock()
+			tried := slices.Clone(p.tried)
+			p.mu.Unlock()
+			if !slices.Equal(tried, tc.tried) {
+				t.Errorf("attempts = %v, want %v", tried, tc.tried)
+			}
 			if !strings.Contains(h.logged(), "dropping it") {
 				t.Errorf("no error logged:\n%s", h.logged())
 			}
@@ -242,7 +264,15 @@ func TestPurgeQueueLimit(t *testing.T) {
 
 	none := serve(t, ModeRemote, newAuthorizer())
 	none.ic.queuePurges(t.Context(), "acme", deleted[:1])
-	none.ic.Run(t.Context()) // returns at once
+	ran := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { defer close(ran); none.ic.Run(ctx) }()
+	select {
+	case <-ran:
+	case <-time.After(time.Second):
+		t.Error("Run with no Purger did not return at once")
+	}
 }
 
 // openTail opens a Tail stream as alice on p1 and reads its first message.
@@ -378,6 +408,30 @@ func TestInterceptorChecksBidiStreams(t *testing.T) {
 	_ = s.CloseResponse()
 	if h.ran(pChat) {
 		t.Error("the handler ran")
+	}
+}
+
+// A read waiting for the client's next message when a recheck closes the
+// stream gets the deny, not the message.
+func TestInterceptorClosesWaitingReads(t *testing.T) {
+	az := newAuthorizer("filament.pipeline/create/")
+	h := serve(t, ModeRemote, az, WithRecheckInterval(5*time.Millisecond))
+	c := connect.NewClient[latchkeyv1.CheckRequest, latchkeyv1.CheckResponse](h.srv.Client(), h.srv.URL+pUpload)
+	s := c.CallClientStream(t.Context())
+	s.RequestHeader().Set("X-User", "alice")
+	if err := s.Send(id("first")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the first message", func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.uploaded == 1 })
+	az.set(func(a *fakeAuthorizer) { a.allowed = map[string]bool{} })
+	waitFor(t, "the recheck to close the stream", func() bool { return h.ic.rechecks.Load() == 0 })
+	_ = s.Send(id("second"))
+	_, err := s.CloseAndReceive()
+	wantCode(t, err, connect.CodePermissionDenied)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.uploaded != 1 {
+		t.Errorf("the handler received %d messages, want only the one before the deny", h.uploaded)
 	}
 }
 

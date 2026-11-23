@@ -30,7 +30,11 @@ func (ic *Interceptor) HTTP(req *latchkeyv1.Requirement, idFrom func(*http.Reque
 	kind, action := req.GetKind(), req.GetAction()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		what := r.Method + " " + r.URL.Path
-		ctx, span := tel().span(r.Context(), "authorize", attribute.String("http.route", what))
+		var attrs []attribute.KeyValue
+		if r.Pattern != "" { // the route template, never the ids in the path
+			attrs = append(attrs, attribute.String("http.route", r.Pattern))
+		}
+		ctx, span := tel().span(r.Context(), "authorize", attrs...)
 		d, err := ic.decide(ctx, accessRequires, func(string) ([]check, []check, error) {
 			c := check{kind: kind, action: action}
 			if idFrom != nil {

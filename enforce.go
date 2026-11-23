@@ -339,14 +339,18 @@ func (ic *Interceptor) ask(ctx context.Context, tenant string, subject *latchkey
 		batch.Checks[i] = &latchkeyv1.CheckRequest{Tenant: tenant, Subject: subject, Kind: c.kind, Action: c.action, ResourceId: c.id}
 	}
 	resp, err := ic.checkBatch(ctx, batch)
+	if err == nil && len(resp.Msg.GetResults()) != len(checks) {
+		err = fmt.Errorf("%d results for %d checks", len(resp.Msg.GetResults()), len(checks))
+	}
 	if err != nil {
+		// The cause stays in the log: it can name Latchkey's address.
 		tel().unavailable.Add(ctx, 1)
-		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("latchkey: check: %w", err))
+		if ctx.Err() == nil { // not when the request itself ended
+			ic.logger().WarnContext(ctx, "latchkey check failed", "error", err)
+		}
+		return connect.NewError(connect.CodeUnavailable, errCheckFailed)
 	}
 	results := resp.Msg.GetResults()
-	if len(results) != len(checks) {
-		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("latchkey: %d results for %d checks", len(results), len(checks)))
-	}
 	if ic.cache != nil {
 		ic.cache.seen(tenant, resp.Msg.GetRevision(), resp.Msg.GetInstanceRevision())
 		if cached {
@@ -379,7 +383,12 @@ func (ic *Interceptor) checkBatch(ctx context.Context, batch *latchkeyv1.CheckBa
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		tel().checkTimeouts.Add(ctx, 1)
 	}
-	if err == nil && (resp == nil || resp.Msg == nil) {
+	switch {
+	case err != nil:
+	case ctx.Err() != nil:
+		// An answer after the deadline is not trusted, whatever it says.
+		resp, err = nil, ctx.Err()
+	case resp == nil || resp.Msg == nil:
 		err = errors.New("the Authorizer answered nothing")
 	}
 	return resp, err
@@ -392,6 +401,9 @@ func endSpan(span trace.Span, err error) {
 	}
 	span.End()
 }
+
+// errCheckFailed is what a caller sees when Latchkey could not be asked.
+var errCheckFailed = errors.New("latchkey: authorization is unavailable")
 
 // denied is nil when allowed, and PermissionDenied naming the check if not.
 func denied(allowed bool, s *latchkeyv1.Subject, c check, reason latchkeyv1.DenyReason) error {
