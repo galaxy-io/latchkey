@@ -13,7 +13,7 @@ import (
 
 const listDomains = `-- name: ListDomains :many
 
-SELECT name, display_name, logo_url FROM domains ORDER BY name
+SELECT name, display_name, logo_url FROM domains WHERE newest_version IS NOT NULL ORDER BY name
 `
 
 type ListDomainsRow struct {

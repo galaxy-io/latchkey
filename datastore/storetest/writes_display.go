@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,20 @@ func testDisplayNames(t *testing.T, f *fixture) {
 	})
 	f.wantDisplay(t, "Acme", logo2, "Pipelines")
 	f.wantOwnerAudit(t, "Acme")
+
+	// A domain with only a configured owner has never registered, so it is
+	// not listed.
+	unregistered := f.domain + "x"
+	f.mustInstance(t, 1, func(tx datastore.InstanceTx) error {
+		return tx.SetDomainOwners(t.Context(), map[string]engine.Subject{unregistered: f.owner()})
+	})
+	domains, _, err := f.s.ListDomains(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(domains, func(d datastore.Domain) bool { return d.Name == unregistered }) {
+		t.Errorf("ListDomains lists %s, which has never registered", unregistered)
+	}
 
 	// The rules themselves are tested in datastore/internal/write. A store
 	// refuses what they refuse and keeps nothing of it.
