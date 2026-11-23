@@ -45,7 +45,7 @@ export enum AccessShapeFilter {
   CUSTOM_ROLES = "CUSTOM_ROLES",
 }
 
-export interface AccessShapeRow {
+interface AccessShapeRow {
   filter: AccessShapeFilter;
   label: string;
   count: number;

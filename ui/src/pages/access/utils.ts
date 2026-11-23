@@ -97,7 +97,7 @@ const createDomainRoleNodes = (
     ];
   });
 
-export const buildAccessTreeByDomain = (kinds: Kind[], roles: Role[], bindings: Binding[]) => {
+const buildAccessTreeByDomain = (kinds: Kind[], roles: Role[], bindings: Binding[]) => {
   const bindingsByRole = groupBindingsByRole(bindings);
   return activeKindsByDomain(kinds).map(([domain, domainKinds]): AccessNode => {
     const children = domainKinds.map((kind): AccessNode => {
@@ -174,7 +174,7 @@ const createMemberKindNodes = (
     ];
   });
 
-export const buildAccessTreeByMember = (kinds: Kind[], roles: Role[], bindings: Binding[]) => {
+const buildAccessTreeByMember = (kinds: Kind[], roles: Role[], bindings: Binding[]) => {
   const byMember = new Map<string, Binding[]>();
   for (const binding of bindings) {
     const key = formatMemberKey(binding.member);

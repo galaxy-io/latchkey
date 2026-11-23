@@ -29,7 +29,7 @@ export const SUBJECT_SOURCE_TO_READ_ONLY_REASON_MAP: Record<SubjectSource, strin
   [SubjectSource.IMPORT]: null,
 };
 
-export interface MemberStatusDisplay {
+interface MemberStatusDisplay {
   label: string;
   hue: RoleColor | undefined;
 }
