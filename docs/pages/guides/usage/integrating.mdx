@@ -34,11 +34,42 @@ Until it is, vendor `protos/latchkey/v1` or point buf at a local checkout.
 </Note>
 
 Products do not generate Go code for the Latchkey protos. They import the
-Latchkey Go module for the extension descriptors `latchkeyv1.E_Kind`,
-`latchkeyv1.E_Requires`, `latchkeyv1.E_Public` and
+Latchkey Go module for the extension descriptors `latchkeyv1.E_Domain`,
+`latchkeyv1.E_Kind`, `latchkeyv1.E_Requires`, `latchkeyv1.E_Public` and
 `latchkeyv1.E_Authenticated`, so every product uses the same generated types.
 Go needs no new generator, because `protoc-gen-go` already embeds the full
 descriptors in the generated files, custom options included.
+
+## Name the domain
+
+The domain is the prefix of every kind name. The file that holds your
+services can say how people see it. The admin UI shows the display name and
+logo wherever it shows your kinds, and each kind's own display name beside
+the logo.
+
+```proto
+option (latchkey.v1.domain) = {
+  name: "filament"
+  display_name: "Filament"
+  logo_url: "https://cdn.example.com/filament/logo.svg"
+};
+```
+
+`name` is the domain your product passes to `NewRegistration`, which
+refuses any other. The rest is optional, and Latchkey invents nothing for
+what you leave out. A push that leaves a field out keeps the stored one. If
+several of your files set the option, they must all say the same thing.
+
+| Unset | The UI shows |
+| --- | --- |
+| A domain's `display_name` | The domain as it is, such as `acme` |
+| A domain's `logo_url`, or a logo that fails to load | No logo |
+| A kind's `display_name` | The kind's name as it is, such as `acme.invoice_batch` |
+
+A logo is an escaped https URL of at most 2048 bytes. A display name is at
+most 64 characters with no leading or trailing spaces and no invisible
+characters, such as a zero width space. `NewRegistration` refuses anything
+else, so the product does not start with a push the server would refuse.
 
 ## Annotate services and RPCs
 
@@ -51,6 +82,7 @@ of the tenant with no permission, as for GetSession.
 service IngestionService {
   option (latchkey.v1.kind) = {
     name: "filament.pipeline"
+    display_name: "Pipeline"
     resource_scoped: true
     actions: [ACTION_READ, ACTION_CREATE, ACTION_UPDATE, ACTION_DELETE, ACTION_INVOKE]
   };
@@ -234,6 +266,8 @@ version.
 - Retiring a kind Latchkey has never stored changes nothing, so a product
   that once retired a kind still registers on a fresh install.
 - An unchanged push writes nothing, so the push on every boot is free.
+- A push that leaves a display name or logo empty keeps the stored one.
+  Changing one is audited like any other change to a domain.
 
 ## Install the interceptor
 

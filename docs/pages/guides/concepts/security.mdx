@@ -157,7 +157,21 @@ tenant with no active Admin is refused with `FAILED_PRECONDITION`, whether it
 deletes a binding, deactivates a subject or removes one from a group. A
 tenant that never had an Admin can still be written, so a product can purge
 its bindings. Directory sync is not held to the guard, since the directory
-is the source of truth. The UI keeps its token in memory and
-sends it as a bearer header. It sets no cookies, so a cross-site request
-carries no credentials. Management paths send no CORS headers, and the page
-ships a strict Content Security Policy.
+is the source of truth.
+
+The UI signs in as a public client with PKCE, so it holds no client secret.
+It keeps its token in memory and sends it as a bearer header. The one-time
+PKCE verifier and state are all it stores, so they outlive the redirect to
+the identity provider. It sets no cookies, so a cross-site request carries no
+credentials. Management paths send no CORS headers. The server serves the
+UI's files without authentication, since they hold no data, and every call
+the UI makes is authenticated.
+
+The page ships a strict Content Security Policy. It allows the UI's own
+scripts, styles and API calls, the identity provider's origins for sign-in,
+the design system's fonts, https images for the logos products register and
+the UI's own inlined images, and no other inline code or origin. The
+identity provider's origins are the issuer's and those of the token, userinfo
+and revocation endpoints its discovery document names, read when the server
+starts. Every page sends no referrer, so a logo's host never learns the
+page's URL.

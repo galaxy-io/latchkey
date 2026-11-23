@@ -106,12 +106,13 @@ type kindPayload struct {
 	ResourceScoped bool     `json:"resource_scoped"`
 	ParentKind     string   `json:"parent_kind,omitempty"`
 	Retired        bool     `json:"retired"`
+	DisplayName    string   `json:"display_name,omitempty"`
 }
 
 func kindAudit(k engine.Kind) kindPayload {
 	p := kindPayload{
 		Name: k.Name, Actions: []string{}, AdminOnly: k.AdminOnly, ResourceScoped: k.ResourceScoped,
-		ParentKind: k.ParentKind, Retired: k.Retired,
+		ParentKind: k.ParentKind, Retired: k.Retired, DisplayName: k.DisplayName,
 	}
 	for _, a := range k.Actions {
 		p.Actions = append(p.Actions, string(a))
@@ -120,6 +121,8 @@ func kindAudit(k engine.Kind) kindPayload {
 }
 
 type domainPayload struct {
-	Name  string     `json:"name"`
-	Owner subjectRef `json:"owner"`
+	Name        string     `json:"name"`
+	Owner       subjectRef `json:"owner"`
+	DisplayName string     `json:"display_name,omitempty"`
+	LogoURL     string     `json:"logo_url,omitempty"`
 }

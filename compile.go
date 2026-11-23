@@ -76,6 +76,9 @@ type compiler struct {
 	refused  map[string]bool             // kinds already reported, so requirements naming them add no noise
 	methods  map[string]*method
 	problems []string
+
+	display     *latchkeyv1.Domain // the first file's domain option, nil when no file sets one
+	displayFrom string             // that file's path
 }
 
 func newCompiler(domain string) *compiler {
@@ -128,7 +131,9 @@ func (c *compiler) compile(services []protoreflect.ServiceDescriptor) {
 	for _, s := range unique {
 		if f := s.ParentFile(); f != nil && !files[f] {
 			files[f] = true
-			c.checkNewOptions(string(f.Path()), f.Options())
+			if c.checkNewOptions(f.Path(), f.Options()) {
+				c.readDomain(f)
+			}
 		}
 		c.checkNewOptions(string(s.FullName()), s.Options())
 		c.readKinds(s)
@@ -185,6 +190,10 @@ func (c *compiler) readKinds(s protoreflect.ServiceDescriptor) {
 				c.fail(at, "kind %s has action %v, which is not in the vocabulary", name, a)
 				bad = true
 			}
+		}
+		if !validDisplayName(k.GetDisplayName()) {
+			c.fail(at, "kind %s display name %q has blank edges, invisible characters or more than %d characters", name, k.GetDisplayName(), maxDisplayName)
+			bad = true
 		}
 		if k.GetRetired() {
 			c.fail(at, "kind %s sets retired, which is output only (retire it with WithRetiredKinds)", name)

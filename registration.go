@@ -91,12 +91,13 @@ type Registration struct {
 }
 
 // NewRegistration reads the Latchkey annotations on a product's services
-// and compiles them once: the domain's kinds to push, and each method's
-// requirements for the interceptor. The product passes its services
-// explicitly, so protos pulled in from dependencies are never scanned.
-// version is the semver of the product's build, with or without the leading
-// v, such as 1.4.2 or v1.4.2-rc.1, as the server reads it. Latchkey ignores a
-// push older than the newest it has seen.
+// and compiles them once: the domain's display name, logo and kinds to push,
+// and each method's requirements for the interceptor. The display name and
+// logo come from the (latchkey.v1.domain) option on the services' files.
+// The product passes its services explicitly, so protos pulled in from
+// dependencies are never scanned. version is the semver of the product's
+// build, with or without the leading v, such as 1.4.2 or v1.4.2-rc.1, as the
+// server reads it. Latchkey ignores a push older than the newest it has seen.
 //
 // An error means the annotations are wrong and the product must refuse to
 // start. It lists every problem, not only the first. With an invalid domain
@@ -136,6 +137,8 @@ func NewRegistration(domain, version string, services []protoreflect.ServiceDesc
 		Domain:       domain,
 		Version:      version,
 		RetiredKinds: slices.Compact(slices.Sorted(slices.Values(o.retiredKinds))),
+		DisplayName:  c.display.GetDisplayName(),
+		LogoUrl:      c.display.GetLogoUrl(),
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.kinds)) {
 		push.Kinds = append(push.Kinds, c.kinds[name])

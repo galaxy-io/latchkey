@@ -476,7 +476,10 @@ type Kind struct {
 	// For child kinds, e.g. "filament.pipeline" for "filament.run".
 	ParentKind string `protobuf:"bytes,5,opt,name=parent_kind,json=parentKind,proto3" json:"parent_kind,omitempty"`
 	// Output only. True while the kind is retired.
-	Retired       bool `protobuf:"varint,6,opt,name=retired,proto3" json:"retired,omitempty"`
+	Retired bool `protobuf:"varint,6,opt,name=retired,proto3" json:"retired,omitempty"`
+	// What people see, such as "Pipeline". Empty shows the name as it is. A
+	// push with it empty keeps the stored one.
+	DisplayName   string `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +556,78 @@ func (x *Kind) GetRetired() bool {
 	return false
 }
 
+func (x *Kind) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+// Domain is a product that registers kinds, such as filament.
+type Domain struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The prefix of every kind name the product registers, e.g. "filament".
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// What people see, such as "Filament". Empty shows the name as it is.
+	DisplayName string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// The product's logo, an escaped https URL of at most 2048 bytes. Empty
+	// shows no logo.
+	LogoUrl       string `protobuf:"bytes,3,opt,name=logo_url,json=logoUrl,proto3" json:"logo_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Domain) Reset() {
+	*x = Domain{}
+	mi := &file_latchkey_v1_common_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Domain) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Domain) ProtoMessage() {}
+
+func (x *Domain) ProtoReflect() protoreflect.Message {
+	mi := &file_latchkey_v1_common_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Domain.ProtoReflect.Descriptor instead.
+func (*Domain) Descriptor() ([]byte, []int) {
+	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Domain) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Domain) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *Domain) GetLogoUrl() string {
+	if x != nil {
+		return x.LogoUrl
+	}
+	return ""
+}
+
 // Requirement is one check an RPC needs before its handler runs. Products
 // declare requirements with the (latchkey.v1.requires) method option.
 type Requirement struct {
@@ -577,7 +652,7 @@ type Requirement struct {
 
 func (x *Requirement) Reset() {
 	*x = Requirement{}
-	mi := &file_latchkey_v1_common_proto_msgTypes[6]
+	mi := &file_latchkey_v1_common_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -589,7 +664,7 @@ func (x *Requirement) String() string {
 func (*Requirement) ProtoMessage() {}
 
 func (x *Requirement) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_common_proto_msgTypes[6]
+	mi := &file_latchkey_v1_common_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -602,7 +677,7 @@ func (x *Requirement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Requirement.ProtoReflect.Descriptor instead.
 func (*Requirement) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{6}
+	return file_latchkey_v1_common_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Requirement) GetKind() string {
@@ -668,7 +743,7 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\x06Member\x120\n" +
 	"\asubject\x18\x01 \x01(\v2\x14.latchkey.v1.SubjectH\x00R\asubject\x12\x1b\n" +
 	"\bgroup_id\x18\x02 \x01(\tH\x00R\agroupIdB\b\n" +
-	"\x06member\"\xcc\x01\n" +
+	"\x06member\"\xef\x01\n" +
 	"\x04Kind\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12-\n" +
 	"\aactions\x18\x02 \x03(\x0e2\x13.latchkey.v1.ActionR\aactions\x12\x1d\n" +
@@ -677,7 +752,12 @@ const file_latchkey_v1_common_proto_rawDesc = "" +
 	"\x0fresource_scoped\x18\x04 \x01(\bR\x0eresourceScoped\x12\x1f\n" +
 	"\vparent_kind\x18\x05 \x01(\tR\n" +
 	"parentKind\x12\x18\n" +
-	"\aretired\x18\x06 \x01(\bR\aretired\"\xc6\x01\n" +
+	"\aretired\x18\x06 \x01(\bR\aretired\x12!\n" +
+	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\"Z\n" +
+	"\x06Domain\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x19\n" +
+	"\blogo_url\x18\x03 \x01(\tR\alogoUrl\"\xc6\x01\n" +
 	"\vRequirement\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12+\n" +
 	"\x06action\x18\x02 \x01(\x0e2\x13.latchkey.v1.ActionR\x06action\x12\x19\n" +
@@ -714,7 +794,7 @@ func file_latchkey_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_latchkey_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_latchkey_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_latchkey_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_latchkey_v1_common_proto_goTypes = []any{
 	(Action)(0),           // 0: latchkey.v1.Action
 	(SubjectType)(0),      // 1: latchkey.v1.SubjectType
@@ -724,22 +804,23 @@ var file_latchkey_v1_common_proto_goTypes = []any{
 	(*Scope)(nil),         // 5: latchkey.v1.Scope
 	(*Member)(nil),        // 6: latchkey.v1.Member
 	(*Kind)(nil),          // 7: latchkey.v1.Kind
-	(*Requirement)(nil),   // 8: latchkey.v1.Requirement
-	(*emptypb.Empty)(nil), // 9: google.protobuf.Empty
+	(*Domain)(nil),        // 8: latchkey.v1.Domain
+	(*Requirement)(nil),   // 9: latchkey.v1.Requirement
+	(*emptypb.Empty)(nil), // 10: google.protobuf.Empty
 }
 var file_latchkey_v1_common_proto_depIdxs = []int32{
-	0, // 0: latchkey.v1.ActionList.actions:type_name -> latchkey.v1.Action
-	1, // 1: latchkey.v1.Subject.type:type_name -> latchkey.v1.SubjectType
-	9, // 2: latchkey.v1.Scope.tenant:type_name -> google.protobuf.Empty
-	4, // 3: latchkey.v1.Scope.resource:type_name -> latchkey.v1.ResourceRef
-	3, // 4: latchkey.v1.Member.subject:type_name -> latchkey.v1.Subject
-	0, // 5: latchkey.v1.Kind.actions:type_name -> latchkey.v1.Action
-	0, // 6: latchkey.v1.Requirement.action:type_name -> latchkey.v1.Action
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	0,  // 0: latchkey.v1.ActionList.actions:type_name -> latchkey.v1.Action
+	1,  // 1: latchkey.v1.Subject.type:type_name -> latchkey.v1.SubjectType
+	10, // 2: latchkey.v1.Scope.tenant:type_name -> google.protobuf.Empty
+	4,  // 3: latchkey.v1.Scope.resource:type_name -> latchkey.v1.ResourceRef
+	3,  // 4: latchkey.v1.Member.subject:type_name -> latchkey.v1.Subject
+	0,  // 5: latchkey.v1.Kind.actions:type_name -> latchkey.v1.Action
+	0,  // 6: latchkey.v1.Requirement.action:type_name -> latchkey.v1.Action
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_common_proto_init() }
@@ -761,7 +842,7 @@ func file_latchkey_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_latchkey_v1_common_proto_rawDesc), len(file_latchkey_v1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -228,4 +228,6 @@ type DomainSpec struct {
 	Kinds          []engine.Kind
 	RetiredKinds   []string
 	RetiredActions map[string][]engine.Action // kind to actions it no longer supports
+	DisplayName    string                     // empty keeps the stored one
+	LogoURL        string                     // empty keeps the stored one
 }

@@ -1,6 +1,6 @@
 # Latchkey: agent guide
 
-Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService`, `AuthorizationService` and the management API (`RoleService`, `BindingService`, `GroupService` and `SubjectService`) so far. The SDK, the root package `latchkey`, has registration so far. The rest of the API, the rest of the SDK and the React admin UI (`ui/`) are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
+Latchkey is plug-and-play authorization for ConnectRPC services, run as a service or embedded in a Go product. It has a protobuf API (`protos/`, `api/`), Postgres and SQLite datastores (`datastore/`), the start of the Go server (`server/`, `cmd/server`) and a Mintlify docs site (`docs/`). The server serves `DomainService`, `TenantService`, `AuthorizationService`, `AuditService` and the management API (`RoleService`, `BindingService`, `GroupService` and `SubjectService`), and serves the admin UI from `ui/`. The SDK, the root package `latchkey`, has registration so far. Directory sync, the rest of the SDK, the React admin UI itself and the CLI are not written yet. Until they are, the docs and protos are the source of truth, and once code lands the code is. This file says where the house conventions live so you do not re-derive them. They follow Alchemy and Filament, so the repositories feel the same.
 
 ## Skills
 
@@ -12,7 +12,7 @@ Work in `ui/` will follow the `latchkey-ui` skill, loaded with the org's `galaxy
 
 - React 18, Vite, TanStack Router, ConnectRPC through `@connectrpc/connect-query`, Linaria and `@galaxy-io/dls`, the Galaxy app stack.
 - The UI is the minimum an Admin needs (`docs/pages/guides/usage/web.mdx`). It holds no authorization logic. Validation and guards come back from the server as errors.
-- The server embeds `ui/build` when built with `-tags embedui`, so `go build ./...` needs no Node.
+- The server embeds `ui/build` when built with `-tags embedui`, so `go build ./...` needs no Node. The Go package in `ui/` mirrors Alchemy's: the embed and its placeholder stub, the SPA fallback, and the runtime config written into `index.html`. It also sets the Content Security Policy.
 
 ## Services
 
@@ -31,14 +31,14 @@ The SDK is the module's root package, `latchkey`, so products write `latchkey.Ne
 
 - Protos are `protos/latchkey/v1`, one file per concern plus `service.proto` for the services and `options.proto` for the annotations products put on their own protos. `just proto` regenerates `api/` and `just proto-check` verifies it. Every RPC takes an `XxxRequest` and returns an `XxxResponse`, and List calls use the shared `PaginationRequest` and `PaginationResponse`.
 - Every management write returns the tenant's new access revision. Every write that can change a decision bumps it in the same transaction, appends to the audit log and sends `NOTIFY latchkey`. Keep that true in every new write path.
-- Migrations are goose files under `datastore/{postgres,sqlite}/migrations`. Until the first release, schema changes go into `00001` itself, since no database needs upgrading yet. After it, never edit a shipped migration. Append a new numbered file, and keep every Postgres migration compatible with the previous release (expand now, contract one release later). Keep the SQLite schema in step with Postgres.
+- Migrations are goose files under `datastore/{postgres,sqlite}/migrations`. Until the first release, schema changes go into `00001` itself, since no database needs upgrading yet. A local database from before such a change keeps its old schema and fails at startup, so delete `.local/latchkey.db` and run `just infra down volumes` after one. After it, never edit a shipped migration. Append a new numbered file, and keep every Postgres migration compatible with the previous release (expand now, contract one release later). Keep the SQLite schema in step with Postgres.
 - The database boundary is load-bearing. `datastore/postgres/install.sql` creates the schema and roles. Runtime code connects as `latchkey_app` and never holds DDL rights. Anything the runtime needs beyond plain reads and writes is a narrow `SECURITY DEFINER` function owned by `latchkey_owner`, with `EXECUTE` revoked from `PUBLIC` and granted to one role.
 - Anything that needs Postgres is an integration test behind the `integration` build tag, provisioned in code with Testcontainers. `just test` runs unit tests only, and `just test-integration` runs both.
 - Fail closed. Errors, timeouts and missing annotations deny. Never add a code path that allows on failure.
 
 ## Runtime configuration
 
-Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`. `LATCHKEY_DOMAINS` is the only source of domain owners.
+Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. The exception is a variable the Galaxy products already share, which keeps its shared name. `GALAXY_<PRODUCT>_URL` says where each product's UI is served and is read through `ui.ProductURLsFromEnv`, as in Alchemy and Filament. Where those two already agree on a convention, match it exactly rather than inventing a Latchkey one. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`. `LATCHKEY_DOMAINS` is the only source of domain owners.
 
 ## Repository
 

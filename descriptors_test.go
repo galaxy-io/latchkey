@@ -97,11 +97,33 @@ func field(name string, num int32, typ descriptorpb.FieldDescriptorProto_Type, r
 // extensions resolved from the global registry.
 func services(t *testing.T, specs ...svc) []protoreflect.ServiceDescriptor {
 	t.Helper()
+	return servicesIn(t, file{}, specs...)
+}
+
+// file is a test proto file's name and its (latchkey.v1.domain) option.
+type file struct {
+	name   string // suffixed to the test's name, so files in one test differ
+	domain *latchkeyv1.Domain
+	raw    []byte // file options this SDK has no type for, when set
+}
+
+// servicesIn is services in a file with the given options. Files in one test
+// with different names hold different services, since each file is its own
+// test.v1 package view and is not registered.
+func servicesIn(t *testing.T, f file, specs ...svc) []protoreflect.ServiceDescriptor {
+	t.Helper()
 	fdp := &descriptorpb.FileDescriptorProto{
-		Name:        proto.String("test/v1/" + t.Name() + ".proto"),
+		Name:        proto.String("test/v1/" + t.Name() + f.name + ".proto"),
 		Package:     proto.String("test.v1"),
 		Syntax:      proto.String("proto3"),
 		MessageType: messages,
+		Options:     &descriptorpb.FileOptions{},
+	}
+	if f.domain != nil {
+		proto.SetExtension(fdp.Options, latchkeyv1.E_Domain, f.domain)
+	}
+	if f.raw != nil {
+		fdp.Options.ProtoReflect().SetUnknown(f.raw)
 	}
 	for _, s := range specs {
 		sd := &descriptorpb.ServiceDescriptorProto{Name: proto.String(s.name), Options: &descriptorpb.ServiceOptions{}}

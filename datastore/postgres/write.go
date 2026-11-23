@@ -85,7 +85,13 @@ func (q queries) GetDomain(ctx context.Context, name string) (write.Domain, bool
 		Name:          d.Name,
 		Owner:         engine.Subject{Type: engine.SubjectType(d.OwnerType), ID: d.OwnerID},
 		NewestVersion: d.NewestVersion.String,
+		DisplayName:   d.DisplayName.String,
+		LogoURL:       d.LogoUrl.String,
 	}, true, nil
+}
+
+func (q queries) SetDomainDisplay(ctx context.Context, name, displayName, logoURL string) error {
+	return q.q.SetDomainDisplay(ctx, sqlcgen.SetDomainDisplayParams{Name: name, DisplayName: text(displayName), LogoUrl: text(logoURL)})
 }
 
 func (q queries) UpsertDomainOwner(ctx context.Context, name string, owner engine.Subject) error {
@@ -101,7 +107,7 @@ func (q queries) GetKind(ctx context.Context, name string) (engine.Kind, bool, e
 	if ok, err := found(err); !ok {
 		return engine.Kind{}, false, err
 	}
-	return policy.Kind(k.Name, k.Actions, k.AdminOnly, k.ResourceScoped, k.ParentKind.String, k.RetiredAt.Valid), true, nil
+	return policy.Kind(k.Name, k.Actions, k.AdminOnly, k.ResourceScoped, k.ParentKind.String, k.DisplayName.String, k.RetiredAt.Valid), true, nil
 }
 
 func (q queries) UpsertKind(ctx context.Context, domain string, k engine.Kind) error {
@@ -116,6 +122,7 @@ func (q queries) UpsertKind(ctx context.Context, domain string, k engine.Kind) e
 		AdminOnly:      k.AdminOnly,
 		ResourceScoped: k.ResourceScoped,
 		ParentKind:     text(k.ParentKind),
+		DisplayName:    text(k.DisplayName),
 	})
 }
 

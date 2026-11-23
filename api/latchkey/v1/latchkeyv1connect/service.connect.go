@@ -61,6 +61,9 @@ const (
 	// DomainServiceRegisterDomainProcedure is the fully-qualified name of the DomainService's
 	// RegisterDomain RPC.
 	DomainServiceRegisterDomainProcedure = "/latchkey.v1.DomainService/RegisterDomain"
+	// DomainServiceListDomainsProcedure is the fully-qualified name of the DomainService's ListDomains
+	// RPC.
+	DomainServiceListDomainsProcedure = "/latchkey.v1.DomainService/ListDomains"
 	// DomainServiceListKindsProcedure is the fully-qualified name of the DomainService's ListKinds RPC.
 	DomainServiceListKindsProcedure = "/latchkey.v1.DomainService/ListKinds"
 	// DomainServiceRetireKindProcedure is the fully-qualified name of the DomainService's RetireKind
@@ -270,6 +273,8 @@ func (UnimplementedAuthorizationServiceHandler) ExplainAccess(context.Context, *
 type DomainServiceClient interface {
 	// Idempotent and additive. Only the domain's configured owner may push.
 	RegisterDomain(context.Context, *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error)
+	// Every registered domain with its display name and logo, in name order.
+	ListDomains(context.Context, *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error)
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
 	// Operators only.
 	RetireKind(context.Context, *connect.Request[v1.RetireKindRequest]) (*connect.Response[v1.RetireKindResponse], error)
@@ -292,6 +297,12 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DomainServiceRegisterDomainProcedure,
 			connect.WithSchema(domainServiceMethods.ByName("RegisterDomain")),
+			connect.WithClientOptions(opts...),
+		),
+		listDomains: connect.NewClient[v1.ListDomainsRequest, v1.ListDomainsResponse](
+			httpClient,
+			baseURL+DomainServiceListDomainsProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("ListDomains")),
 			connect.WithClientOptions(opts...),
 		),
 		listKinds: connect.NewClient[v1.ListKindsRequest, v1.ListKindsResponse](
@@ -318,6 +329,7 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 // domainServiceClient implements DomainServiceClient.
 type domainServiceClient struct {
 	registerDomain *connect.Client[v1.RegisterDomainRequest, v1.RegisterDomainResponse]
+	listDomains    *connect.Client[v1.ListDomainsRequest, v1.ListDomainsResponse]
 	listKinds      *connect.Client[v1.ListKindsRequest, v1.ListKindsResponse]
 	retireKind     *connect.Client[v1.RetireKindRequest, v1.RetireKindResponse]
 	restoreKind    *connect.Client[v1.RestoreKindRequest, v1.RestoreKindResponse]
@@ -326,6 +338,11 @@ type domainServiceClient struct {
 // RegisterDomain calls latchkey.v1.DomainService.RegisterDomain.
 func (c *domainServiceClient) RegisterDomain(ctx context.Context, req *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error) {
 	return c.registerDomain.CallUnary(ctx, req)
+}
+
+// ListDomains calls latchkey.v1.DomainService.ListDomains.
+func (c *domainServiceClient) ListDomains(ctx context.Context, req *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error) {
+	return c.listDomains.CallUnary(ctx, req)
 }
 
 // ListKinds calls latchkey.v1.DomainService.ListKinds.
@@ -347,6 +364,8 @@ func (c *domainServiceClient) RestoreKind(ctx context.Context, req *connect.Requ
 type DomainServiceHandler interface {
 	// Idempotent and additive. Only the domain's configured owner may push.
 	RegisterDomain(context.Context, *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error)
+	// Every registered domain with its display name and logo, in name order.
+	ListDomains(context.Context, *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error)
 	ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error)
 	// Operators only.
 	RetireKind(context.Context, *connect.Request[v1.RetireKindRequest]) (*connect.Response[v1.RetireKindResponse], error)
@@ -365,6 +384,12 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 		DomainServiceRegisterDomainProcedure,
 		svc.RegisterDomain,
 		connect.WithSchema(domainServiceMethods.ByName("RegisterDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	domainServiceListDomainsHandler := connect.NewUnaryHandler(
+		DomainServiceListDomainsProcedure,
+		svc.ListDomains,
+		connect.WithSchema(domainServiceMethods.ByName("ListDomains")),
 		connect.WithHandlerOptions(opts...),
 	)
 	domainServiceListKindsHandler := connect.NewUnaryHandler(
@@ -389,6 +414,8 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 		switch r.URL.Path {
 		case DomainServiceRegisterDomainProcedure:
 			domainServiceRegisterDomainHandler.ServeHTTP(w, r)
+		case DomainServiceListDomainsProcedure:
+			domainServiceListDomainsHandler.ServeHTTP(w, r)
 		case DomainServiceListKindsProcedure:
 			domainServiceListKindsHandler.ServeHTTP(w, r)
 		case DomainServiceRetireKindProcedure:
@@ -406,6 +433,10 @@ type UnimplementedDomainServiceHandler struct{}
 
 func (UnimplementedDomainServiceHandler) RegisterDomain(context.Context, *connect.Request[v1.RegisterDomainRequest]) (*connect.Response[v1.RegisterDomainResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.DomainService.RegisterDomain is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) ListDomains(context.Context, *connect.Request[v1.ListDomainsRequest]) (*connect.Response[v1.ListDomainsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.DomainService.ListDomains is not implemented"))
 }
 
 func (UnimplementedDomainServiceHandler) ListKinds(context.Context, *connect.Request[v1.ListKindsRequest]) (*connect.Response[v1.ListKindsResponse], error) {

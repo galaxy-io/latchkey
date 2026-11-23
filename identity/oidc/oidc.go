@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,8 +66,9 @@ var _ identity.Authenticator = (*Authenticator)(nil)
 
 // issuer is one trusted issuer and how a token it signed maps to a caller.
 type issuer struct {
-	verifier *gooidc.IDTokenVerifier
-	caller   func(*gooidc.IDToken) (identity.Caller, error)
+	verifier  *gooidc.IDTokenVerifier
+	caller    func(*gooidc.IDToken) (identity.Caller, error)
+	endpoints []string // the endpoints a browser client calls, from discovery
 }
 
 // New discovers each issuer's signing keys and returns the authenticator.
@@ -111,7 +113,31 @@ func trust(ctx context.Context, url, audience string, caller func(*gooidc.IDToke
 	if err != nil {
 		return nil, fmt.Errorf("identity/oidc: discover %s: %w", url, err)
 	}
-	return &issuer{verifier: provider.Verifier(&gooidc.Config{ClientID: audience}), caller: caller}, nil
+	var discovered struct {
+		Token      string `json:"token_endpoint"`
+		UserInfo   string `json:"userinfo_endpoint"`
+		Revocation string `json:"revocation_endpoint"`
+	}
+	if err := provider.Claims(&discovered); err != nil {
+		return nil, fmt.Errorf("identity/oidc: discover %s: %w", url, err)
+	}
+	var endpoints []string
+	for _, e := range []string{discovered.Token, discovered.UserInfo, discovered.Revocation} {
+		if e != "" {
+			endpoints = append(endpoints, e)
+		}
+	}
+	return &issuer{verifier: provider.Verifier(&gooidc.Config{ClientID: audience}), caller: caller, endpoints: endpoints}, nil
+}
+
+// UserEndpoints are the users' issuer's token, userinfo and revocation
+// endpoints, as its discovery document names them. A browser client signing
+// in with the issuer calls them. Nil when no users' issuer is configured.
+func (a *Authenticator) UserEndpoints() []string {
+	if a.users == nil {
+		return nil
+	}
+	return slices.Clone(a.users.endpoints)
 }
 
 // Authenticate verifies the request's bearer token: its signature, issuer,

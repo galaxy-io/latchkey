@@ -33,6 +33,7 @@ type Queries interface {
 	GetDomain(ctx context.Context, name string) (Domain, bool, error)
 	UpsertDomainOwner(ctx context.Context, name string, owner engine.Subject) error
 	SetDomainVersion(ctx context.Context, name, version string) error
+	SetDomainDisplay(ctx context.Context, name, displayName, logoURL string) error
 	GetKind(ctx context.Context, name string) (engine.Kind, bool, error)
 	UpsertKind(ctx context.Context, domain string, k engine.Kind) error
 	SetKindRetired(ctx context.Context, name string, retired bool) error
@@ -102,6 +103,8 @@ type Domain struct {
 	Name          string
 	Owner         engine.Subject
 	NewestVersion string // empty before the first push
+	DisplayName   string // empty shows the name as it is
+	LogoURL       string // empty shows no logo
 }
 
 // change is one recorded change, audited when the write commits.

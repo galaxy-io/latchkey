@@ -44,6 +44,8 @@ type Domain struct {
 	NewestVersion sql.NullString
 	DbRole        sql.NullString
 	RegisteredAt  string
+	DisplayName   sql.NullString
+	LogoUrl       sql.NullString
 }
 
 type Group struct {
@@ -76,6 +78,7 @@ type Kind struct {
 	ResourceScoped int64
 	ParentKind     sql.NullString
 	RetiredAt      sql.NullString
+	DisplayName    sql.NullString
 }
 
 type Role struct {

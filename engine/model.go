@@ -75,6 +75,9 @@ type Kind struct {
 	ResourceScoped bool
 	ParentKind     string
 	Retired        bool
+	// DisplayName is what people see. Empty shows the name as it is.
+	// It decides nothing.
+	DisplayName string
 }
 
 // Domain is the part of the kind's name before the dot.

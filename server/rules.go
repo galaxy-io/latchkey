@@ -71,6 +71,7 @@ func (s *Server) admit(procedure string, c call) error {
 // is denied.
 var rules = map[string]access{
 	latchkeyv1connect.DomainServiceRegisterDomainProcedure: writes(ownsRequestedDomain),
+	latchkeyv1connect.DomainServiceListDomainsProcedure:    reads(anyCaller),
 	latchkeyv1connect.DomainServiceListKindsProcedure:      reads(anyCaller),
 	latchkeyv1connect.DomainServiceRetireKindProcedure:     writes(operator),
 	latchkeyv1connect.DomainServiceRestoreKindProcedure:    writes(operator),

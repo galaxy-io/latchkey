@@ -30,7 +30,7 @@ var sdkPackages = []string{"."}
 // otherPackages are the module's top-level directories that are not the
 // SDK. Every package in the module is under one of these or in sdkPackages,
 // so a new SDK package cannot be left out of the checks.
-var otherPackages = []string{"api", "cmd", "datastore", "engine", "examples", "identity", "server", "snapshot"}
+var otherPackages = []string{"api", "cmd", "datastore", "engine", "examples", "identity", "server", "snapshot", "ui"}
 
 // allowedImports is everything outside the standard library the SDK may
 // depend on, as import paths and the packages under them. Change it

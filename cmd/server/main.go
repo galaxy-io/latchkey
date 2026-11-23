@@ -18,6 +18,7 @@ import (
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
+	"github.com/galaxy-io/latchkey/ui"
 )
 
 const (
@@ -82,6 +83,10 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
+	console, err := uiHandler(cfg.UI, authenticator)
+	if err != nil {
+		return err
+	}
 	// Keep the snapshot current and save new users. This outlives the
 	// signal, through the drain and shutdown, and is stopped and waited for
 	// only after them, before the store closes.
@@ -100,6 +105,9 @@ func run(ctx context.Context, migrateOnly bool) error {
 	mux := http.NewServeMux()
 	probes.Mount(mux)
 	api.Mount(mux)
+	// The admin UI's files hold no data, so they are served without
+	// authentication. Every call the UI makes is authenticated.
+	mux.Handle("/", console)
 
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -114,7 +122,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	probes.MarkStarted()
-	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators))
+	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators), "ui_embedded", ui.Embedded)
 
 	select {
 	case err := <-errCh:
@@ -152,4 +160,15 @@ func bootstrap(ctx context.Context, store datastore.Writer, b *Bootstrap) error 
 		slog.InfoContext(ctx, "bootstrap tenant exists; LATCHKEY_BOOTSTRAP_ADMIN applies only when it is created", "tenant", b.Tenant)
 	}
 	return nil
+}
+
+// uiHandler serves the admin UI. Its sign-in may call the endpoints the
+// users' issuer named when the authenticator discovered it.
+func uiHandler(c ui.Config, authenticator *oidc.Authenticator) (http.Handler, error) {
+	if c.OIDC != nil {
+		o := *c.OIDC
+		o.Endpoints = authenticator.UserEndpoints()
+		c.OIDC = &o
+	}
+	return ui.Handler(c)
 }
