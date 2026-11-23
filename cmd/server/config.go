@@ -238,5 +238,6 @@ func loadUIOIDC(identity oidc.Options) (*ui.OIDC, error) {
 		ClientID:     clientID,
 		TenantClaim:  identity.TenantClaim,
 		SubjectClaim: cmp.Or(identity.SubjectClaim, "sub"),
+		Audience:     identity.Audience,
 	}, nil
 }

@@ -72,9 +72,14 @@ var displayNames = []struct {
 	name string
 	ok   bool
 }{
-	{"", true}, {"Filament", true}, {"Émile", true}, {"日本語", true},
-	{strings.Repeat("é", maxDisplayName), true}, {strings.Repeat("é", maxDisplayName+1), false},
-	{" Filament", false}, {"Filament ", false},
+	{"", true},
+	{"Filament", true},
+	{"Émile", true},
+	{"日本語", true},
+	{strings.Repeat("é", maxDisplayName), true},
+	{strings.Repeat("é", maxDisplayName+1), false},
+	{" Filament", false},
+	{"Filament ", false},
 	{"A\x00B", false},   // Cc
 	{"A\u202eB", false}, // Cf, a right to left override
 	{"A\u2028B", false}, // Zl
@@ -85,13 +90,20 @@ var logos = []struct {
 	logo string
 	ok   bool
 }{
-	{"", true}, {"https://cdn.example.com/logo.svg", true}, {"https://cdn.example.com:8443/a%20b?c=(d)#e", true},
+	{"", true},
+	{"https://cdn.example.com/logo.svg", true},
+	{"https://cdn.example.com:8443/a%20b?c=(d)#e", true},
 	{"https://cdn.example.com/" + strings.Repeat("a", maxLogoURL-len("https://cdn.example.com/")), true},
 	{"https://cdn.example.com/" + strings.Repeat("a", maxLogoURL), false},
-	{"http://cdn.example.com/logo.svg", false}, {"https://u:p@cdn.example.com/logo.svg", false},
-	{"https:///logo.svg", false}, {"//cdn.example.com/logo.svg", false}, {"javascript:alert(1)", false},
-	{"data:image/png;base64,cG5n", false}, {"https://cdn.example.com/%zz", false},
-	{"https://cdn.example.com/a b.svg", false}, {`https://cdn.example.com/"><svg>`, false},
+	{"http://cdn.example.com/logo.svg", false},
+	{"https://u:p@cdn.example.com/logo.svg", false},
+	{"https:///logo.svg", false},
+	{"//cdn.example.com/logo.svg", false},
+	{"javascript:alert(1)", false},
+	{"data:image/png;base64,cG5n", false},
+	{"https://cdn.example.com/%zz", false},
+	{"https://cdn.example.com/a b.svg", false},
+	{`https://cdn.example.com/"><svg>`, false},
 	{"https://cdn.example.com/é.svg", false},
 }
 

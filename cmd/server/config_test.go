@@ -81,7 +81,7 @@ func TestLoad(t *testing.T) {
 	if cfg.Bootstrap == nil || *cfg.Bootstrap != (Bootstrap{Tenant: "org_01HACME", Admin: engine.Subject{Type: engine.User, ID: "derek"}}) {
 		t.Errorf("Bootstrap = %+v", cfg.Bootstrap)
 	}
-	wantOIDC := ui.OIDC{Issuer: "https://idp.example.com", ClientID: "latchkey-ui", TenantClaim: "org_id", SubjectClaim: "oid"}
+	wantOIDC := ui.OIDC{Issuer: "https://idp.example.com", ClientID: "latchkey-ui", TenantClaim: "org_id", SubjectClaim: "oid", Audience: "latchkey"}
 	if cfg.UI.OIDC == nil || !reflect.DeepEqual(*cfg.UI.OIDC, wantOIDC) {
 		t.Errorf("UI.OIDC = %+v, want %+v", cfg.UI.OIDC, wantOIDC)
 	}

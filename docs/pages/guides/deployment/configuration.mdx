@@ -49,8 +49,9 @@ with the same id.
 | `LATCHKEY_UI_OIDC_CLIENT_ID` | The admin UI's client at the users' identity provider. Set it to turn on the UI's sign-in. It needs `LATCHKEY_OIDC_ISSUER` and `LATCHKEY_OIDC_TENANT_CLAIM`, and the UI reads its token with the same claim names as the API. Unset, the UI signs nobody in, as behind the Galaxy Cloud edge. |
 
 Register the client as a public client that uses PKCE, with the redirect URI
-`https://<latchkey host>/auth/callback`. Its access tokens must carry the
-audience in `LATCHKEY_OIDC_AUDIENCE` and the tenant claim. See
+`https://<latchkey host>/auth/callback`. The UI requests the audience in
+`LATCHKEY_OIDC_AUDIENCE`, and its access tokens must carry that audience and
+the tenant claim. See
 [Security](/pages/guides/concepts/security#admin-ui) for the hosts the UI may
 call.
 

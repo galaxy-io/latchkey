@@ -57,6 +57,15 @@ func TestProductURLsFromEnvRejects(t *testing.T) {
 	}
 }
 
+// Every invalid variable is reported at once.
+func TestProductURLsFromEnvNamesEveryProblem(t *testing.T) {
+	env := map[string]string{"GALAXY_ALCHEMY_URL": "alchemy", "GALAXY_FILAMENT_URL": "filament", "GALAXY_LATCHKEY_URL": "https://latchkey.example.com"}
+	_, err := ProductURLsFromEnv(func(name string) string { return env[name] })
+	if err == nil || !strings.Contains(err.Error(), "GALAXY_ALCHEMY_URL: ") || !strings.Contains(err.Error(), "; GALAXY_FILAMENT_URL: ") {
+		t.Errorf("err = %v, want both invalid variables named", err)
+	}
+}
+
 // The runtime config cannot close its script element, whatever it holds.
 func TestRenderIndexEscapes(t *testing.T) {
 	got, err := renderIndex([]byte("<head></head>"), Config{ProductURLs: map[string]string{"filament": "</script><script>x()</script>"}})

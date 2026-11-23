@@ -37,6 +37,9 @@ type OIDC struct {
 	ClientID     string `json:"clientId"`
 	TenantClaim  string `json:"tenantClaim"`
 	SubjectClaim string `json:"subjectClaim"`
+	// Audience is the API's, which the UI requests for its access token.
+	// Some providers issue a token the API cannot verify without it.
+	Audience string `json:"audience"`
 	// Endpoints are the provider's URLs the page calls besides discovery,
 	// such as its token endpoint, which may be on another host. The server
 	// fills them from the issuer's discovery document.
@@ -62,9 +65,10 @@ func (o *OIDC) origins() []string {
 }
 
 // ProductURLsFromEnv reads GALAXY_<PRODUCT>_URL for every product and leaves
-// out the unset ones.
+// out the unset ones. The error names every invalid variable.
 func ProductURLsFromEnv(getenv func(string) string) (map[string]string, error) {
 	urls := map[string]string{}
+	var problems []string
 	for _, product := range products {
 		name := "GALAXY_" + strings.ToUpper(product) + "_URL"
 		raw := getenv(name)
@@ -73,9 +77,13 @@ func ProductURLsFromEnv(getenv func(string) string) (map[string]string, error) {
 		}
 		u, err := parseProductURL(raw)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+			problems = append(problems, fmt.Sprintf("%s: %v", name, err))
+			continue
 		}
 		urls[product] = u
+	}
+	if len(problems) > 0 {
+		return nil, errors.New(strings.Join(problems, "; "))
 	}
 	return urls, nil
 }
