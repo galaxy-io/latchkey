@@ -209,6 +209,7 @@ func (r *Registration) PushUntilDone(ctx context.Context, d DomainRegistrar) {
 		if err == nil || ctx.Err() != nil {
 			return
 		}
+		tel().pushFailures.Add(ctx, 1)
 		level := slog.LevelWarn
 		if needsAFix(err) {
 			level = slog.LevelError

@@ -65,17 +65,23 @@ reload duration, notifications received against changes found by polling,
 and just-in-time subjects created. Errors by product point at a
 misconfigured product.
 
-The SDK exports check latency and timeouts, denies caused by an unreachable
-service, cache hit rate and registration failures. It also emits
-OpenTelemetry spans for the interceptor, the check and the parent resolver.
+The SDK exports, through the OpenTelemetry API, check latency
+(`latchkey.sdk.check.duration`), timeouts (`latchkey.sdk.check.timeouts`),
+requests denied because Latchkey could not be asked
+(`latchkey.sdk.check.unavailable`), decision cache lookups by hit
+(`latchkey.sdk.cache.lookups`) and registration failures
+(`latchkey.sdk.registration.failures`). It also emits spans for the
+interceptor, the check and the parent resolver. With no provider set they
+cost nothing.
 
 ## Decision log
 
-Every deny, and in shadow mode every decision, is recorded as an
-OpenTelemetry log record with the subject, tenant, kind, action, resource id,
-revision and matching binding. These are not Postgres rows, so decision
-volume never competes with the policy tables. A configurable sample of allows
-comes after V1.
+The SDK logs every deny, and in shadow mode every decision, through `slog`
+with the mode, the request, the tenant, the subject, each check's kind,
+action and resource id, and the code. A product can bridge `slog` to
+OpenTelemetry logs. These are not Postgres rows, so decision volume never
+competes with the policy tables. A configurable sample of allows comes after
+V1.
 
 ## Explaining access
 

@@ -271,41 +271,45 @@ version.
 
 ## Install the interceptor
 
-<Note>
-The interceptor, `latchkey.HTTP` and `latchkeytest.AssertMuxCovered` are
-planned and not in the SDK yet. This section describes how they will work.
-</Note>
-
 ```go
-ic, err := latchkey.NewInterceptor(az,          // latchkey.Authorizer, remote or embedded
-    latchkey.WithTenantFunc(tenantFromContext), // platform or IdP tenant id
-    latchkey.WithSubjectFunc(resolveSubject),   // user:<id>, or service:<id> for machine users
+cfg, err := latchkey.ConfigFromEnv(os.Getenv, authConfigured)
+if err != nil { log.Fatal(err) } // see Turning it on
+remote := latchkey.NewRemote(serviceHTTPClient, cfg.Addr) // authenticates as the product's service
+ic, err := reg.Interceptor(cfg.Mode, remote, callerFromContext, // CallerFunc, tenant and subject
     latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
-    latchkey.WithDecisionCacheTTL(2*time.Second),
+    latchkey.WithPurger(remote),
 )
-if err != nil { log.Fatal(err) } // unannotated methods fail here, at startup
-mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithInterceptors(ic)))
+if err != nil { log.Fatal(err) } // a resolve_parent with no resolver fails here, at startup
+go ic.Run(ctx) // purges deleted resources in the background
+err = latchkey.Handle(mux, ic, filamentv1connect.NewPipelineServiceHandler, svc,
+    connect.WithInterceptors(authInterceptor)) // the product's own options run first
 ```
 
+`reg.Interceptor` enforces the annotations `NewRegistration` compiled, so a
+method it knows nothing about is denied. `latchkey.Handle` builds a service's
+handler with the interceptor and mounts it in one call, so every handler
+mounted through it is checked. It adds the interceptor after the product's own
+options, so the product's authentication runs first and the caller function
+finds the caller, and it refuses a service that was not registered. A
+product that must build handlers itself passes `ic.HandlerOption()` last. A
+handler mounted without it is not checked at all. `latchkeytest.AssertMuxCovered`
+fails a test when a mounted Connect path belongs to a service that was not
+registered. `NewRemote` calls Latchkey with the HTTP client it is given,
+which must authenticate as the product's service, since only a domain owner
+may check other subjects or purge.
+
 <Steps>
-  <Step title="Startup">
-    The SDK reads the service descriptors the product passed in. Any method
-    without `requires`, `public: true` or `authenticated: true` stops startup.
-    Registration hands back the handler option, so a handler cannot be
-    mounted without the interceptor. `latchkeytest.AssertMuxCovered` fails a
-    test when a mounted Connect path belongs to an unregistered service.
-  </Step>
   <Step title="Each request">
-    `req.Spec().Schema` yields the method's `protoreflect.MethodDescriptor`,
-    which Filament's connect-go v1.20 supports. The SDK reads the method's
-    requirements, extracts ids by field path, asks the subject function for
-    the caller and calls `Check` or `CheckBatch`. A method with no
-    annotation, an unknown method or a missing schema is denied, so anything
-    the startup check missed fails closed. Empty ids are rejected with
-    `INVALID_ARGUMENT`, repeated ids are counted once, and a request that
-    needs more than 1,000 checks is rejected. A request that yields no
-    checks at all, such as one whose only requirement expands an empty list,
-    is denied.
+    The SDK looks the method up by procedure. `public` passes with no
+    caller. `authenticated` needs a caller. `requires` needs a caller, reads
+    ids by field path, resolves parents and asks Latchkey for every check in
+    one `CheckBatch`. An unknown method is denied, so anything the startup
+    check missed fails closed. An empty id, or a request that needs more
+    than 1,000 checks, is rejected with `INVALID_ARGUMENT`. Repeated ids are
+    counted once. A request that yields no checks at all, such as one whose
+    only requirement expands an empty list, is denied with
+    `PERMISSION_DENIED`, as is any deny. No caller, or a subject with no
+    type, is `UNAUTHENTICATED`.
 
     `if_set` and `unless_set` follow protobuf presence. A field with explicit
     presence, such as a singular message field, an `optional` field or a
@@ -323,36 +327,64 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
     because the product looks it up within the tenant.
   </Step>
   <Step title="Streaming">
-    For streaming RPCs the SDK wraps `StreamingHandlerConn.Receive` and
-    checks on the first message, before the handler sees it. Server streams
-    such as TailRun check again every 60 seconds while open, configurable up
-    to 5 minutes, and close with `PERMISSION_DENIED` on a definite deny. A
-    recheck that cannot reach Latchkey is retried at the next interval
-    before the stream is closed.
+    A stream is checked before the handler sees its first message. A client
+    or bidirectional stream checks the tenant only, before the handler
+    starts. A server stream may read ids from its request. Every open stream
+    with `requires` is checked again every 60 seconds, configurable up to 5
+    minutes with `WithRecheckInterval`, and closed with `PERMISSION_DENIED`
+    on a definite deny. A recheck that cannot reach Latchkey is retried at
+    the next interval, and the stream is closed with `UNAVAILABLE` if that
+    fails too. Once closed, the handler's context ends and its sends fail,
+    even in a handler that ignores its context.
   </Step>
   <Step title="Deletes">
-    After a handler succeeds on a `delete` requirement whose id field names
-    the deleted resource, the SDK queues `PurgeResource` for that kind and id
-    and retries it in the background. A failed purge never fails the user's
-    request. A leftover binding grants nothing, because resource ids are
-    never reused. In embedded mode on Postgres the product also calls
-    `latchkeypg.PurgeResource` inside its delete transaction, which makes the
-    later call a no-op.
+    After a unary handler succeeds on a `delete` requirement of a
+    resource-scoped kind, the SDK queues `PurgeResource` for that kind and id,
+    and `ic.Run` sends it, retrying with backoff from 1 to 30 seconds. A purge
+    Latchkey refuses for good, such as one the caller may not make, is logged
+    and dropped. A failed purge never fails the user's request. The queue
+    holds 1,000 purges and drops new ones when full. A leftover binding
+    grants nothing, because resource ids are never reused. Without
+    `WithPurger` nothing is purged.
   </Step>
   <Step title="Caching">
-    Decisions are cached by tenant, subject, kind, action and resource id for
-    the time to live, 2 seconds by default and at most 30. The SDK tracks the
-    newest revision it has seen per tenant and drops that tenant's older
-    entries when a response carries a newer one. Methods with several
-    requirements skip the cache, so all of them are checked against one
-    snapshot. Embedded mode skips the cache, since the snapshot is already in
-    process.
+    A request that needs one check is cached by tenant, subject, kind, action
+    and resource id for the time to live, 2 seconds by default and at most
+    30, set with `WithDecisionCacheTTL`. Zero turns the cache off. The SDK
+    tracks the newest revision it has seen per tenant, and the newest
+    instance revision, and never serves a decision made at an older one. A
+    request that needs several checks skips the cache, so all of them come
+    from one snapshot. The cache holds 10,000 decisions.
   </Step>
   <Step title="Failure">
-    Errors, timeouts and an unreachable service all deny. A check times out
-    after 500 milliseconds by default.
+    Errors, timeouts and an unreachable service all deny with `UNAVAILABLE`.
+    A check times out after 500 milliseconds by default, set with
+    `WithCheckTimeout`.
   </Step>
 </Steps>
+
+## Test the integration
+
+`latchkeytest.Engine` is an in-memory Latchkey for a product's unit tests.
+It allows exactly what a test grants, one action on one kind, on one
+resource or on all of them, and records purges. It has no roles or groups.
+
+```go
+engine := latchkeytest.NewEngine()
+engine.Grant("acme", "user:alice", "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "p1")
+ic, _ := reg.Interceptor(latchkey.ModeRemote, engine, caller,
+    latchkey.WithDecisionCacheTTL(0), // see each Grant and Revoke at once
+    latchkey.WithPurger(engine))
+go ic.Run(t.Context()) // purges arrive in engine.Purged() shortly after a delete
+```
+
+`latchkeytest.AssertMuxCovered(t, mux, reg)` probes every service linked
+into the test binary and fails when the mux serves one that is not
+registered. Connect refuses the probe's content type with 415 before any
+interceptor or handler runs, so no handler runs, and a catch-all such as an
+SPA at `/` does not count. It checks registration, not that every handler
+has the interceptor. Mount through `latchkey.Handle` for that. Services mounted on purpose without
+Latchkey, such as health checks, are passed to it to ignore.
 
 ## Tenant and subject
 
@@ -372,38 +404,38 @@ mux.Handle(filamentv1connect.NewPipelineServiceHandler(svc, connect.WithIntercep
   first. Otherwise they would land in Everyone.
 - **Routes outside Connect.** Annotations cover Connect handlers only. Wrap a
   plain HTTP route, such as Alchemy's `POST /functions/<id>/invoke`, with
-  `latchkey.HTTP(az, requirement, idFrom)`.
+  `ic.HTTP(requirement, idFrom, handler)`. The requirement names its kind and
+  action, and `idFrom` reads the resource id from the request, or is nil for
+  `read` and `create`. It answers 401, 403, 400 or 503.
 
 ## Turning it on
 
-Every product reads one explicit mode, `LATCHKEY_MODE`.
+Every product reads one explicit mode, `LATCHKEY_MODE`, with
+`latchkey.ConfigFromEnv`, which also reads `LATCHKEY_ADDR`.
 
 | Value | Behavior |
 | --- | --- |
-| `off` | No interceptor, and the product behaves as it does today. The default only when no identity provider is configured. |
-| `shadow` | Evaluates every request against the service at `LATCHKEY_ADDR`, logs and counts each decision, and allows everything. Used to measure a rollout before enforcing it. |
+| `off` | The interceptor passes everything, and the product behaves as it does today. The default only when no identity provider is configured. |
+| `shadow` | Evaluates every request against the service at `LATCHKEY_ADDR`, logs each decision, and allows everything. Used to measure a rollout before enforcing it. Each request still waits for its check, up to the check timeout. Purges still run. |
 | `remote` | Calls the service at `LATCHKEY_ADDR` and enforces its decisions. |
-| `embedded` | Evaluates in process. |
+| `embedded` | Evaluates in process. Planned, and refused until it ships. |
 
 The product refuses to start on an unknown value, on `remote` or `shadow`
-with no `LATCHKEY_ADDR`, on `remote`, `shadow` or `embedded` with no identity
-provider, and on an unset value while an identity provider is configured. A
-typo or a missing variable can never silently turn enforcement off.
+with no `LATCHKEY_ADDR`, on `remote` or `shadow` with no identity provider,
+and on an unset value while an identity provider is configured. A typo or a
+missing variable can never silently turn enforcement off.
 
 With no identity provider, as for Filament with `AUTH_PROVIDER` unset, every
 request uses a default tenant with no caller. There is nothing to authorize,
-so the SDK passes every request through, exactly as today.
+so the mode is `off` and the SDK passes every request through, exactly as
+today.
 
 ## Adoption checklist
 
-Items that name the interceptor, its options, `latchkey.HTTP` or
-`latchkeytest` apply once those ship.
-
 - [ ] Every service declares its kinds, and every RPC has `requires`, `public` or `authenticated`.
 - [ ] A parent resolver for every child kind used with `resolve_parent`.
-- [ ] The subject function maps machine users to `service:` subjects.
-- [ ] The tenant function returns the platform or IdP tenant id.
-- [ ] Every route outside Connect is wrapped with `latchkey.HTTP`.
+- [ ] The caller function maps machine users to `service:` subjects and returns the platform or IdP tenant id.
+- [ ] Every service is mounted with `latchkey.Handle`, and `go ic.Run(ctx)` runs.
+- [ ] Every route outside Connect is wrapped with `ic.HTTP`.
 - [ ] `latchkeytest.AssertMuxCovered` runs in the server's tests.
-- [ ] Embedded on Postgres, `latchkeypg.PurgeResource` runs inside each delete transaction and the product role holds `latchkey_purger`.
-- [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote` or `embedded`.
+- [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote`.

@@ -22,10 +22,10 @@ import (
 const module = "github.com/galaxy-io/latchkey"
 
 // sdkPackages are the directories, relative to the module root, of the
-// packages products import, such as "latchkeytest" once it lands. Each is
+// packages products import. Each is
 // checked on its own, never its subdirectories, since the root holds the
 // whole module.
-var sdkPackages = []string{"."}
+var sdkPackages = []string{".", "latchkeytest"}
 
 // otherPackages are the module's top-level directories that are not the
 // SDK. Every package in the module is under one of these or in sdkPackages,
@@ -41,6 +41,13 @@ var allowedImports = []string{
 	"google.golang.org/protobuf",
 	"golang.org/x/mod/semver",
 	"golang.org/x/sync",
+	// The OpenTelemetry API, for the SDK's spans and metrics, and what it
+	// depends on.
+	"go.opentelemetry.io/otel",
+	"go.opentelemetry.io/auto/sdk",
+	"github.com/go-logr/logr",
+	"github.com/go-logr/stdr",
+	"github.com/cespare/xxhash/v2",
 }
 
 // TestImportsStayLight checks every package the SDK pulls in, in three
