@@ -18,7 +18,7 @@ can run the service for its own products, and any Go service can embed it.
 | Check | A network call plus a short decision cache | A function call, and the snapshot is the cache |
 | If Latchkey fails | Callers deny | It fails only with the product |
 | Upgrades | Independent of products | Ship with product releases |
-| Cleanup after a delete | The `PurgeResource` RPC after the delete | `latchkey.purge_resource()` inside the product's delete transaction on Postgres, and after commit plus a sweep on SQLite |
+| Cleanup after a delete | The `PurgeResource` RPC after the delete | A purge after the delete, in process. `latchkey.purge_resource()` inside the delete's transaction on Postgres, and a sweep on SQLite, are planned |
 
 On Postgres, moving from embedded to service mode is a dump and restore of
 the `latchkey` schema, then switching the product's `LATCHKEY_MODE` to

@@ -69,6 +69,18 @@ func TestInterceptorCachesDecisions(t *testing.T) {
 	}
 }
 
+// Embedded mode caches no decision, whatever the TTL: the snapshot is the
+// cache.
+func TestInterceptorEmbeddedHasNoCache(t *testing.T) {
+	az := newAuthorizer("filament.pipeline/update/p1")
+	h := serve(t, ModeEmbedded, az, WithDecisionCacheTTL(MaxDecisionCacheTTL))
+	wantCode(t, h.call(pUpdate, "alice", id("p1")), 0)
+	wantCode(t, h.call(pUpdate, "alice", id("p1")), 0)
+	if n := len(az.calls()); n != 2 {
+		t.Fatalf("%d calls, want 2", n)
+	}
+}
+
 func TestInterceptorCacheOff(t *testing.T) {
 	az := newAuthorizer("filament.pipeline/update/p1")
 	h := serve(t, ModeRemote, az, WithDecisionCacheTTL(0))
@@ -344,26 +356,28 @@ func TestInterceptorRechecksStreams(t *testing.T) {
 		{"unreachable", func(a *fakeAuthorizer) { a.err = errors.New("down") }, connect.CodeUnavailable, 0},
 		{"panicking", func(a *fakeAuthorizer) { a.panics = true }, connect.CodeUnavailable, 0},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			az := newAuthorizer("filament.pipeline/update/p1")
-			h := serve(t, ModeRemote, az, WithRecheckInterval(5*time.Millisecond))
-			s := openTail(t, h)
-			if !s.Receive() {
-				t.Fatalf("the stream did not open: %v", s.Err())
-			}
-			waitFor(t, "a recheck", func() bool { return len(az.calls()) > 2 })
-			az.set(tc.after)
-			if s.Receive() {
-				t.Fatal("the stream sent another message")
-			}
-			wantCode(t, s.Err(), tc.want)
-			waitFor(t, "the recheck goroutine to end", func() bool { return h.ic.rechecks.Load() == 0 })
-			az.mu.Lock()
-			defer az.mu.Unlock()
-			if az.denies != tc.denies {
-				t.Errorf("%d denied rechecks, want %d", az.denies, tc.denies)
-			}
-		})
+		for _, mode := range []Mode{ModeRemote, ModeEmbedded} {
+			t.Run(tc.name+"/"+mode.String(), func(t *testing.T) {
+				az := newAuthorizer("filament.pipeline/update/p1")
+				h := serve(t, mode, az, WithRecheckInterval(5*time.Millisecond))
+				s := openTail(t, h)
+				if !s.Receive() {
+					t.Fatalf("the stream did not open: %v", s.Err())
+				}
+				waitFor(t, "a recheck", func() bool { return len(az.calls()) > 2 })
+				az.set(tc.after)
+				if s.Receive() {
+					t.Fatal("the stream sent another message")
+				}
+				wantCode(t, s.Err(), tc.want)
+				waitFor(t, "the recheck goroutine to end", func() bool { return h.ic.rechecks.Load() == 0 })
+				az.mu.Lock()
+				defer az.mu.Unlock()
+				if az.denies != tc.denies {
+					t.Errorf("%d denied rechecks, want %d", az.denies, tc.denies)
+				}
+			})
+		}
 	}
 }
 
@@ -483,8 +497,25 @@ func TestInterceptorShadowStreams(t *testing.T) {
 }
 
 func TestHTTP(t *testing.T) {
+	for _, mode := range []Mode{ModeRemote, ModeEmbedded} {
+		t.Run(mode.String(), func(t *testing.T) { testHTTPEnforces(t, mode) })
+	}
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	shadow := serve(t, ModeShadow, newAuthorizer())
+	route, err := shadow.ic.HTTP(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: read}, nil, ok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	route.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusNoContent || !strings.Contains(shadow.logged(), "code=unauthenticated") {
+		t.Errorf("shadow = %d, log:\n%s", w.Code, shadow.logged())
+	}
+}
+
+func testHTTPEnforces(t *testing.T, mode Mode) {
 	az := newAuthorizer("filament.pipeline/invoke/p1")
-	h := serve(t, ModeRemote, az)
+	h := serve(t, mode, az)
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	route, err := h.ic.HTTP(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke}, func(r *http.Request) string { return r.URL.Query().Get("id") }, ok)
 	if err != nil {
@@ -515,17 +546,6 @@ func TestHTTP(t *testing.T) {
 	az.set(func(a *fakeAuthorizer) { a.err = errors.New("down") })
 	if got := do("alice", "/invoke?id=p3"); got != http.StatusServiceUnavailable {
 		t.Errorf("unreachable = %d, want 503", got)
-	}
-
-	shadow := serve(t, ModeShadow, newAuthorizer())
-	route, err = shadow.ic.HTTP(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: read}, nil, ok)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := httptest.NewRecorder()
-	route.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusNoContent || !strings.Contains(shadow.logged(), "code=unauthenticated") {
-		t.Errorf("shadow = %d, log:\n%s", w.Code, shadow.logged())
 	}
 }
 
@@ -583,12 +603,14 @@ func TestConfigFromEnv(t *testing.T) {
 		{"remote", "", true, Config{}, "LATCHKEY_ADDR: must be set"},
 		{"shadow", "", true, Config{}, "LATCHKEY_ADDR: must be set"},
 		{"remote", "http://lk:8080", false, Config{}, "needs an identity provider"},
-		{"embedded", "", true, Config{}, "not available yet"},
+		{"embedded", "", true, Config{Mode: ModeEmbedded}, ""},
+		{"embedded", "http://lk:8080", true, Config{Mode: ModeEmbedded}, ""},
+		{"embedded", "", false, Config{}, "needs an identity provider"},
 		{"remote", "latchkey:8080", true, Config{}, "is not an http or https URL"},
 		{"remote", "https://", true, Config{}, "is not an http or https URL"},
 		{"remote", "ftp://lk:21", true, Config{}, "is not an http or https URL"},
-		{"Remote", "http://lk:8080", true, Config{}, `"Remote" is not off, shadow or remote`},
-		{"on", "", false, Config{}, "is not off, shadow or remote"},
+		{"Remote", "http://lk:8080", true, Config{}, `"Remote" is not off, shadow, remote or embedded`},
+		{"on", "", false, Config{}, "is not off, shadow, remote or embedded"},
 	} {
 		env := map[string]string{"LATCHKEY_MODE": tc.mode, "LATCHKEY_ADDR": tc.addr}
 		got, err := ConfigFromEnv(func(k string) string { return env[k] }, tc.idp)

@@ -267,6 +267,9 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+// Domain is the domain the registration pushes.
+func (r *Registration) Domain() string { return r.push.GetDomain() }
+
 // Ready reports whether a push has succeeded, for the product's readiness
 // probe.
 func (r *Registration) Ready() bool { return r.ready.Load() }

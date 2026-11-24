@@ -28,7 +28,9 @@ var probeFile = func() protoreflect.FileDescriptor {
 		}}
 	}
 	covered := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Covered"), Options: &descriptorpb.ServiceOptions{}}
-	proto.SetExtension(covered.Options, latchkeyv1.E_Kind, []*latchkeyv1.Kind{{Name: "probe.thing", Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_READ}}})
+	proto.SetExtension(covered.Options, latchkeyv1.E_Kind, []*latchkeyv1.Kind{{
+		Name: "probe.thing", Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_READ, latchkeyv1.Action_ACTION_UPDATE}, ResourceScoped: true,
+	}})
 	opts := &descriptorpb.MethodOptions{}
 	proto.SetExtension(opts, latchkeyv1.E_Requires, []*latchkeyv1.Requirement{{Action: latchkeyv1.Action_ACTION_READ}})
 	covered.Method = method(opts)

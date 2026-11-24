@@ -48,8 +48,9 @@ type Store interface {
 // configActor is the audit actor for what configuration changes at startup.
 var configActor = datastore.Actor{ID: "config"}
 
-// Server serves the API. Its handlers are reachable only through Mount, so
-// no call skips authentication or its rule.
+// Server serves the API. Its handlers are reachable only through Mount and
+// Local, and both apply each RPC's rule, so no call skips it. Only Local,
+// for a product calling in process, skips authentication.
 type Server struct {
 	store     Store
 	auth      identity.Authenticator

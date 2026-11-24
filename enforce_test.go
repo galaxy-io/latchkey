@@ -435,20 +435,22 @@ func TestInterceptorEnforces(t *testing.T) {
 			checks: [][]string{{"filament.pipeline/read/"}},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := serve(t, ModeRemote, newAuthorizer(tc.allowed...))
-			msg := tc.msg
-			if msg == nil {
-				msg = &latchkeyv1.CheckRequest{}
-			}
-			wantCode(t, h.call(tc.procedure, tc.user, msg), tc.want)
-			if ran := h.ran(tc.procedure); ran != (tc.want == 0) {
-				t.Errorf("the handler ran: %v", ran)
-			}
-			if got := h.az.calls(); !equalBatches(got, tc.checks) {
-				t.Errorf("checks = %v, want %v", got, tc.checks)
-			}
-		})
+		for _, mode := range []Mode{ModeRemote, ModeEmbedded} {
+			t.Run(tc.name+"/"+mode.String(), func(t *testing.T) {
+				h := serve(t, mode, newAuthorizer(tc.allowed...))
+				msg := tc.msg
+				if msg == nil {
+					msg = &latchkeyv1.CheckRequest{}
+				}
+				wantCode(t, h.call(tc.procedure, tc.user, msg), tc.want)
+				if ran := h.ran(tc.procedure); ran != (tc.want == 0) {
+					t.Errorf("the handler ran: %v", ran)
+				}
+				if got := h.az.calls(); !equalBatches(got, tc.checks) {
+					t.Errorf("checks = %v, want %v", got, tc.checks)
+				}
+			})
+		}
 	}
 }
 
@@ -545,16 +547,17 @@ func TestInterceptorRefuses(t *testing.T) {
 		opts   []InterceptorOption
 		want   string
 	}{
-		"no resolver":       {ModeRemote, az, testCaller, nil, "Signal: no parent resolver for filament.run"},
-		"nil resolver":      {ModeRemote, az, testCaller, []InterceptorOption{WithParentResolver("filament.run", nil)}, "the parent resolver for filament.run is nil"},
-		"no authorizer":     {ModeRemote, nil, testCaller, []InterceptorOption{resolver}, "no Authorizer"},
-		"no caller":         {ModeShadow, az, nil, []InterceptorOption{resolver}, "no CallerFunc"},
-		"unknown mode":      {Mode(0), az, testCaller, []InterceptorOption{resolver}, "unknown mode"},
-		"zero timeout":      {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithCheckTimeout(0)}, "timeout"},
-		"cache TTL too big": {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithDecisionCacheTTL(MaxDecisionCacheTTL + 1)}, "cache TTL"},
-		"negative TTL":      {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithDecisionCacheTTL(-1)}, "cache TTL"},
-		"recheck too long":  {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithRecheckInterval(MaxRecheckInterval + 1)}, "recheck interval"},
-		"zero recheck":      {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithRecheckInterval(0)}, "recheck interval"},
+		"no resolver":                 {ModeRemote, az, testCaller, nil, "Signal: no parent resolver for filament.run"},
+		"nil resolver":                {ModeRemote, az, testCaller, []InterceptorOption{WithParentResolver("filament.run", nil)}, "the parent resolver for filament.run is nil"},
+		"no authorizer":               {ModeRemote, nil, testCaller, []InterceptorOption{resolver}, "no Authorizer"},
+		"no caller":                   {ModeShadow, az, nil, []InterceptorOption{resolver}, "no CallerFunc"},
+		"embedded with no authorizer": {ModeEmbedded, nil, testCaller, []InterceptorOption{resolver}, "no Authorizer"},
+		"unknown mode":                {Mode(0), az, testCaller, []InterceptorOption{resolver}, "unknown mode"},
+		"zero timeout":                {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithCheckTimeout(0)}, "timeout"},
+		"cache TTL too big":           {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithDecisionCacheTTL(MaxDecisionCacheTTL + 1)}, "cache TTL"},
+		"negative TTL":                {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithDecisionCacheTTL(-1)}, "cache TTL"},
+		"recheck too long":            {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithRecheckInterval(MaxRecheckInterval + 1)}, "recheck interval"},
+		"zero recheck":                {ModeRemote, az, testCaller, []InterceptorOption{resolver, WithRecheckInterval(0)}, "recheck interval"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := reg.Interceptor(tc.mode, tc.az, tc.caller, tc.opts...)

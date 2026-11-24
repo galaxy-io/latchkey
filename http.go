@@ -46,7 +46,7 @@ func (ic *Interceptor) HTTP(req *latchkeyv1.Requirement, idFrom func(*http.Reque
 		})
 		endSpan(span, err)
 		ic.record(ctx, what, d, err)
-		if err != nil && ic.mode == ModeRemote {
+		if err != nil && ic.mode.enforces() {
 			http.Error(w, err.Error(), httpStatus(err))
 			return
 		}

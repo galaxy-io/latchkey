@@ -79,7 +79,7 @@ func WithCheckTimeout(d time.Duration) InterceptorOption {
 }
 
 // WithDecisionCacheTTL caches decisions for d, 2 seconds by default and at
-// most 30. Zero turns the cache off.
+// most 30. Zero turns the cache off. Embedded mode never caches.
 func WithDecisionCacheTTL(d time.Duration) InterceptorOption {
 	return func(o *interceptorOptions) { o.ttl = d }
 }
@@ -150,7 +150,7 @@ func (r *Registration) Interceptor(mode Mode, az Authorizer, caller CallerFunc, 
 	var problems []string
 	switch mode {
 	case ModeOff:
-	case ModeShadow, ModeRemote:
+	case ModeShadow, ModeRemote, ModeEmbedded:
 		if az == nil {
 			problems = append(problems, "no Authorizer")
 		}
@@ -193,7 +193,7 @@ func (r *Registration) Interceptor(mode Mode, az Authorizer, caller CallerFunc, 
 		mode: mode, methods: r.methods, kinds: kinds, az: az, caller: caller, opts: o,
 		logger: r.logger, sleep: r.sleep,
 	}
-	if o.ttl > 0 {
+	if o.ttl > 0 && mode != ModeEmbedded {
 		ic.cache = newDecisionCache(o.ttl, time.Now)
 	}
 	if o.purger != nil {
@@ -435,8 +435,8 @@ func actionName(a latchkeyv1.Action) string {
 	return strings.ToLower(strings.TrimPrefix(a.String(), "ACTION_"))
 }
 
-// record logs a decision: every one in shadow mode, and denies in remote
-// mode.
+// record logs a decision: every one in shadow mode, and denies in the
+// modes that enforce.
 func (ic *Interceptor) record(ctx context.Context, what string, d *decision, err error) {
 	if err == nil && ic.mode != ModeShadow {
 		return
@@ -475,7 +475,7 @@ func (ic *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		procedure := req.Spec().Procedure
 		d, err := ic.authorize(ctx, procedure, msg)
 		ic.record(ctx, procedure, d, err)
-		if err != nil && ic.mode == ModeRemote {
+		if err != nil && ic.mode.enforces() {
 			return nil, err
 		}
 		resp, err := next(ctx, req)
