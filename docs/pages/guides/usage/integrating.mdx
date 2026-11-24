@@ -281,8 +281,9 @@ ic, err := reg.Interceptor(cfg.Mode, remote, callerFromContext, // CallerFunc, t
 )
 if err != nil { log.Fatal(err) } // a resolve_parent with no resolver fails here, at startup
 go ic.Run(ctx) // purges deleted resources in the background
-err = latchkey.Handle(mux, ic, filamentv1connect.NewPipelineServiceHandler, svc,
+err = latchkey.Handle(mux, ic, ingestionv1connect.NewIngestionServiceHandler, svc,
     connect.WithInterceptors(authInterceptor)) // the product's own options run first
+if err != nil { log.Fatal(err) } // a service missing from the registration is refused
 ```
 
 `reg.Interceptor` enforces the annotations `NewRegistration` compiled, so a
@@ -329,13 +330,13 @@ may check other subjects or purge.
   <Step title="Streaming">
     A stream is checked before the handler sees its first message. A client
     or bidirectional stream checks the tenant only, before the handler
-    starts. A server stream may read ids from its request. Every open stream
-    with `requires` is checked again every 60 seconds, configurable up to 5
-    minutes with `WithRecheckInterval`, and closed with `PERMISSION_DENIED`
-    on a definite deny. A recheck that cannot reach Latchkey is retried at
-    the next interval, and the stream is closed with `UNAVAILABLE` if that
-    fails too. Once closed, the handler's context ends and its sends fail,
-    even in a handler that ignores its context.
+    starts. A server stream may read ids from its request. In `remote` mode,
+    every open stream with `requires` is checked again every 60 seconds,
+    configurable up to 5 minutes with `WithRecheckInterval`, and closed with
+    `PERMISSION_DENIED` on a definite deny. A recheck that cannot reach
+    Latchkey is retried at the next interval, and the stream is closed with
+    `UNAVAILABLE` if that fails too. Once closed, the handler's context ends
+    and its sends fail, even in a handler that ignores its context.
   </Step>
   <Step title="Deletes">
     After a unary handler succeeds on a `delete` requirement of a
