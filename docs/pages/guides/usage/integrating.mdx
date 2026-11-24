@@ -286,6 +286,12 @@ err = latchkey.Handle(mux, ic, ingestionv1connect.NewIngestionServiceHandler, sv
 if err != nil { log.Fatal(err) } // a service missing from the registration is refused
 ```
 
+This wiring is for `shadow` and `remote`. A product that also runs embedded
+picks its Authorizer and Purger by `cfg.Mode`, passing the
+`embedded.Latchkey` for `ModeEmbedded` as [Embed Latchkey](#embed-latchkey)
+shows. A remote client in embedded mode has no address, so every check
+denies.
+
 `reg.Interceptor` enforces the annotations `NewRegistration` compiled, so a
 method it knows nothing about is denied. `latchkey.Handle` builds a service's
 handler with the interceptor and mounts it in one call, so every handler
@@ -364,7 +370,58 @@ may check other subjects or purge.
   </Step>
 </Steps>
 
+## Embed Latchkey
+
+In embedded mode the product runs Latchkey itself, from the `embedded`
+package, so there is no service to call.
+
+```go
+store, err := sqlite.Open(filepath.Join(dataDir, "latchkey.db")) // or postgres.Open as latchkey_app
+if err != nil { log.Fatal(err) }
+lk, err := embedded.New(ctx, store, reg.Domain(), authenticator)
+if err != nil { log.Fatal(err) } // a schema behind this build refuses here
+go lk.Run(ctx) // keeps the snapshot current and saves new users
+go reg.PushUntilDone(ctx, lk)
+lk.Mount(mux) // the management API, for the admin UI and CLI
+ic, err := reg.Interceptor(latchkey.ModeEmbedded, lk, callerFromContext,
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkey.WithPurger(lk),
+)
+if err != nil { log.Fatal(err) }
+go ic.Run(ctx) // purges deleted resources in the background
+```
+
+- The product opens the store, migrates it in its own migration step and
+  closes it after `Run` returns.
+- A check is a function call answered from the product's snapshot, so the
+  interceptor keeps no decision cache.
+- The product calls as `service:<domain>`, which owns its domain and nothing
+  else. It may push its kinds, provision tenants with their first Admin,
+  check and purge, and nothing more in a tenant. It only calls in process,
+  so `Mount` refuses a caller authenticated as it.
+- `Mount` serves Latchkey's API behind the product's authenticator, the same
+  API the service serves. `lk.As(caller)` makes the calls `latchkeytest` and
+  seeding need in process as another caller, under the same rules.
+
 ## Test the integration
+
+`latchkeytest.NewEngine(t, reg)` is real Latchkey, embedded over an
+in-memory database, so a product's tests and production evaluate the same
+code. It registers the product's kinds, and `Grant` and `Revoke` change
+what it allows. A tenant exists once something is granted in it, with
+Everyone bound to Viewer as in any new tenant. A grant Latchkey would refuse
+fails the test.
+
+```go
+engine := latchkeytest.NewEngine(t, reg)
+engine.Grant(t, "acme", "user:alice", "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "p1")
+ic, err := reg.Interceptor(latchkey.ModeEmbedded, engine, caller,
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkey.WithPurger(engine),
+)
+if err != nil { t.Fatal(err) }
+go ic.Run(t.Context()) // purges arrive in engine.Purged() shortly after a delete
+```
 
 `latchkeytest.AssertMuxCovered(t, mux, reg)` probes every service linked
 into the test binary and fails when the mux serves one that is not
@@ -406,10 +463,10 @@ Every product reads one explicit mode, `LATCHKEY_MODE`, with
 | `off` | The interceptor passes everything, and the product behaves as it does today. The default only when no identity provider is configured. |
 | `shadow` | Evaluates every request against the service at `LATCHKEY_ADDR`, logs each decision, and allows everything. Used to measure a rollout before enforcing it. Each request still waits for its check, up to the check timeout. Purges still run. |
 | `remote` | Calls the service at `LATCHKEY_ADDR` and enforces its decisions. |
-| `embedded` | Evaluates in process. Planned, and refused until it ships. |
+| `embedded` | Evaluates in process against Latchkey embedded in the product, and enforces its decisions. See [Embed Latchkey](#embed-latchkey). `LATCHKEY_ADDR` is ignored. |
 
 The product refuses to start on an unknown value, on `remote` or `shadow`
-with no `LATCHKEY_ADDR`, on `remote` or `shadow` with no identity provider,
+with no `LATCHKEY_ADDR`, on any mode but `off` with no identity provider,
 and on an unset value while an identity provider is configured. A typo or a
 missing variable can never silently turn enforcement off.
 

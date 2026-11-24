@@ -37,3 +37,4 @@ design/
 
 # Local server state from `just serve`
 .local/
+/examples

@@ -16,21 +16,22 @@ import (
 // The SDK is this module's root package, and products take on whatever it
 // imports. These tests keep that small, and keep the dependency pointing one
 // way: the SDK never imports the engine, datastore or server, so they may
-// import it, as embedded mode will, without an import cycle.
+// import it, as embedded mode does, without an import cycle.
 
 // module is this module's path.
 const module = "github.com/galaxy-io/latchkey"
 
 // sdkPackages are the directories, relative to the module root, of the
-// packages products import. Each is
-// checked on its own, never its subdirectories, since the root holds the
-// whole module.
-var sdkPackages = []string{".", "latchkeytest"}
+// packages every product imports, whatever its mode. Each is checked on its
+// own, never its subdirectories, since the root holds the whole module.
+var sdkPackages = []string{"."}
 
 // otherPackages are the module's top-level directories that are not the
 // SDK. Every package in the module is under one of these or in sdkPackages,
-// so a new SDK package cannot be left out of the checks.
-var otherPackages = []string{"api", "cmd", "datastore", "engine", "examples", "identity", "server", "snapshot", "ui"}
+// so a new SDK package cannot be left out of the checks. embedded and
+// latchkeytest run Latchkey itself, so only a product that embeds it, or
+// tests against it, takes on what they import.
+var otherPackages = []string{"api", "cmd", "datastore", "embedded", "engine", "examples", "identity", "latchkeytest", "server", "snapshot", "ui"}
 
 // allowedImports is everything outside the standard library the SDK may
 // depend on, as import paths and the packages under them. Change it

@@ -33,6 +33,9 @@ func TestRegistrationOfAValidProduct(t *testing.T) {
 	if r.Ready() {
 		t.Error("Ready before any push")
 	}
+	if r.Domain() != "filament" {
+		t.Errorf("Domain() = %q", r.Domain())
+	}
 
 	wantPush := &latchkeyv1.RegisterDomainRequest{
 		Domain:  "filament",

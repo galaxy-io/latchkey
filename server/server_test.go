@@ -89,6 +89,7 @@ type api struct {
 	subjects latchkeyv1connect.SubjectServiceClient
 	audit    latchkeyv1connect.AuditServiceClient
 	store    *sqlite.Store
+	srv      *server.Server
 }
 
 // start serves the API over HTTP from a fresh SQLite store, with the
@@ -129,6 +130,7 @@ func start(t *testing.T, opts ...server.Option) api {
 		subjects: latchkeyv1connect.NewSubjectServiceClient(ts.Client(), ts.URL),
 		audit:    latchkeyv1connect.NewAuditServiceClient(ts.Client(), ts.URL),
 		store:    store,
+		srv:      srv,
 	}
 }
 

@@ -112,7 +112,7 @@ func (s *stream) Receive(msg any) error {
 func (s *stream) check(msg protoreflect.Message) error {
 	d, err := s.ic.authorize(s.ctx, s.procedure, msg)
 	s.ic.record(s.ctx, s.procedure, d, err)
-	if s.ic.mode != ModeRemote {
+	if !s.ic.mode.enforces() {
 		return nil
 	}
 	if err != nil {
