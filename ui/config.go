@@ -25,7 +25,7 @@ type Config struct {
 	// link to each other through it and send people back only to these.
 	ProductURLs map[string]string `json:"products,omitempty"`
 	// OIDC is how the UI signs in standalone. Nil leaves sign-in off, as
-	// when the UI runs on its mock or behind an edge that signs callers.
+	// when the UI runs behind an edge that signs callers.
 	OIDC *OIDC `json:"oidc,omitempty"`
 }
 

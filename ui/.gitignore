@@ -1,4 +1,8 @@
 node_modules/
 dist/
-build/
 *.tsbuildinfo
+*.log
+.env
+.env.local
+.DS_Store
+build/

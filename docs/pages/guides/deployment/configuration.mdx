@@ -46,7 +46,7 @@ with the same id.
 
 | Variable | Purpose |
 | --- | --- |
-| `LATCHKEY_UI_OIDC_CLIENT_ID` | The admin UI's client at the users' identity provider. Set it to turn on the UI's sign-in. It needs `LATCHKEY_OIDC_ISSUER` and `LATCHKEY_OIDC_TENANT_CLAIM`, and the UI reads its token with the same claim names as the API. Unset, the UI signs nobody in, as behind the Galaxy Cloud edge. |
+| `LATCHKEY_UI_OIDC_CLIENT_ID` | The admin UI's client at the users' identity provider. Set it to turn on the UI's sign-in. It needs `LATCHKEY_OIDC_ISSUER` and `LATCHKEY_OIDC_TENANT_CLAIM`, and the UI reads its token with the same claim names as the API. Unset, the UI the server serves says sign-in is not configured and loads nothing. In Galaxy Cloud the cloud shell mounts the UI and signs people in itself. |
 
 Register the client as a public client that uses PKCE, with the redirect URI
 `https://<latchkey host>/auth/callback`. The UI requests the audience in

@@ -1,0 +1,5 @@
+# buf downloads its binary in a build script; pnpm runs only the scripts listed here.
+allowBuilds:
+  "@bufbuild/buf": true
+minimumReleaseAgeExclude:
+  - "@galaxy-io/dls@2.13.6 || 2.14.0"
