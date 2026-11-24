@@ -100,9 +100,10 @@ embedded mode ships a SQLite store too.
   file and the package API.
 - Cleanup cannot share the delete's transaction, because commits across two
   SQLite files in WAL mode are not atomic. The interceptor purges after the
-  delete commits. Once the product implements `ListResources`, a periodic
-  sweep removes bindings whose resource no longer exists. Filament soft
-  deletes rows and uses UUIDs, so a leftover binding never grants anything.
+  delete commits. A periodic sweep that removes bindings whose resource no
+  longer exists, for products that implement `ListResources`, is planned.
+  Filament soft deletes rows and uses UUIDs, so a leftover binding never
+  grants anything.
 - Migrations are goose files under `datastore/sqlite/migrations`. The
   product calls `Migrate` at startup, since it owns the file. The audit log
   refuses updates, and with no partitions, pruning deletes rows older than

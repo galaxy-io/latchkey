@@ -286,6 +286,12 @@ err = latchkey.Handle(mux, ic, ingestionv1connect.NewIngestionServiceHandler, sv
 if err != nil { log.Fatal(err) } // a service missing from the registration is refused
 ```
 
+This wiring is for `shadow` and `remote`. A product that also runs embedded
+picks its Authorizer and Purger by `cfg.Mode`, passing the
+`embedded.Latchkey` for `ModeEmbedded` as [Embed Latchkey](#embed-latchkey)
+shows. A remote client in embedded mode has no address, so every check
+denies.
+
 `reg.Interceptor` enforces the annotations `NewRegistration` compiled, so a
 method it knows nothing about is denied. `latchkey.Handle` builds a service's
 handler with the interceptor and mounts it in one call, so every handler
@@ -378,7 +384,11 @@ go lk.Run(ctx) // keeps the snapshot current and saves new users
 go reg.PushUntilDone(ctx, lk)
 lk.Mount(mux) // the management API, for the admin UI and CLI
 ic, err := reg.Interceptor(latchkey.ModeEmbedded, lk, callerFromContext,
-    latchkey.WithPurger(lk))
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkey.WithPurger(lk),
+)
+if err != nil { log.Fatal(err) }
+go ic.Run(ctx) // purges deleted resources in the background
 ```
 
 - The product opens the store, migrates it in its own migration step and
@@ -393,8 +403,6 @@ ic, err := reg.Interceptor(latchkey.ModeEmbedded, lk, callerFromContext,
   API the service serves. `lk.As(caller)` makes the calls `latchkeytest` and
   seeding need in process as another caller, under the same rules.
 
-`examples/embedded` is a small product to try, with `go run ./examples/embedded`.
-
 ## Test the integration
 
 `latchkeytest.NewEngine(t, reg)` is real Latchkey, embedded over an
@@ -407,7 +415,11 @@ fails the test.
 ```go
 engine := latchkeytest.NewEngine(t, reg)
 engine.Grant(t, "acme", "user:alice", "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "p1")
-ic, _ := reg.Interceptor(latchkey.ModeEmbedded, engine, caller, latchkey.WithPurger(engine))
+ic, err := reg.Interceptor(latchkey.ModeEmbedded, engine, caller,
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkey.WithPurger(engine),
+)
+if err != nil { t.Fatal(err) }
 go ic.Run(t.Context()) // purges arrive in engine.Purged() shortly after a delete
 ```
 

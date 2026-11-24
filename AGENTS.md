@@ -21,7 +21,7 @@ The design calls for two binaries under `cmd/`, sharing wiring in `cmd/internal/
 - `cmd/server` serves the ConnectRPC API and the embedded admin UI. `-migrate` applies datastore migrations and exits. `LATCHKEY_BOOTSTRAP_TENANT` with `LATCHKEY_BOOTSTRAP_ADMIN` provisions the first tenant and binds its first Admin when the tenant is created. Who may call each RPC is one table, `rules` in `server/rules.go`. An RPC with no entry is denied, and a test fails for any served RPC that lacks one.
 - `cmd/latchkey` is the CLI, a thin client of the management API (`docs/pages/guides/usage/cli.mdx`).
 
-Embedded mode is the same Go packages called in process by a product. `embedded` calls the server's handlers through `server.Local`, which applies each RPC's rule as `Mount` does and skips only authentication.
+Embedded mode is the same Go packages called in process by a product. `embedded` calls the server's handlers through `server.Local`, which applies each RPC's rule as `Mount` does and skips authentication and the request size limit, which only matter on the wire.
 
 ## SDK
 

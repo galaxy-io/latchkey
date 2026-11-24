@@ -33,6 +33,9 @@ type Latchkey struct {
 // New refuses a schema that is behind. domain is the one the product's
 // Registration pushes. auth authenticates calls to the API Mount serves.
 func New(ctx context.Context, store datastore.Store, domain string, auth identity.Authenticator) (*Latchkey, error) {
+	if auth == nil {
+		return nil, errors.New("embedded: an authenticator is required")
+	}
 	if err := store.CheckSchema(ctx); err != nil {
 		return nil, fmt.Errorf("embedded: %w", err)
 	}

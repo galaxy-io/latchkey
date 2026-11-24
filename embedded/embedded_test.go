@@ -285,3 +285,11 @@ func TestNewRefusesASchemaBehind(t *testing.T) {
 		t.Errorf("err = %v, want ErrSchemaBehind", err)
 	}
 }
+
+// New refuses a nil authenticator at startup, rather than on the first
+// mounted call.
+func TestNewRefusesNoAuthenticator(t *testing.T) {
+	if _, err := embedded.New(t.Context(), open(t), "filament", nil); err == nil {
+		t.Error("New accepted a nil authenticator")
+	}
+}
