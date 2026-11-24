@@ -30,7 +30,7 @@ func probeRegistration(t *testing.T) *latchkey.Registration {
 }
 
 // ask is one check in acme, as the interceptor sends it.
-func ask(t *testing.T, e *Engine, subject string, kind string, action latchkeyv1.Action, id string) (bool, error) {
+func ask(t *testing.T, e *Engine, subject, kind string, action latchkeyv1.Action, id string) (bool, error) {
 	t.Helper()
 	typ, sid, _ := strings.Cut(subject, ":")
 	st := latchkeyv1.SubjectType_SUBJECT_TYPE_USER
