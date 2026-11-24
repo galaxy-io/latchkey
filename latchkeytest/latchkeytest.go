@@ -1,6 +1,5 @@
-// Package latchkeytest helps a product test its Latchkey integration: an
-// in-memory Engine to authorize against, and AssertMuxCovered to catch a
-// service mounted without being registered.
+// Package latchkeytest helps a product test its Latchkey integration.
+// AssertMuxCovered catches a service mounted without being registered.
 package latchkeytest
 
 import (

@@ -365,19 +365,6 @@ may check other subjects or purge.
 
 ## Test the integration
 
-`latchkeytest.Engine` is an in-memory Latchkey for a product's unit tests.
-It allows exactly what a test grants, one action on one kind, on one
-resource or on all of them, and records purges. It has no roles or groups.
-
-```go
-engine := latchkeytest.NewEngine()
-engine.Grant("acme", "user:alice", "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "p1")
-ic, _ := reg.Interceptor(latchkey.ModeRemote, engine, caller,
-    latchkey.WithDecisionCacheTTL(0), // see each Grant and Revoke at once
-    latchkey.WithPurger(engine))
-go ic.Run(t.Context()) // purges arrive in engine.Purged() shortly after a delete
-```
-
 `latchkeytest.AssertMuxCovered(t, mux, reg)` probes every service linked
 into the test binary and fails when the mux serves one that is not
 registered. Connect refuses the probe's content type with 415 before any

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -118,59 +117,5 @@ func TestAssertMuxCovered(t *testing.T) {
 	AssertMuxCovered(r, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }), reg)
 	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "serves no Connect procedure") {
 		t.Errorf("errors = %v, want one saying nothing was found", r.errors)
-	}
-}
-
-func TestEngine(t *testing.T) {
-	e := NewEngine()
-	alice := &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "alice"}
-	ask := func(kind string, action latchkeyv1.Action, id string) bool {
-		t.Helper()
-		resp, err := e.CheckBatch(t.Context(), connect.NewRequest(&latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{
-			{Tenant: "acme", Subject: alice, Kind: kind, Action: action, ResourceId: id},
-		}}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp.Msg.GetResults()[0].GetAllowed()
-	}
-	const read, update = latchkeyv1.Action_ACTION_READ, latchkeyv1.Action_ACTION_UPDATE
-	if ask("acme.pipeline", read, "") {
-		t.Error("a new Engine allowed something")
-	}
-	e.Grant("acme", "user:alice", "acme.pipeline", read, "")
-	e.Grant("acme", "user:alice", "acme.pipeline", update, "p1")
-	e.Grant("acme", "user:bob", "acme.pipeline", update, "")
-	e.Grant("other", "user:alice", "acme.pipeline", update, "")
-	for _, tc := range []struct {
-		action latchkeyv1.Action
-		id     string
-		want   bool
-	}{{read, "", true}, {update, "p1", true}, {update, "p2", false}} {
-		if got := ask("acme.pipeline", tc.action, tc.id); got != tc.want {
-			t.Errorf("%v %q = %v, want %v", tc.action, tc.id, got, tc.want)
-		}
-	}
-	e.Grant("acme", "user:alice", "acme.pipeline", update, "")
-	if !ask("acme.pipeline", update, "p2") {
-		t.Error("a grant with no id did not cover every resource")
-	}
-	e.Revoke("acme", "user:alice", "acme.pipeline", update, "")
-	if ask("acme.pipeline", update, "p2") {
-		t.Error("Revoke left the grant")
-	}
-
-	if _, err := e.PurgeResource(t.Context(), connect.NewRequest(&latchkeyv1.PurgeResourceRequest{Tenant: "acme", Kind: "acme.pipeline", ResourceId: "p1"})); err != nil {
-		t.Fatal(err)
-	}
-	if ask("acme.pipeline", update, "p1") {
-		t.Error("the purge left the resource's grant")
-	}
-	if got := e.Purged(); !slices.Equal(got, []Purge{{"acme", "acme.pipeline", "p1"}}) {
-		t.Errorf("Purged = %v", got)
-	}
-	_, err := e.CheckBatch(t.Context(), connect.NewRequest(&latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{{Tenant: "acme", Subject: &latchkeyv1.Subject{Id: "x"}}}}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Errorf("a subject with no type = %v", err)
 	}
 }
