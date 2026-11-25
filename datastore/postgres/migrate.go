@@ -73,3 +73,13 @@ func provider(db *sql.DB, opts ...goose.ProviderOption) (*goose.Provider, error)
 	}
 	return p, nil
 }
+
+// SchemaVersions reports the migration db is at and the newest one this
+// build ships.
+func SchemaVersions(ctx context.Context, db *sql.DB) (current, built int64, err error) {
+	p, err := provider(db)
+	if err != nil {
+		return 0, 0, err
+	}
+	return p.GetVersions(ctx)
+}

@@ -23,7 +23,36 @@ can run the service for its own products, and any Go service can embed it.
 On Postgres, moving from embedded to service mode is a dump and restore of
 the `latchkey` schema, then switching the product's `LATCHKEY_MODE` to
 `remote`. Embedded SQLite keeps its data in `latchkey.db`, which has no
-schema to dump, and there is no tool yet to move it into a service.
+schema to dump, so `latchkey export` copies it into the service's Postgres.
+
+<Steps>
+  <Step title="Stop the product">
+    The export reads `latchkey.db` as the product left it, so nothing may
+    write to it.
+  </Step>
+  <Step title="Prepare the database">
+    Run `install.sql` and migrate with the same Latchkey version the product
+    embeds. The export refuses a database at another migration, or one that
+    already holds a policy. A service may already run against it, with the
+    owners it wrote from `LATCHKEY_DOMAINS`, which the export keeps. Start it
+    without `LATCHKEY_BOOTSTRAP_TENANT`, since a tenant it creates makes the
+    export refuse.
+  </Step>
+  <Step title="Export">
+    Connect as `latchkey_app`, with the password in `PGPASSWORD` rather than
+    the command line.
+    ```sh
+    PGPASSWORD=... latchkey export --from sqlite:data/latchkey.db --to postgres://latchkey_app@db/filament
+    ```
+    It copies every domain, kind, tenant, subject, role, group, binding and
+    audit entry in one transaction, with their revisions and timestamps. A
+    running service picks it up on its next poll.
+  </Step>
+  <Step title="Switch the product">
+    Start the service, then set the product's `LATCHKEY_MODE` to `remote`
+    with `LATCHKEY_ADDR` pointing at it, and start the product.
+  </Step>
+</Steps>
 
 ## Galaxy Cloud
 
