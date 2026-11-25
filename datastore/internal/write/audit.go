@@ -125,4 +125,5 @@ type domainPayload struct {
 	Owner       subjectRef `json:"owner"`
 	DisplayName string     `json:"display_name,omitempty"`
 	LogoURL     string     `json:"logo_url,omitempty"`
+	DBRole      string     `json:"db_role,omitempty"`
 }

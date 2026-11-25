@@ -32,7 +32,11 @@ type Latchkey struct {
 // returned: postgres.Open as latchkey_app, or sqlite.Open on latchkey.db.
 // New refuses a schema that is behind. domain is the one the product's
 // Registration pushes. auth authenticates calls to the API Mount serves.
-func New(ctx context.Context, store datastore.Store, domain string, auth identity.Authenticator) (*Latchkey, error) {
+func New(ctx context.Context, store datastore.Store, domain string, auth identity.Authenticator, opts ...Option) (*Latchkey, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	if auth == nil {
 		return nil, errors.New("embedded: an authenticator is required")
 	}
@@ -40,12 +44,27 @@ func New(ctx context.Context, store datastore.Store, domain string, auth identit
 		return nil, fmt.Errorf("embedded: %w", err)
 	}
 	self := engine.Subject{Type: engine.Service, ID: domain}
-	srv, err := server.New(ctx, store, notSelf{auth, self}, server.Authority{Owners: map[string]engine.Subject{domain: self}})
+	authority := server.Authority{Owners: map[string]engine.Subject{domain: self}}
+	if o.dbRole != "" {
+		authority.DBRoles = map[string]string{domain: o.dbRole}
+	}
+	srv, err := server.New(ctx, store, notSelf{auth, self}, authority)
 	if err != nil {
 		return nil, fmt.Errorf("embedded: %w", err)
 	}
 	return &Latchkey{srv: srv, self: srv.Local(identity.Caller{Subject: self})}, nil
 }
+
+// Option configures New.
+type Option func(*options)
+
+type options struct{ dbRole string }
+
+// WithDBRole names the product's Postgres login role, such as filament_app,
+// which may then purge its kinds' bindings inside its own transactions with
+// postgres.PurgeResource. The role must be granted latchkey_purger. It
+// means nothing on SQLite, which has no roles.
+func WithDBRole(role string) Option { return func(o *options) { o.dbRole = role } }
 
 // Run keeps the snapshot current with writes made elsewhere, such as
 // another replica of the product, and saves new users, until ctx ends.

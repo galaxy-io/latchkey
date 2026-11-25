@@ -598,3 +598,22 @@ func TestNewRefusesBadConfig(t *testing.T) {
 		}
 	}
 }
+
+// A database role names an owned domain, or startup refuses it.
+func TestNewRefusesARoleWithNoOwner(t *testing.T) {
+	store, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = server.New(t.Context(), store, known, server.Authority{
+		Owners:  map[string]engine.Subject{"filament": filament},
+		DBRoles: map[string]string{"alchemy": "alchemy_app"},
+	})
+	if err == nil {
+		t.Error("New accepted a role for alchemy, which has no owner")
+	}
+}

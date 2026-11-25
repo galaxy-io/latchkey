@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -291,5 +292,36 @@ func TestNewRefusesASchemaBehind(t *testing.T) {
 func TestNewRefusesNoAuthenticator(t *testing.T) {
 	if _, err := embedded.New(t.Context(), open(t), "filament", nil); err == nil {
 		t.Error("New accepted a nil authenticator")
+	}
+}
+
+// WithDBRole records the product's Postgres role for its domain at startup,
+// audited as configuration.
+func TestWithDBRoleIsRecorded(t *testing.T) {
+	store := open(t)
+	if _, err := embedded.New(t.Context(), store, "filament", tokens{}, embedded.WithDBRole("filament_app")); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err := store.ListInstanceAudit(t.Context(), datastore.AuditFilter{Entity: "domain"}, datastore.Page{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(payload []byte) bool { return strings.Contains(string(payload), `"db_role":"filament_app"`) }
+	if !slices.ContainsFunc(entries, func(e datastore.AuditEntry) bool {
+		return e.Operation == "domain.db_role" && e.Actor == "config" && names(e.After)
+	}) {
+		t.Fatalf("no domain.db_role entry setting filament_app by config in %+v", entries)
+	}
+
+	// Starting again without the option clears the role.
+	if _, err := embedded.New(t.Context(), store, "filament", tokens{}); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err = store.ListInstanceAudit(t.Context(), datastore.AuditFilter{Entity: "domain"}, datastore.Page{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := entries[0]; e.Operation != "domain.db_role" || !names(e.Before) || strings.Contains(string(e.After), "db_role") {
+		t.Errorf("newest entry = %s %s -> %s, want filament_app cleared", e.Operation, e.Before, e.After)
 	}
 }

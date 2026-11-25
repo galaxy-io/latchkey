@@ -403,6 +403,44 @@ go ic.Run(ctx) // purges deleted resources in the background
   API the service serves. `lk.As(caller)` makes the calls `latchkeytest` and
   seeding need in process as another caller, under the same rules.
 
+### On Postgres
+
+On Postgres, Latchkey's tables live in its own `latchkey` schema in the
+product's database, and the product purges a deleted resource's bindings in
+the same transaction as the delete, so the two commit or roll back together.
+
+```sql
+GRANT latchkey_purger TO filament_app; -- once, by whoever runs install.sql
+```
+
+```go
+store, err := postgres.Open(ctx, latchkeyAppDSN) // connects as latchkey_app
+lk, err := embedded.New(ctx, store, reg.Domain(), authenticator,
+    embedded.WithDBRole("filament_app")) // the product's own login role
+
+// In the product's delete, on its own connection.
+tx, err := pool.Begin(ctx)
+// ... delete the pipeline ...
+if _, err := postgres.PurgeResource(ctx, tx, tenant, "filament.pipeline", id); err != nil { return err }
+err = tx.Commit(ctx)
+```
+
+- Only the role `WithDBRole` names may purge, and only its own domain's
+  kinds. Any other role is refused. Starting without `WithDBRole` clears
+  the role, and a role purges for one domain only.
+- A refused purge fails the delete, which fails closed. A missing grant or a
+  misspelled role name shows up as every delete failing.
+- Purge last in the transaction. It locks the tenant's revision until the
+  commit, which holds back management writes to that tenant.
+- The interceptor still purges after the handler succeeds, and finds nothing
+  left.
+- The product's migration step calls `postgres.Migrate(ctx, ownerDB)` as
+  `latchkey_owner`, never the product at boot.
+- A purge reaches the snapshot on its next poll, within 5 seconds.
+
+On SQLite the purge cannot share the delete's transaction, so the
+interceptor's purge after the delete is the only one.
+
 ## Test the integration
 
 `latchkeytest.NewEngine(t, reg)` is real Latchkey, embedded over an

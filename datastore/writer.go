@@ -123,6 +123,13 @@ type InstanceTx interface {
 	// SetDomainOwners records owners from LATCHKEY_DOMAINS, creating
 	// domains it has not seen. Domains not listed are left alone.
 	SetDomainOwners(ctx context.Context, owners map[string]engine.Subject) error
+	// SetDomainDBRole records the Postgres role whose transactions may call
+	// purge_resource on the domain's kinds, from embedded mode's
+	// configuration. An empty role clears it. It returns ErrNotFound for a
+	// domain with no owner, ErrInvalid for a role with blank edges, and
+	// ErrConflict for a role another domain has, since a role purges for one
+	// domain only.
+	SetDomainDBRole(ctx context.Context, domain, role string) error
 	// RegisterDomain applies a push. Pushes are additive: kinds and actions
 	// stay until retired. A version older than the newest seen changes
 	// nothing, and a newer version with no kind changes is recorded without

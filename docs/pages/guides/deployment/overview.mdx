@@ -18,7 +18,7 @@ can run the service for its own products, and any Go service can embed it.
 | Check | A network call plus a short decision cache | A function call, and the snapshot is the cache |
 | If Latchkey fails | Callers deny | It fails only with the product |
 | Upgrades | Independent of products | Ship with product releases |
-| Cleanup after a delete | The `PurgeResource` RPC after the delete | A purge after the delete, in process. `latchkey.purge_resource()` inside the delete's transaction on Postgres, and a sweep on SQLite, are planned |
+| Cleanup after a delete | The `PurgeResource` RPC after the delete | `postgres.PurgeResource` inside the product's delete transaction on Postgres, and a purge after the delete on SQLite |
 
 On Postgres, moving from embedded to service mode is a dump and restore of
 the `latchkey` schema, then switching the product's `LATCHKEY_MODE` to
@@ -87,7 +87,7 @@ crossing is `latchkey.purge_resource()`.
 - Simple installs such as Docker Compose can migrate at startup by giving the
   process owner credentials.
 - Embedded installs follow the host's migration step. The library exposes
-  `Migrate(ctx, ownerDB)`. Filament runs its Postgres migrations from a
+  `postgres.Migrate(ctx, ownerDB)`. Filament runs its Postgres migrations from a
   Helm post-upgrade job and calls it from there, never at boot.
 
 ### SQLite

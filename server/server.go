@@ -32,6 +32,12 @@ type Authority struct {
 	Owners map[string]engine.Subject
 	// Operators may retire and restore kinds and provision tenants by hand.
 	Operators []engine.Subject
+	// DBRoles maps an owned domain to the Postgres role of the product
+	// embedding Latchkey, which may purge the domain's bindings inside its
+	// own transactions. Only embedded mode sets it. An owned domain missing
+	// from it has its role cleared, so removing a role from configuration
+	// takes the right away.
+	DBRoles map[string]string
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
@@ -93,9 +99,10 @@ const (
 	defaultMaxStaleness = 5 * time.Minute
 )
 
-// New records the configured domain owners in the datastore, loads the
-// policy snapshot and returns the server. A changed owner is audited with
-// the actor "config". Every owner and operator must be a service.
+// New records the configured domain owners and database roles in the
+// datastore, loads the policy snapshot and returns the server. A changed
+// owner or role is audited with the actor "config". Every owner and
+// operator must be a service.
 func New(ctx context.Context, store Store, auth identity.Authenticator, authority Authority, opts ...Option) (*Server, error) {
 	if auth == nil {
 		return nil, errors.New("server: an authenticator is required")
@@ -103,6 +110,11 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 	for domain, owner := range authority.Owners {
 		if owner.Type != engine.Service {
 			return nil, fmt.Errorf("server: owner of %s is %s, not a service", domain, owner)
+		}
+	}
+	for domain := range authority.DBRoles {
+		if _, ok := authority.Owners[domain]; !ok {
+			return nil, fmt.Errorf("server: %s has a database role and no owner", domain)
 		}
 	}
 	for _, operator := range authority.Operators {
@@ -116,6 +128,7 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 		authority: Authority{
 			Owners:    maps.Clone(authority.Owners),
 			Operators: slices.Clone(authority.Operators),
+			DBRoles:   maps.Clone(authority.DBRoles),
 		},
 		snap:           snapshot.New(store),
 		jit:            newJITSaver(store, jitRemembered, jitForget),
@@ -127,10 +140,18 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 		opt(s)
 	}
 	_, err := store.WriteInstance(ctx, configActor, func(tx datastore.InstanceTx) error {
-		return tx.SetDomainOwners(ctx, s.authority.Owners)
+		if err := tx.SetDomainOwners(ctx, s.authority.Owners); err != nil {
+			return err
+		}
+		for _, domain := range slices.Sorted(maps.Keys(s.authority.Owners)) {
+			if err := tx.SetDomainDBRole(ctx, domain, s.authority.DBRoles[domain]); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("server: record domain owners: %w", err)
+		return nil, fmt.Errorf("server: record domain owners and database roles: %w", err)
 	}
 	if err := s.snap.Load(ctx); err != nil {
 		return nil, fmt.Errorf("server: %w", err)

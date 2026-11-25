@@ -32,6 +32,12 @@ SELECT * FROM domains WHERE name = @name;
 INSERT INTO domains (name, owner_type, owner_id) VALUES (@name, @owner_type, @owner_id)
 ON CONFLICT (name) DO UPDATE SET owner_type = excluded.owner_type, owner_id = excluded.owner_id;
 
+-- name: DomainWithDBRole :one
+SELECT name FROM domains WHERE db_role = @db_role::text;
+
+-- name: SetDomainDBRole :exec
+UPDATE domains SET db_role = sqlc.narg('db_role')::text WHERE name = @name;
+
 -- name: SetDomainVersion :exec
 UPDATE domains SET newest_version = @version::text WHERE name = @name;
 
