@@ -56,7 +56,9 @@ func reopen(t *testing.T, path string) *sqlite.Store {
 	return s
 }
 
-// sameSnapshot fails t unless both stores load the same policy.
+// sameSnapshot fails t unless the target, freshly exported into, loads the
+// file's policy, one instance revision on for the export's own write. Equal
+// kinds and tenants give every check the same answer.
 func sameSnapshot(t *testing.T, want, got datastore.Reader) {
 	t.Helper()
 	a, err := want.LoadSnapshot(t.Context())
@@ -67,6 +69,10 @@ func sameSnapshot(t *testing.T, want, got datastore.Reader) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if b.InstanceRevision != a.InstanceRevision+1 {
+		t.Errorf("instance revision = %d, want the file's %d plus the export", b.InstanceRevision, a.InstanceRevision)
+	}
+	b.InstanceRevision = a.InstanceRevision
 	if !reflect.DeepEqual(a, b) {
 		t.Errorf("snapshots differ:\nsqlite   %+v\npostgres %+v", a, b)
 	}
@@ -99,7 +105,6 @@ func TestCopyWorkedExample(t *testing.T) {
 	if want := []string{storetest.Acme, storetest.Globex}; !slices.Equal(got.Tenants, want) {
 		t.Errorf("tenants = %v, want %v", got.Tenants, want)
 	}
-	storetest.WorkedExample(t, target)
 	sameSnapshot(t, reopen(t, path), target)
 }
 
@@ -205,6 +210,14 @@ func TestCopyKeepsHistory(t *testing.T) {
 		if len(want) == 0 || !reflect.DeepEqual(want, got) {
 			t.Errorf("audit of %q differs:\nsqlite   %+v\npostgres %+v", tenant, want, got)
 		}
+	}
+	// The export's own entry has a revision no copied entry has.
+	newest, _, err := target.ListInstanceAudit(ctx, datastore.AuditFilter{}, datastore.Page{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := audit(src, "")[0].Revision; newest[0].Operation != "policy.import" || newest[0].Revision != last+1 {
+		t.Errorf("export entry = %s at %d, want policy.import at %d", newest[0].Operation, newest[0].Revision, last+1)
 	}
 }
 

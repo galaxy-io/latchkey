@@ -118,9 +118,10 @@ func finish(ctx context.Context, read *sql.Tx, tx pgx.Tx) ([]string, error) {
 		return nil, fmt.Errorf("export: read the instance revision: %w", err)
 	}
 	// Past both the file's and the target's own, so a running replica sees
-	// the instance move and reloads the kinds.
+	// the instance move and reloads the kinds, and the export's audit entry
+	// has a revision of its own.
 	var revision int64
-	if err := tx.QueryRow(ctx, "UPDATE instance_revision SET revision = GREATEST(revision + 1, $1) RETURNING revision", instance).Scan(&revision); err != nil {
+	if err := tx.QueryRow(ctx, "UPDATE instance_revision SET revision = GREATEST(revision, $1) + 1 RETURNING revision", instance).Scan(&revision); err != nil {
 		return nil, fmt.Errorf("export: write the instance revision: %w", err)
 	}
 	rows, err := tx.Query(ctx, "SELECT tenant_id FROM access_revision ORDER BY tenant_id")
