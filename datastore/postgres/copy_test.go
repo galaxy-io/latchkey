@@ -191,6 +191,7 @@ func TestCopyKeepsHistory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		entries = slices.DeleteFunc(entries, func(e datastore.AuditEntry) bool { return e.Operation == "policy.import" })
 		for i := range entries {
 			entries[i].ID = "" // ids are the target's own
 			// jsonb keeps the value, not the text, so compare values.
@@ -351,6 +352,14 @@ func TestCopyIntoAStartedService(t *testing.T) {
 	if snap.InstanceRevision != 3 {
 		t.Errorf("instance revision = %d, want 3, past the target's 2 and the file's 1", snap.InstanceRevision)
 	}
+	// The export audits itself at the new instance revision.
+	entries, _, err := target.ListInstanceAudit(ctx, datastore.AuditFilter{}, datastore.Page{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := entries[0]; e.Operation != "policy.import" || e.Actor != "export" || e.Revision != 3 || string(canonical(t, e.After)) != `{"tenants":["acme"]}` {
+		t.Errorf("newest instance entry = %s by %s at %d: %s", e.Operation, e.Actor, e.Revision, e.After)
+	}
 	// The running replica's next poll loads the copied kinds.
 	if err := replica.Refresh(ctx); err != nil {
 		t.Fatal(err)
@@ -449,5 +458,46 @@ func TestCopyAfterAnUncleanStop(t *testing.T) {
 	}
 	if !reflect.DeepEqual(want, copied) {
 		t.Errorf("acme differs:\nsqlite   %+v\npostgres %+v", want, copied)
+	}
+}
+
+// A tenant provisioned while Copy starts waits for it. Copy sees the tenant
+// once it commits and refuses, rather than copying next to it.
+func TestCopyWaitsForATenantBeingProvisioned(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := source(t, func(s *sqlite.Store) {
+		if _, _, err := s.EnsureTenant(ctx, "acme", nil, datastore.Actor{ID: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	dsn, _ := postgres.NewTarget(t, true)
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	provisioning, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provisioning.Exec(ctx, "INSERT INTO access_revision (tenant_id) VALUES ('initech')"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := export.Copy(ctx, path, dsn)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("Copy finished while a tenant was being provisioned: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := provisioning.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, export.ErrNotEmpty) {
+		t.Errorf("err = %v, want ErrNotEmpty", err)
 	}
 }

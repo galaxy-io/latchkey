@@ -42,8 +42,9 @@ type Result struct {
 // be at the migration this build ships. The file is opened read only, so
 // the product must be stopped. Copy runs in one transaction: it copies every
 // row but the built-in roles, keeps revisions and audit history, keeps a
-// domain owner the target already has, and on commit sends one NOTIFY per
-// tenant and one for the instance.
+// domain owner the target already has, audits the export as policy.import by
+// "export", and on commit sends one NOTIFY per tenant and one for the
+// instance.
 func Copy(ctx context.Context, sqlitePath, postgresDSN string) (Result, error) {
 	if _, err := os.Stat(sqlitePath); err != nil {
 		return Result{}, fmt.Errorf("export: %w", err)
@@ -83,6 +84,11 @@ func Copy(ctx context.Context, sqlitePath, postgresDSN string) (Result, error) {
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	// Held to commit, so neither another export nor a running service can
+	// provision a tenant between the check and the copy.
+	if _, err := tx.Exec(ctx, "LOCK TABLE access_revision IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return Result{}, fmt.Errorf("export: lock the target: %w", err)
+	}
 	if err := empty(ctx, tx); err != nil {
 		return Result{}, err
 	}
@@ -95,21 +101,43 @@ func Copy(ctx context.Context, sqlitePath, postgresDSN string) (Result, error) {
 			return Result{}, err
 		}
 	}
+	if res.Tenants, err = finish(ctx, read, tx); err != nil {
+		return Result{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Result{}, fmt.Errorf("export: %w", err)
+	}
+	return res, nil
+}
+
+// finish moves the instance revision past both sides, audits the export and
+// queues the notifications, and returns the tenants copied.
+func finish(ctx context.Context, read *sql.Tx, tx pgx.Tx) ([]string, error) {
 	var instance int64
 	if err := read.QueryRowContext(ctx, "SELECT revision FROM instance_revision").Scan(&instance); err != nil {
-		return Result{}, fmt.Errorf("export: read the instance revision: %w", err)
+		return nil, fmt.Errorf("export: read the instance revision: %w", err)
 	}
 	// Past both the file's and the target's own, so a running replica sees
 	// the instance move and reloads the kinds.
-	if _, err := tx.Exec(ctx, "UPDATE instance_revision SET revision = GREATEST(revision + 1, $1)", instance); err != nil {
-		return Result{}, fmt.Errorf("export: write the instance revision: %w", err)
+	var revision int64
+	if err := tx.QueryRow(ctx, "UPDATE instance_revision SET revision = GREATEST(revision + 1, $1) RETURNING revision", instance).Scan(&revision); err != nil {
+		return nil, fmt.Errorf("export: write the instance revision: %w", err)
 	}
 	rows, err := tx.Query(ctx, "SELECT tenant_id FROM access_revision ORDER BY tenant_id")
 	if err != nil {
-		return Result{}, fmt.Errorf("export: %w", err)
+		return nil, fmt.Errorf("export: %w", err)
 	}
-	if res.Tenants, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-		return Result{}, fmt.Errorf("export: %w", err)
+	tenants, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("export: %w", err)
+	}
+	// The export's own entry, after the history it copied.
+	imported, err := json.Marshal(map[string][]string{"tenants": tenants})
+	if err != nil {
+		return nil, fmt.Errorf("export: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO audit_log (revision, actor, operation, after) VALUES ($1, 'export', 'policy.import', $2)", revision, imported); err != nil {
+		return nil, fmt.Errorf("export: audit: %w", err)
 	}
 	// Delivered on commit, so replicas reload what was copied.
 	for _, notify := range []string{
@@ -117,13 +145,10 @@ func Copy(ctx context.Context, sqlitePath, postgresDSN string) (Result, error) {
 		"SELECT pg_notify('latchkey', 'instance:' || revision) FROM instance_revision",
 	} {
 		if _, err := tx.Exec(ctx, notify); err != nil {
-			return Result{}, fmt.Errorf("export: notify: %w", err)
+			return nil, fmt.Errorf("export: notify: %w", err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return Result{}, fmt.Errorf("export: %w", err)
-	}
-	return res, nil
+	return tenants, nil
 }
 
 // atBuild refuses a database not at the migration this build ships.
