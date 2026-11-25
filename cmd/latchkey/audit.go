@@ -95,8 +95,10 @@ func nextCommand(cmd *cobra.Command, from time.Time) string {
 		case f.Name == "next":
 		case f.Name == "since":
 			parts = append(parts, "--since", from.UTC().Format(time.RFC3339Nano))
-		case f.Value.Type() == "bool":
+		case f.Value.Type() == "bool" && f.Value.String() == "true":
 			parts = append(parts, "--"+f.Name)
+		case f.Value.Type() == "bool":
+			parts = append(parts, "--"+f.Name+"=false")
 		default:
 			parts = append(parts, "--"+f.Name, shellQuote(f.Value.String()))
 		}

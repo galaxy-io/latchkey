@@ -23,14 +23,11 @@ func (a *cliApp) tenantsCommand() *cobra.Command {
 A tenant that exists is left alone, whatever --admin says.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			req := &latchkeyv1.EnsureTenantRequest{Tenant: args[0]}
-			if admin != "" {
-				subject, err := parseSubject(admin)
-				if err != nil {
-					return err
-				}
-				req.FirstAdmin = subject
+			subject, err := parseSubject(admin)
+			if err != nil {
+				return err
 			}
+			req := &latchkeyv1.EnsureTenantRequest{Tenant: args[0], FirstAdmin: subject}
 			s, err := a.session()
 			if err != nil {
 				return err
@@ -46,6 +43,9 @@ A tenant that exists is left alone, whatever --admin says.`,
 		},
 	}
 	ensure.Flags().StringVar(&admin, "admin", "", "Bind `SUBJECT` (user:<id> or service:<id>) as the tenant's first Admin")
+	// Required: the management API needs an Admin to add one, so a tenant
+	// made without one could not be given one.
+	_ = ensure.MarkFlagRequired("admin")
 	cmd.AddCommand(ensure)
 	return cmd
 }

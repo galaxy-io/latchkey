@@ -24,8 +24,21 @@ func TestTenantsEnsure(t *testing.T) {
 	if out := l.must(t, "audit"); !strings.Contains(out, "service:ops") {
 		t.Fatalf("acme's audit log =\n%s\nwant the ensure by service:ops", out)
 	}
-	_, _, err := l.run(t, "", "tenants", "ensure", "initech")
+	_, _, err := l.run(t, "", "tenants", "ensure", "initech", "--admin", "user:derek")
 	wantErr(t, err, "may not call")
+}
+
+// A tenant made without an Admin could not be given one through the API,
+// so --admin is required.
+func TestTenantsEnsureRequiresAnAdmin(t *testing.T) {
+	l := serve(t)
+	l.login(t, "ops", "ops", "")
+	before := l.calls.Load()
+	_, _, err := l.run(t, "", "tenants", "ensure", "acme")
+	wantErr(t, err, `"admin" not set`)
+	if l.calls.Load() != before {
+		t.Error("an ensure without an Admin reached the server")
+	}
 }
 
 func TestTenantsEnsureRefusesABadAdmin(t *testing.T) {
@@ -160,6 +173,13 @@ func TestAuditPages(t *testing.T) {
 	}
 	_, _, err := l.run(t, "", "audit", "--instance", "--limit", "0")
 	wantErr(t, err, "--limit must be at least 1")
+
+	// An explicit false stays false, so the hint reads the same log.
+	l.login(t, "derek", "derek", "acme")
+	out := l.must(t, "audit", "--instance=false", "--limit", "1")
+	if !strings.Contains(out, "--instance=false --limit 1 --next") {
+		t.Fatalf("tenant page =\n%s\nwant a hint that keeps --instance=false", out)
+	}
 }
 
 func TestParseSince(t *testing.T) {

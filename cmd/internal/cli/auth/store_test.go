@@ -85,6 +85,18 @@ func TestStoreCorruptFile(t *testing.T) {
 	if _, err := store.Get("prod"); !errors.Is(err, ErrCredentialsCorrupt) {
 		t.Fatalf("Get = %v, want ErrCredentialsCorrupt", err)
 	}
+	if err := os.WriteFile(store.Path, []byte("profiles: {}\n---\nprofiles: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get("prod"); !errors.Is(err, ErrCredentialsCorrupt) {
+		t.Fatalf("Get of two documents = %v, want ErrCredentialsCorrupt", err)
+	}
+	if err := os.WriteFile(store.Path, []byte("profiles: {}\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Get("prod"); !errors.Is(err, ErrProfileNotFound) {
+		t.Fatalf("Get with a trailing separator = %v, want ErrProfileNotFound", err)
+	}
 }
 
 func jwt(payload string) string {

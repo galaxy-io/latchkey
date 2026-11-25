@@ -31,7 +31,7 @@ admin UI uses. `latchkey auth login` checks it against the server before it
 keeps anything, then selects a context for that server.
 
 ```sh
-latchkey auth login --server https://latchkey.example.com --tenant acme   # reads the token from stdin, kept out of shell history
+latchkey auth login --server https://latchkey.example.com --tenant acme --context staging   # reads the token from stdin, kept out of shell history
 latchkey auth status
 latchkey context list
 latchkey --context staging explain user:alice

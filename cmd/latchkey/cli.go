@@ -25,11 +25,6 @@ type cliApp struct {
 }
 
 func (a *cliApp) run(ctx context.Context, args []string) error {
-	layout, err := style.ParseLayout(os.Getenv("LATCHKEY_LAYOUT"))
-	if err != nil {
-		return fmt.Errorf("LATCHKEY_LAYOUT: %w", err)
-	}
-	a.layout = layout
 	root := a.rootCommand()
 	root.SetArgs(args)
 	return root.ExecuteContext(ctx)

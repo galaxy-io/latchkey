@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -220,6 +221,12 @@ func (s Store) Load() (Document, error) {
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&doc); err != nil {
 		return Document{}, fmt.Errorf("parse %s: %w", s.Path, err)
+	}
+	// A second document would be dropped by the next write. An empty one
+	// after a trailing separator holds nothing to lose.
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) && (err != nil || extra != nil) {
+		return Document{}, fmt.Errorf("parse %s: it must hold one document", s.Path)
 	}
 	return doc, nil
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -103,6 +104,12 @@ func (s Store) Load() (Document, error) {
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&doc); err != nil {
 		return Document{}, fmt.Errorf("%w: %s: %w", ErrCredentialsCorrupt, s.Path, err)
+	}
+	// A second document would be dropped by the next write. An empty one
+	// after a trailing separator holds nothing to lose.
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) && (err != nil || extra != nil) {
+		return Document{}, fmt.Errorf("%w: %s must hold one document", ErrCredentialsCorrupt, s.Path)
 	}
 	if doc.Profiles == nil {
 		doc.Profiles = map[string]Profile{}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"text/template"
 
@@ -22,13 +23,19 @@ func (a *cliApp) rootCommand() *cobra.Command {
 		Long:          "Latchkey manages a Latchkey server's tenants and access, and runs operator tasks.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		// --layout wins over LATCHKEY_LAYOUT, so only the one in effect is
+		// parsed.
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			if !cmd.Flags().Changed("layout") {
-				return nil
+			value, source := os.Getenv("LATCHKEY_LAYOUT"), "LATCHKEY_LAYOUT"
+			if cmd.Flags().Changed("layout") {
+				value, source = layout, "--layout"
 			}
-			parsed, err := style.ParseLayout(layout)
+			parsed, err := style.ParseLayout(value)
+			if err != nil {
+				return fmt.Errorf("%s: %w", source, err)
+			}
 			a.layout = parsed
-			return err
+			return nil
 		},
 	}
 	root.SetIn(a.input())
@@ -51,7 +58,13 @@ func (a *cliApp) rootCommand() *cobra.Command {
 
 const usageTemplate = `{{heading "Usage:"}}{{if and .Runnable (not .HasAvailableSubCommands)}}
   {{useLine .}}{{end}}{{if .HasAvailableSubCommands}}
-  {{literal .CommandPath}} {{muted "[command]"}}{{end}}{{if .HasAvailableSubCommands}}
+  {{literal .CommandPath}} {{muted "[command]"}}{{end}}{{if gt (len .Aliases) 0}}
+
+{{heading "Aliases:"}}
+  {{.NameAndAliases}}{{end}}{{if .HasExample}}
+
+{{heading "Examples:"}}
+{{.Example}}{{end}}{{if .HasAvailableSubCommands}}
 
 {{heading "Available Commands:"}}{{range .Commands}}{{if (or .IsAvailableCommand (eq .Name "help"))}}
   {{literal (rpad .Name .NamePadding)}} {{.Short}}{{end}}{{end}}{{end}}{{if .HasAvailableLocalFlags}}

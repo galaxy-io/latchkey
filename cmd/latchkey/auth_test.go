@@ -160,18 +160,34 @@ func TestLogout(t *testing.T) {
 	wantErr(t, err, "holds no credentials")
 }
 
-// A login whose context cannot be saved takes its token back out.
+// A login whose context cannot be saved takes its token back out. A name
+// the registry refuses fails only once the token is stored.
 func TestLoginRollsBackTheToken(t *testing.T) {
 	l := serve(t)
-	// A directory where contexts.yaml should be makes every read fail.
-	if err := os.MkdirAll(filepath.Join(l.config, "contexts.yaml"), 0o700); err != nil {
+	l.login(t, "prod", "derek", "acme")
+	_, _, err := l.run(t, "alice\n", "auth", "login", "--server", l.url, "--context=bad name")
+	wantErr(t, err, `context name "bad name"`)
+	doc, err := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}.Load()
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := l.run(t, "derek\n", "auth", "login", "--server", l.url, "--context", "prod")
-	wantErr(t, err, "contexts")
-	if _, err := (auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}).Get("prod"); err == nil {
-		t.Fatal("the token was kept after the context failed to save")
+	if _, kept := doc.Profiles["bad name"]; kept || len(doc.Profiles) != 1 || doc.Profiles["prod"].Token != "derek" {
+		t.Fatalf("profiles after a failed save = %v, want only prod's", doc.Profiles)
 	}
+}
+
+// Moving a context whose profile another context shares leaves that
+// context its token.
+func TestLoginToAnotherServerKeepsASharedProfile(t *testing.T) {
+	l := serve(t)
+	l.seed(t)
+	other := serve(t)
+	l.login(t, "prod", "derek", "acme")
+	l.must(t, "context", "add", "prod-b", "--server", l.url, "--tenant", "acme", "--auth-profile", "prod")
+	if _, status, err := l.run(t, "ops\n", "auth", "login", "--server", other.url, "--context", "prod"); err != nil {
+		t.Fatalf("login: %v\n%s", err, status)
+	}
+	l.must(t, "--context", "prod-b", "explain", "user:alice")
 }
 
 // A login never overwrites a token another context still uses.
@@ -203,8 +219,10 @@ func TestLoginKeepsOtherContextsTokens(t *testing.T) {
 	}
 }
 
-// Logging in to a context for another server drops the old server's tenant.
-func TestLoginToAnotherServerDropsTheTenant(t *testing.T) {
+// Logging in to a context for another server drops the old server's tenant
+// and stores the token under a fresh profile, so a command still reading the
+// old server never pairs it with the new token. The old profile goes.
+func TestLoginToAnotherServer(t *testing.T) {
 	l := serve(t)
 	other := serve(t)
 	l.login(t, "prod", "derek", "acme")
@@ -213,6 +231,38 @@ func TestLoginToAnotherServerDropsTheTenant(t *testing.T) {
 	}
 	if out := l.must(t, "auth", "status"); strings.Contains(out, "acme") {
 		t.Fatalf("status after moving servers =\n%s", out)
+	}
+	registry := contexts.NewRegistry(contexts.Store{Path: filepath.Join(l.config, "contexts.yaml")})
+	moved, err := registry.Resolve("prod")
+	if err != nil || moved.Target.Server != other.url || moved.Target.AuthProfile == "prod" {
+		t.Fatalf("prod = %+v, %v, want it on %s with a fresh profile", moved, err, other.url)
+	}
+	doc, err := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := doc.Profiles["prod"]; kept || doc.Profiles[moved.Target.AuthProfile].Token != "ops" {
+		t.Fatalf("profiles = %v, want only %s holding the new token", doc.Profiles, moved.Target.AuthProfile)
+	}
+}
+
+// A numbered context already made for this server is reused, not numbered
+// again.
+func TestAvailableServerContextName(t *testing.T) {
+	registry := contexts.NewRegistry(contexts.Store{Path: filepath.Join(t.TempDir(), "contexts.yaml")})
+	for name, server := range map[string]string{"x": "https://x.example.com", "x-2": "http://x.example.com"} {
+		if err := registry.Set(name, contexts.Target{Server: server}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for server, want := range map[string]string{
+		"https://x.example.com":      "x",
+		"http://x.example.com":       "x-2",
+		"https://x.example.com:8443": "x-3",
+	} {
+		if got, err := availableServerContextName(registry, "x", server); err != nil || got != want {
+			t.Errorf("availableServerContextName(%s) = %q, %v, want %q", server, got, err, want)
+		}
 	}
 }
 
@@ -228,7 +278,7 @@ func TestTokenIsNeverPrinted(t *testing.T) {
 	record("auth", "login", "--server", l.url, "--context", "prod", "--tenant", "acme")
 	record("auth", "status")
 	record("explain", "user:derek")
-	record("tenants", "ensure", "initech")
+	record("tenants", "ensure", "initech", "--admin", "user:derek")
 	t.Setenv("LATCHKEY_TOKEN", "tok-7f3a9c-stale")
 	record("auth", "status")
 	record("explain", "user:derek")

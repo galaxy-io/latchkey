@@ -66,6 +66,9 @@ export default defineConfig(({ mode }) => ({
     devRuntimeConfig(),
     galaxyDls({ prefix: CLASS_PREFIX, theme: GalaxyTheme.SYSTEM }),
   ],
+  // Only the app's page: fixtures/host imports the built package, which a
+  // dev checkout lacks, and a failed scan makes Vite reload mid sign-in.
+  optimizeDeps: { entries: ["index.html"] },
   server: {
     port: 5175,
     strictPort: true,

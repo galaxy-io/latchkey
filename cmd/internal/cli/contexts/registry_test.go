@@ -163,4 +163,20 @@ func TestLoadRefusesUnknownFields(t *testing.T) {
 	if _, err := registry.List(); err == nil {
 		t.Fatal("loaded a file with an unknown field")
 	}
+
+	// So is a second document, which the next write would drop.
+	doc = "current: \"\"\ncontexts: {}\n---\nfuture_setting: keep\n"
+	if err := os.WriteFile(store.Path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.List(); err == nil {
+		t.Fatal("loaded a file with two documents")
+	}
+	// A trailing separator holds no second document.
+	if err := os.WriteFile(store.Path, []byte("current: \"\"\ncontexts: {}\n---\n# end\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.List(); err != nil {
+		t.Fatalf("a trailing separator was refused: %v", err)
+	}
 }

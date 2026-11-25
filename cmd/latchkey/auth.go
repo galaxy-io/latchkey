@@ -101,7 +101,7 @@ func (a *cliApp) authLogin(ctx context.Context, server, tenant, token string) er
 	if replacing && tenant == "" && existing.Target.Server == server {
 		tenant = existing.Target.Tenant
 	}
-	profile, err := loginProfile(registry, name)
+	profile, err := loginProfile(registry, name, server)
 	if err != nil {
 		return err
 	}
@@ -117,14 +117,20 @@ func (a *cliApp) authLogin(ctx context.Context, server, tenant, token string) er
 	if _, err := registry.SetAndUse(name, contexts.Target{Server: server, Tenant: tenant, AuthProfile: profile}); err != nil {
 		return errors.Join(err, restoreAuthProfile(store, profile, previous, hadPrevious))
 	}
+	if replacing && existing.Target.AuthProfile != profile {
+		if err := a.removeUnusedProfile(registry, existing.Target.AuthProfile); err != nil {
+			return fmt.Errorf("logged in, but %w", err)
+		}
+	}
 	return printSuccess(a.statusWriter(), fmt.Sprintf("Logged in to %s (context %s)", server, name))
 }
 
-// loginProfile picks the profile a login to context name stores its token
-// under, so a fresh token never reaches another context: the context's own
-// profile when no other context shares it, else the first of name, name-2,
-// name-3 that no context uses. A profile it moves away from is still in use.
-func loginProfile(registry *contexts.Registry, name string) (string, error) {
+// loginProfile picks the profile a login to context name for server stores
+// its token under, so a fresh token never reaches another context or
+// another server: the context's own profile when no other context shares it
+// and the server is unchanged, else the first of name, name-2, name-3 that
+// no context uses.
+func loginProfile(registry *contexts.Registry, name, server string) (string, error) {
 	items, err := registry.List()
 	if err != nil {
 		return "", err
@@ -136,7 +142,7 @@ func loginProfile(registry *contexts.Registry, name string) (string, error) {
 			continue
 		}
 		users[item.Target.AuthProfile]++
-		if item.Name == name {
+		if item.Name == name && item.Target.Server == server {
 			own = item.Target.AuthProfile
 		}
 	}
@@ -262,7 +268,7 @@ func availableServerContextName(registry *contexts.Registry, base, server string
 	}
 	for suffix := 2; ; suffix++ {
 		candidate := fmt.Sprintf("%s-%d", base, suffix)
-		if _, exists := used[candidate]; !exists {
+		if target, exists := used[candidate]; !exists || target.Server == server {
 			return candidate, nil
 		}
 	}

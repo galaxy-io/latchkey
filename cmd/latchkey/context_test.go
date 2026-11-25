@@ -114,4 +114,10 @@ func TestLayout(t *testing.T) {
 	}
 	_, _, err := l.run(t, "", "--layout", "fancy", "context", "list")
 	wantErr(t, err, "layout must be boxed or plain")
+
+	// A bad environment value is only an error when no flag overrides it.
+	t.Setenv("LATCHKEY_LAYOUT", "fancy")
+	l.must(t, "--layout", "plain", "context", "list")
+	_, _, err = l.run(t, "", "context", "list")
+	wantErr(t, err, "LATCHKEY_LAYOUT: layout must be boxed or plain")
 }
