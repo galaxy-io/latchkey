@@ -1,0 +1,45 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestHelpListsExport(t *testing.T) {
+	var out bytes.Buffer
+	app := cliApp{stdout: &out, stderr: &out}
+	if err := app.run(context.Background(), []string{"--help"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "export") {
+		t.Errorf("help does not list export:\n%s", out.String())
+	}
+}
+
+// export refuses what it cannot read before it touches either database.
+func TestExportRefusesBadArguments(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "latchkey.db")
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no source":            {[]string{"export", "--to", "postgres://x"}, `"from" not set`},
+		"no target":            {[]string{"export", "--from", "sqlite:" + missing}, `"to" not set`},
+		"not a sqlite source":  {[]string{"export", "--from", "postgres://x", "--to", "postgres://y"}, "--from must be sqlite:<path>"},
+		"an empty sqlite path": {[]string{"export", "--from", "sqlite:", "--to", "postgres://y"}, "--from must be sqlite:<path>"},
+		"a missing file":       {[]string{"export", "--from", "sqlite:" + missing, "--to", "postgres://y"}, "no such file"},
+		"an extra argument":    {[]string{"export", "--from", "sqlite:" + missing, "--to", "postgres://y", "extra"}, "unknown command"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			app := cliApp{stdout: &out, stderr: &out}
+			err := app.run(context.Background(), tc.args)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
