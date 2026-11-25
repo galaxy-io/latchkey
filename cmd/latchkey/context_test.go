@@ -72,16 +72,17 @@ func TestContextAdd(t *testing.T) {
 func TestDeleteRemovesUnusedCredentials(t *testing.T) {
 	l := serve(t)
 	l.login(t, "prod", "derek", "acme")
-	l.must(t, "context", "add", "prod-copy", "--server", l.url, "--auth-profile", "prod")
+	profile := l.profile(t, "prod")
+	l.must(t, "context", "add", "prod-copy", "--server", l.url, "--auth-profile", profile)
 	l.login(t, "other", "alice", "acme")
 
 	store := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}
 	l.must(t, "context", "delete", "prod")
-	if _, err := store.Get("prod"); err != nil {
+	if _, err := store.Get(profile); err != nil {
 		t.Fatalf("credentials still used by prod-copy were removed: %v", err)
 	}
 	l.must(t, "context", "delete", "prod-copy")
-	if _, err := store.Get("prod"); !errors.Is(err, auth.ErrProfileNotFound) {
+	if _, err := store.Get(profile); !errors.Is(err, auth.ErrProfileNotFound) {
 		t.Fatalf("Get after the last delete = %v, want ErrProfileNotFound", err)
 	}
 }

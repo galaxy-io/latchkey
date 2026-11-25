@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -128,8 +129,8 @@ func (a *cliApp) authLogin(ctx context.Context, server, tenant, token string) er
 // loginProfile picks the profile a login to context name for server stores
 // its token under, so a fresh token never reaches another context or
 // another server: the context's own profile when no other context shares it
-// and the server is unchanged, else the first of name, name-2, name-3 that
-// no context uses.
+// and the server is unchanged, else a new one. A new profile's name ends in
+// random characters, so two logins running at once never pick the same one.
 func loginProfile(registry *contexts.Registry, name, server string) (string, error) {
 	items, err := registry.List()
 	if err != nil {
@@ -149,11 +150,7 @@ func loginProfile(registry *contexts.Registry, name, server string) (string, err
 	if own != "" && users[own] == 1 {
 		return own, nil
 	}
-	candidate := name
-	for suffix := 2; users[candidate] > 0; suffix++ {
-		candidate = fmt.Sprintf("%s-%d", name, suffix)
-	}
-	return candidate, nil
+	return name + "-" + strings.ToLower(rand.Text()[:8]), nil
 }
 
 func (a *cliApp) authStatus() error {

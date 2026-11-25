@@ -15,6 +15,7 @@ import (
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/api/latchkey/v1/latchkeyv1connect"
+	"github.com/galaxy-io/latchkey/cmd/internal/cli/contexts"
 	"github.com/galaxy-io/latchkey/datastore/sqlite"
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity"
@@ -148,6 +149,17 @@ func (l latchkey) login(t *testing.T, name, token, tenant string) {
 	if _, status, err := l.run(t, token+"\n", args...); err != nil {
 		t.Fatalf("login as %s: %v\n%s", token, err, status)
 	}
+}
+
+// profile is the auth profile context name uses.
+func (l latchkey) profile(t *testing.T, name string) string {
+	t.Helper()
+	registry := contexts.NewRegistry(contexts.Store{Path: filepath.Join(l.config, "contexts.yaml")})
+	named, err := registry.Resolve(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return named.Target.AuthProfile
 }
 
 // wantErr fails the test unless err mentions every part of want.

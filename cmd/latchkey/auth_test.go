@@ -47,11 +47,11 @@ func TestLoginSavesAndSelects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := contexts.Target{Server: l.url, Tenant: "acme", AuthProfile: "prod"}
-	if current.Name != "prod" || current.Target != want {
-		t.Fatalf("current context = %+v, want prod %+v", current, want)
+	want := contexts.Target{Server: l.url, Tenant: "acme", AuthProfile: current.Target.AuthProfile}
+	if current.Name != "prod" || current.Target != want || want.AuthProfile == "" {
+		t.Fatalf("current context = %+v, want prod on %s in acme with a profile", current, l.url)
 	}
-	profile, err := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}.Get("prod")
+	profile, err := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}.Get(want.AuthProfile)
 	if err != nil || profile.Token != "derek" {
 		t.Fatalf("stored profile = %+v, %v", profile, err)
 	}
@@ -171,7 +171,7 @@ func TestLoginRollsBackTheToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, kept := doc.Profiles["bad name"]; kept || len(doc.Profiles) != 1 || doc.Profiles["prod"].Token != "derek" {
+	if len(doc.Profiles) != 1 || doc.Profiles[l.profile(t, "prod")].Token != "derek" {
 		t.Fatalf("profiles after a failed save = %v, want only prod's", doc.Profiles)
 	}
 }
@@ -183,7 +183,7 @@ func TestLoginToAnotherServerKeepsASharedProfile(t *testing.T) {
 	l.seed(t)
 	other := serve(t)
 	l.login(t, "prod", "derek", "acme")
-	l.must(t, "context", "add", "prod-b", "--server", l.url, "--tenant", "acme", "--auth-profile", "prod")
+	l.must(t, "context", "add", "prod-b", "--server", l.url, "--tenant", "acme", "--auth-profile", l.profile(t, "prod"))
 	if _, status, err := l.run(t, "ops\n", "auth", "login", "--server", other.url, "--context", "prod"); err != nil {
 		t.Fatalf("login: %v\n%s", err, status)
 	}
@@ -195,6 +195,7 @@ func TestLoginKeepsOtherContextsTokens(t *testing.T) {
 	l := serve(t)
 	l.seed(t)
 	l.login(t, "prod", "derek", "acme")
+	original := l.profile(t, "prod")
 	l.must(t, "context", "rename", "prod", "prod-old")
 	l.login(t, "prod", "alice", "acme")
 
@@ -207,8 +208,8 @@ func TestLoginKeepsOtherContextsTokens(t *testing.T) {
 	// Logging in again to prod-old replaces its own token in place.
 	l.login(t, "prod-old", "derek", "acme")
 	registry := contexts.NewRegistry(contexts.Store{Path: filepath.Join(l.config, "contexts.yaml")})
-	if old, err := registry.Resolve("prod-old"); err != nil || old.Target.AuthProfile != "prod" {
-		t.Fatalf("prod-old = %+v, %v, want it still on profile prod", old, err)
+	if old, err := registry.Resolve("prod-old"); err != nil || old.Target.AuthProfile != original {
+		t.Fatalf("prod-old = %+v, %v, want it still on profile %s", old, err, original)
 	}
 	doc, err := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}.Load()
 	if err != nil {
@@ -226,6 +227,7 @@ func TestLoginToAnotherServer(t *testing.T) {
 	l := serve(t)
 	other := serve(t)
 	l.login(t, "prod", "derek", "acme")
+	original := l.profile(t, "prod")
 	if _, status, err := l.run(t, "ops\n", "auth", "login", "--server", other.url, "--context", "prod"); err != nil {
 		t.Fatalf("login: %v\n%s", err, status)
 	}
@@ -234,15 +236,41 @@ func TestLoginToAnotherServer(t *testing.T) {
 	}
 	registry := contexts.NewRegistry(contexts.Store{Path: filepath.Join(l.config, "contexts.yaml")})
 	moved, err := registry.Resolve("prod")
-	if err != nil || moved.Target.Server != other.url || moved.Target.AuthProfile == "prod" {
+	if err != nil || moved.Target.Server != other.url || moved.Target.AuthProfile == original {
 		t.Fatalf("prod = %+v, %v, want it on %s with a fresh profile", moved, err, other.url)
 	}
 	doc, err := auth.Store{Path: filepath.Join(l.config, "credentials.yaml")}.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, kept := doc.Profiles["prod"]; kept || doc.Profiles[moved.Target.AuthProfile].Token != "ops" {
+	if _, kept := doc.Profiles[original]; kept || doc.Profiles[moved.Target.AuthProfile].Token != "ops" {
 		t.Fatalf("profiles = %v, want only %s holding the new token", doc.Profiles, moved.Target.AuthProfile)
+	}
+}
+
+// Two logins that read the registry at once, as two processes can, never
+// pick the same new profile, so neither can store its token where the other
+// saves its server.
+func TestLoginProfilesNeverCollide(t *testing.T) {
+	registry := contexts.NewRegistry(contexts.Store{Path: filepath.Join(t.TempDir(), "contexts.yaml")})
+	if err := registry.Set("prod", contexts.Target{Server: "https://a.example.com", AuthProfile: "prod-a"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, first, second string }{
+		{"prod", "https://b.example.com", "https://c.example.com"}, // moving prod two ways
+		{"new", "https://b.example.com", "https://c.example.com"},  // a new context two ways
+	} {
+		first, err := loginProfile(registry, tc.name, tc.first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := loginProfile(registry, tc.name, tc.second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first == second || first == "prod-a" || second == "prod-a" {
+			t.Errorf("logins of %s picked %q and %q", tc.name, first, second)
+		}
 	}
 }
 
@@ -303,7 +331,7 @@ func TestTokenIsNotSentOnARedirect(t *testing.T) {
 	t.Cleanup(redirect.Close)
 
 	l.login(t, "prod", "derek", "acme")
-	l.must(t, "context", "add", "moved", "--server", redirect.URL, "--tenant", "acme", "--auth-profile", "prod")
+	l.must(t, "context", "add", "moved", "--server", redirect.URL, "--tenant", "acme", "--auth-profile", l.profile(t, "prod"))
 	if _, _, err := l.run(t, "", "--context", "moved", "explain", "user:derek"); err == nil {
 		t.Fatal("a redirected call succeeded")
 	}

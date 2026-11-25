@@ -110,12 +110,13 @@ func TestTenantComesFromTheContext(t *testing.T) {
 	l.login(t, "ops", "ops", "")
 	before := l.calls.Load()
 	_, _, err := l.run(t, "", "explain", "user:derek")
-	wantErr(t, err, `context "ops" has no tenant`, "--auth-profile ops")
+	profile := l.profile(t, "ops")
+	wantErr(t, err, `context "ops" has no tenant`, "--auth-profile "+profile)
 	if l.calls.Load() != before {
 		t.Error("a call without a tenant reached the server")
 	}
 	// The suggested fix keeps the context logged in.
-	l.must(t, "context", "add", "ops", "--server", l.url, "--tenant", "acme", "--force", "--auth-profile", "ops")
+	l.must(t, "context", "add", "ops", "--server", l.url, "--tenant", "acme", "--force", "--auth-profile", profile)
 	if out := l.must(t, "auth", "status"); !strings.Contains(out, "stored") || !strings.Contains(out, "acme") {
 		t.Errorf("status after setting the tenant =\n%s", out)
 	}
