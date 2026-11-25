@@ -139,6 +139,17 @@ func (l latchkey) must(t *testing.T, args ...string) string {
 	return out
 }
 
+// done runs the CLI, fails the test on an error, and returns the status
+// line a write prints.
+func (l latchkey) done(t *testing.T, args ...string) string {
+	t.Helper()
+	_, status, err := l.run(t, "", args...)
+	if err != nil {
+		t.Fatalf("latchkey %s: %v\n%s", strings.Join(args, " "), err, status)
+	}
+	return status
+}
+
 // login signs in as token, into a context named name working in tenant.
 func (l latchkey) login(t *testing.T, name, token, tenant string) {
 	t.Helper()

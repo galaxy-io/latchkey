@@ -5,8 +5,8 @@ description: "The latchkey command line client, its admin commands and the opera
 ---
 
 <Note>
-The CLI is planned for V1. So far `context`, `auth`, `explain`, `audit`,
-`tenants ensure` and `export` are built.
+The CLI is planned for V1. `register`, `import-roles` and `audit prune` are
+not built yet.
 </Note>
 
 Every admin UI action has a CLI equivalent, plus operator commands the UI
@@ -14,7 +14,10 @@ does not offer. The CLI is a thin client of the management API and
 authenticates like any other caller.
 
 ```sh
-latchkey members|groups|bindings|roles list|add|remove|...
+latchkey members list|add|deactivate|activate
+latchkey groups list|create|rename|delete|members|add|remove
+latchkey bindings list|add|remove <role> <member> [<kind> <id>]
+latchkey roles list|show|create|update|delete
 latchkey explain <subject> [<kind> <action> [<id>]]                     # why a subject can or cannot act
 latchkey audit [--since <time>] [--actor <subject>] [--entity <entity>] [--instance] [--limit <n>] [--next <cursor>]
 latchkey register -f latchkey.manifest.json [--dry-run]
@@ -45,6 +48,30 @@ it, and tokens live beside them in `credentials.yaml`, readable by you alone.
 scripts. `LATCHKEY_LAYOUT=plain` or `--layout plain` draws tables without
 rules. Locally, `just token operator` prints an operator's token from the
 issuer `just infra` starts.
+
+## Administering a tenant
+
+The admin commands act on the context's tenant and need its Admin. A member
+is `user:<id>` or `service:<id>`, and a binding's member can also be
+`group:<name>`. A binding covers the whole tenant, or one resource when it
+names a kind and an id. Removing a binding names it the way adding did.
+
+```sh
+latchkey members add user:alice --name "Alice Park"
+latchkey groups create platform
+latchkey groups add platform user:alice
+latchkey roles create editor --allow filament.pipeline:read --allow filament.pipeline:update
+latchkey bindings add editor group:platform filament.pipeline p1
+latchkey explain user:alice filament.pipeline update p1     # Allowed, by editor for group:platform
+latchkey bindings remove editor group:platform filament.pipeline p1
+```
+
+Every write prints the tenant's revision after it, which a change's audit
+entry carries.
+Deleting a group or a role and removing a binding ask first, and `--force`
+skips the question. Lists take `--limit` and print the command for the next
+page. `roles update` changes only what it is given, and `--allow` replaces
+every permission the role has.
 
 ## Explain and audit
 
