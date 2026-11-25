@@ -78,6 +78,29 @@ func (s session) requireTenant() (string, error) {
 	return "", fmt.Errorf("context %q has no tenant, so set one with %s", s.context, fix)
 }
 
+// tenantSession is the session and tenant for a tenant-scoped command.
+func (a *cliApp) tenantSession() (session, string, error) {
+	s, err := a.session()
+	if err != nil {
+		return session{}, "", err
+	}
+	tenant, err := s.requireTenant()
+	return s, tenant, err
+}
+
+// wrote reports a write and the tenant revision it produced.
+func (a *cliApp) wrote(what string, revision uint64) error {
+	return printSuccess(a.statusWriter(), fmt.Sprintf("%s at revision %d", what, revision))
+}
+
+// confirmDelete asks before a delete unless force is set.
+func (a *cliApp) confirmDelete(force bool, question string) (bool, error) {
+	if force {
+		return true, nil
+	}
+	return a.confirm(question)
+}
+
 // failed turns an error from a call into what to do about it.
 func (s session) failed(err error) error {
 	switch connect.CodeOf(err) {
@@ -113,6 +136,18 @@ func (s session) tenants() latchkeyv1connect.TenantServiceClient {
 
 func (s session) authorization() latchkeyv1connect.AuthorizationServiceClient {
 	return latchkeyv1connect.NewAuthorizationServiceClient(httpClient, s.server, s.options())
+}
+
+func (s session) subjects() latchkeyv1connect.SubjectServiceClient {
+	return latchkeyv1connect.NewSubjectServiceClient(httpClient, s.server, s.options())
+}
+
+func (s session) roles() latchkeyv1connect.RoleServiceClient {
+	return latchkeyv1connect.NewRoleServiceClient(httpClient, s.server, s.options())
+}
+
+func (s session) bindings() latchkeyv1connect.BindingServiceClient {
+	return latchkeyv1connect.NewBindingServiceClient(httpClient, s.server, s.options())
 }
 
 func (s session) groups() latchkeyv1connect.GroupServiceClient {

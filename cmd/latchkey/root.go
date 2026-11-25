@@ -46,6 +46,10 @@ func (a *cliApp) rootCommand() *cobra.Command {
 
 	a.installHelpStyle(root)
 	root.AddCommand(
+		a.membersCommand(),
+		a.groupsCommand(),
+		a.bindingsCommand(),
+		a.rolesCommand(),
 		a.explainCommand(),
 		a.auditCommand(),
 		a.tenantsCommand(),

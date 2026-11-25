@@ -156,7 +156,7 @@ func (a *cliApp) printBindings(p style.Painter, who string, bindings []*latchkey
 func (a *cliApp) printDecision(p style.Painter, req *latchkeyv1.ExplainAccessRequest, d *latchkeyv1.CheckResponse,
 	bindings []*latchkeyv1.EffectiveBinding, names map[string]string,
 ) error {
-	check := strings.TrimPrefix(strings.ToLower(req.GetAction().String()), "action_") + " on " + req.GetKind()
+	check := actionName(req.GetAction()) + " on " + req.GetKind()
 	if req.GetResourceId() != "" {
 		check += " " + req.GetResourceId()
 	}
@@ -172,6 +172,11 @@ func (a *cliApp) printDecision(p style.Painter, req *latchkeyv1.ExplainAccessReq
 	}
 	_, err := fmt.Fprintf(a.stdout, "\n%s\n", line)
 	return err
+}
+
+// actionName spells an action as the CLI reads it, such as read.
+func actionName(action latchkeyv1.Action) string {
+	return strings.TrimPrefix(strings.ToLower(action.String()), "action_")
 }
 
 func memberText(m *latchkeyv1.Member, names map[string]string) string {
