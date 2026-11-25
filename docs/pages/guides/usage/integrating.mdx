@@ -420,14 +420,18 @@ lk, err := embedded.New(ctx, store, reg.Domain(), authenticator,
 
 // In the product's delete, on its own connection.
 tx, err := pool.Begin(ctx)
+if err != nil { return err }
+defer tx.Rollback(context.WithoutCancel(ctx)) // releases the connection on every return, a no-op after Commit
 // ... delete the pipeline ...
 if _, err := postgres.PurgeResource(ctx, tx, tenant, "filament.pipeline", id); err != nil { return err }
-err = tx.Commit(ctx)
+return tx.Commit(ctx)
 ```
 
 - Only the role `WithDBRole` names may purge, and only its own domain's
   kinds. Any other role is refused. Starting without `WithDBRole` clears
-  the role, and a role purges for one domain only.
+  the role, and a role purges for one domain only. Every replica of the
+  product passes the same `WithDBRole`, since each one writes it when it
+  starts.
 - A refused purge fails the delete, which fails closed. A missing grant or a
   misspelled role name shows up as every delete failing.
 - Purge last in the transaction. It locks the tenant's revision until the
