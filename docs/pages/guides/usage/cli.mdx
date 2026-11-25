@@ -5,7 +5,8 @@ description: "The latchkey command line client, its admin commands and the opera
 ---
 
 <Note>
-The CLI is planned for V1. So far only `latchkey export` is built.
+The CLI is planned for V1. So far `context`, `auth`, `explain`, `audit`,
+`tenants ensure` and `export` are built.
 </Note>
 
 Every admin UI action has a CLI equivalent, plus operator commands the UI
@@ -14,8 +15,8 @@ authenticates like any other caller.
 
 ```sh
 latchkey members|groups|bindings|roles list|add|remove|...
-latchkey explain <subject> [<kind> <action> <id>]                       # why a subject can or cannot act
-latchkey audit [--since <time>] [--actor <subject>] [--entity <entity>] # reads the audit log through AuditService
+latchkey explain <subject> [<kind> <action> [<id>]]                     # why a subject can or cannot act
+latchkey audit [--since <time>] [--actor <subject>] [--entity <entity>] [--instance] [--limit <n>] [--next <cursor>]
 latchkey register -f latchkey.manifest.json [--dry-run]
 latchkey import-roles                                                   # one-time import of IdP role grants, --force to run again
 latchkey tenants ensure <tenant> --admin <subject>                      # operators
@@ -23,16 +24,48 @@ latchkey audit prune --older-than <duration>                            # operat
 latchkey export --from sqlite:<path> --to <postgres-dsn>                # operators
 ```
 
+## Signing in
+
+The CLI sends a bearer token from your identity provider, the same token the
+admin UI uses. `latchkey auth login` checks it against the server before it
+keeps anything, then selects a context for that server.
+
+```sh
+latchkey auth login --server https://latchkey.example.com --tenant acme   # reads the token from stdin, kept out of shell history
+latchkey auth status
+latchkey context list
+latchkey --context staging explain user:alice
+```
+
+A context names a server and the tenant that tenant-scoped commands act on.
+Operators belong to no tenant, so their contexts leave it out. Contexts live
+in `$XDG_CONFIG_HOME/latchkey/contexts.yaml`, `~/.config/latchkey` without
+it, and tokens live beside them in `credentials.yaml`, readable by you alone.
+`LATCHKEY_TOKEN` is sent instead of the stored token when set, for CI and
+scripts. `LATCHKEY_LAYOUT=plain` or `--layout plain` draws tables without
+rules. Locally, `just token operator` prints an operator's token from the
+issuer `just infra` starts.
+
+## Explain and audit
+
+`latchkey explain` is the command line form of `ExplainAccess`. It lists the
+bindings that reach the subject, directly or through a group, and flags a
+subject id that matched nothing. With a kind and an action it also gives the
+decision for that one check. `latchkey audit` reads the context's tenant's
+log, newest first, and `--instance` reads the instance's log instead, for
+operators.
+
+## Operator commands
+
+`latchkey tenants ensure` creates a tenant and binds its first Admin, and
+leaves a tenant that exists alone.
+
 `latchkey audit prune` works on the database directly. On Postgres it
 connects with owner credentials and drops whole months. SQLite has no roles,
 so there it needs write access to `latchkey.db` and deletes old rows.
 
 `latchkey export` moves an embedded install into a service, as described in
 [Deployment](/pages/guides/deployment/overview#service-or-embedded).
-
-`latchkey explain` is the command line form of `ExplainAccess`. It lists the
-bindings that reach the subject, directly or through a group, and flags a
-subject id that matched nothing.
 
 Migrations are not a CLI command. The server applies them with `-migrate`,
 as described in [Deployment](/pages/guides/deployment/overview#database-boundary).

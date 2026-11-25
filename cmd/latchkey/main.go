@@ -1,5 +1,6 @@
-// Command latchkey runs operator tasks against a Latchkey install, such as
-// moving an embedded install into a service.
+// Command latchkey is Latchkey's command line client: the admin UI's
+// actions against a Latchkey server, and operator tasks such as moving an
+// embedded install into a service.
 package main
 
 import (
@@ -15,7 +16,12 @@ func main() {
 }
 
 func runMain() int {
-	cli := &cliApp{stdout: os.Stdout, stderr: os.Stderr}
+	path, err := defaultContextPath()
+	if err != nil {
+		printCLIError(err)
+		return 1
+	}
+	cli := &cliApp{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, contextPath: path}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	if err := cli.run(ctx, os.Args[1:]); err != nil {
