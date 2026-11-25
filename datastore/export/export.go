@@ -89,6 +89,11 @@ func Copy(ctx context.Context, sqlitePath, postgresDSN string) (Result, error) {
 	if _, err := tx.Exec(ctx, "LOCK TABLE access_revision IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 		return Result{}, fmt.Errorf("export: lock the target: %w", err)
 	}
+	// Take the row lock that instance writes take first, so a concurrent
+	// instance write either commits before the check or waits for the export.
+	if _, err := tx.Exec(ctx, "SELECT revision FROM instance_revision FOR UPDATE"); err != nil {
+		return Result{}, fmt.Errorf("export: lock the instance revision: %w", err)
+	}
 	if err := empty(ctx, tx); err != nil {
 		return Result{}, err
 	}
