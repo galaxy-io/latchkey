@@ -292,6 +292,23 @@ func TestAvailableServerContextName(t *testing.T) {
 			t.Errorf("availableServerContextName(%s) = %q, %v, want %q", server, got, err, want)
 		}
 	}
+
+	// A gap before a matching context does not hide it, and a new server
+	// takes the gap.
+	if err := registry.Delete("x-2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Set("x-3", contexts.Target{Server: "https://x.example.com:8443"}); err != nil {
+		t.Fatal(err)
+	}
+	for server, want := range map[string]string{
+		"https://x.example.com:8443": "x-3",
+		"http://x.example.com":       "x-2",
+	} {
+		if got, err := availableServerContextName(registry, "x", server); err != nil || got != want {
+			t.Errorf("availableServerContextName(%s) = %q, %v, want %q", server, got, err, want)
+		}
+	}
 }
 
 // The token appears in no output or error, whether a call works or fails.

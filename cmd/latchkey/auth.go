@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -249,26 +250,33 @@ func serverContextName(server *url.URL) string {
 	return result
 }
 
-// availableServerContextName returns base, or base with a number when base
-// is taken by a context for another server.
+// availableServerContextName returns the context already made for server,
+// named base or base-N, else the first of base, base-2, base-3 that no
+// context has.
 func availableServerContextName(registry *contexts.Registry, base, server string) (string, error) {
 	items, err := registry.List()
 	if err != nil {
 		return "", err
 	}
-	used := make(map[string]contexts.Target, len(items))
+	used := make(map[string]bool, len(items))
 	for _, item := range items {
-		used[item.Name] = item.Target
-	}
-	if target, exists := used[base]; !exists || target.Server == server {
-		return base, nil
-	}
-	for suffix := 2; ; suffix++ {
-		candidate := fmt.Sprintf("%s-%d", base, suffix)
-		if target, exists := used[candidate]; !exists || target.Server == server {
-			return candidate, nil
+		used[item.Name] = true
+		if item.Target.Server == server && (item.Name == base || numberedName(item.Name, base)) {
+			return item.Name, nil
 		}
 	}
+	candidate := base
+	for suffix := 2; used[candidate]; suffix++ {
+		candidate = fmt.Sprintf("%s-%d", base, suffix)
+	}
+	return candidate, nil
+}
+
+// numberedName reports whether name is base-N for some N of 2 or more.
+func numberedName(name, base string) bool {
+	n, ok := strings.CutPrefix(name, base+"-")
+	suffix, err := strconv.Atoi(n)
+	return ok && err == nil && suffix >= 2
 }
 
 // promptSecret reads one line, without echo on a terminal.
