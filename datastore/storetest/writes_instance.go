@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/galaxy-io/latchkey/datastore"
@@ -167,4 +168,54 @@ func testUnscoping(t *testing.T, f *fixture) {
 	}))
 	flow.ResourceScoped = false
 	f.pushErr(t, datastore.ErrInUse, datastore.DomainSpec{Version: "v1.2.0", Kinds: []engine.Kind{flow}})
+}
+
+// The Postgres role an embedding product purges with is recorded once and
+// audited, cleared by an empty role, and refused for a domain with no owner
+// or a role with blank edges.
+func testDBRoles(t *testing.T, f *fixture) {
+	set := func(domain, role string) func(datastore.InstanceTx) error {
+		return func(tx datastore.InstanceTx) error { return tx.SetDomainDBRole(t.Context(), domain, role) }
+	}
+	f.mustInstance(t, 1, set(f.domain, "product_app"))
+	f.wantDBRoleAudit(t, "product_app")
+	f.mustInstance(t, 0, set(f.domain, "product_app"))
+	f.mustInstance(t, 1, set(f.domain, ""))
+	f.wantDBRoleAudit(t, "")
+	f.mustInstance(t, 0, set(f.domain, ""))
+
+	f.instanceErr(t, datastore.ErrNotFound, set(f.domain+"x", "product_app"))
+	f.instanceErr(t, datastore.ErrInvalid, set(f.domain, " product_app"))
+
+	// A role purges for one domain only.
+	other := f.domain + "y"
+	f.mustInstance(t, 1, func(tx datastore.InstanceTx) error {
+		return tx.SetDomainOwners(t.Context(), map[string]engine.Subject{other: f.owner()})
+	})
+	f.mustInstance(t, 1, set(f.domain, "product_app"))
+	f.instanceErr(t, datastore.ErrConflict, set(other, "product_app"))
+}
+
+// wantDBRoleAudit checks the newest domain.db_role entry for the fixture's
+// domain records role.
+func (f *fixture) wantDBRoleAudit(t *testing.T, role string) {
+	t.Helper()
+	entries, _, err := f.s.ListInstanceAudit(t.Context(), datastore.AuditFilter{Entity: "domain"}, datastore.Page{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries { // newest first
+		var after struct {
+			Name   string `json:"name"`
+			DBRole string `json:"db_role"`
+		}
+		if e.Operation != "domain.db_role" || json.Unmarshal(e.After, &after) != nil || after.Name != f.domain {
+			continue
+		}
+		if after.DBRole != role {
+			t.Errorf("db_role after = %q, want %q", after.DBRole, role)
+		}
+		return
+	}
+	t.Fatal("no domain.db_role entry")
 }

@@ -113,7 +113,8 @@ Product code cannot read or write Latchkey's tables. They live in their own
 schema behind their own roles, runtime code holds no DDL rights, and the
 audit log only accepts inserts, partitions included. The one crossing,
 `purge_resource()`, refuses a kind that does not belong to the calling
-product's database role. See
+product's database role, the one the product names with
+`embedded.WithDBRole`. See
 [Deployment](/pages/guides/deployment/overview#database-boundary) for the
 roles.
 

@@ -87,11 +87,24 @@ func (q queries) GetDomain(ctx context.Context, name string) (write.Domain, bool
 		NewestVersion: d.NewestVersion.String,
 		DisplayName:   d.DisplayName.String,
 		LogoURL:       d.LogoUrl.String,
+		DBRole:        d.DbRole.String,
 	}, true, nil
 }
 
 func (q queries) SetDomainDisplay(ctx context.Context, name, displayName, logoURL string) error {
 	return q.q.SetDomainDisplay(ctx, sqlcgen.SetDomainDisplayParams{Name: name, DisplayName: text(displayName), LogoUrl: text(logoURL)})
+}
+
+func (q queries) DomainWithDBRole(ctx context.Context, role string) (string, bool, error) {
+	name, err := q.q.DomainWithDBRole(ctx, role)
+	if ok, err := found(err); !ok {
+		return "", false, err
+	}
+	return name, true, nil
+}
+
+func (q queries) SetDomainDBRole(ctx context.Context, name, role string) error {
+	return q.q.SetDomainDBRole(ctx, sqlcgen.SetDomainDBRoleParams{Name: name, DbRole: text(role)})
 }
 
 func (q queries) UpsertDomainOwner(ctx context.Context, name string, owner engine.Subject) error {

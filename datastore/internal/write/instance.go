@@ -57,10 +57,43 @@ func (t *instanceTx) SetDomainOwners(ctx context.Context, owners map[string]engi
 	return nil
 }
 
+func (t *instanceTx) SetDomainDBRole(ctx context.Context, domain, role string) (err error) {
+	defer func() { t.track(err) }()
+	if strings.TrimSpace(role) != role {
+		return fmt.Errorf("%w: database role %q", datastore.ErrInvalid, role)
+	}
+	before, found, err := t.q.GetDomain(ctx, domain)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("%w: domain %q", datastore.ErrNotFound, domain)
+	}
+	if before.DBRole == role {
+		return nil
+	}
+	if role != "" {
+		other, taken, err := t.q.DomainWithDBRole(ctx, role)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("%w: database role %q already purges for domain %q", datastore.ErrConflict, role, other)
+		}
+	}
+	if err := t.q.SetDomainDBRole(ctx, domain, role); err != nil {
+		return err
+	}
+	after := before
+	after.DBRole = role
+	t.record("domain.db_role", domainAudit(before), domainAudit(after))
+	return nil
+}
+
 func domainAudit(d Domain) domainPayload {
 	return domainPayload{
 		Name: d.Name, Owner: subjectRef{Type: string(d.Owner.Type), ID: d.Owner.ID},
-		DisplayName: d.DisplayName, LogoURL: d.LogoURL,
+		DisplayName: d.DisplayName, LogoURL: d.LogoURL, DBRole: d.DBRole,
 	}
 }
 

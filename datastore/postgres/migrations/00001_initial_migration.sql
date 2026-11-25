@@ -34,7 +34,8 @@ CREATE TABLE domains (
   -- Newest version pushed; an older push changes nothing.
   newest_version text,
   -- The owning product's Postgres role in embedded mode; purge_resource checks it.
-  db_role        text,
+  -- A role purges for one domain only.
+  db_role        text UNIQUE,
   registered_at  timestamptz NOT NULL DEFAULT now(),
   -- What people see for the domain. NULL shows the name as it is, and no
   -- logo. The checks match the write path's.

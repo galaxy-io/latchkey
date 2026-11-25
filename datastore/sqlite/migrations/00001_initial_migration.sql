@@ -26,7 +26,7 @@ CREATE TABLE domains (
   owner_type     TEXT NOT NULL DEFAULT 'service',
   owner_id       TEXT NOT NULL,
   newest_version TEXT,
-  db_role        TEXT,
+  db_role        TEXT UNIQUE,
   registered_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   display_name   TEXT CHECK (length(display_name) BETWEEN 1 AND 64),
   logo_url       TEXT CHECK (length(logo_url) BETWEEN 1 AND 2048)

@@ -141,6 +141,17 @@ func (q *Queries) DeleteRolePermissions(ctx context.Context, roleID string) erro
 	return err
 }
 
+const domainWithDBRole = `-- name: DomainWithDBRole :one
+SELECT name FROM domains WHERE db_role = ?1
+`
+
+func (q *Queries) DomainWithDBRole(ctx context.Context, dbRole sql.NullString) (string, error) {
+	row := q.db.QueryRowContext(ctx, domainWithDBRole, dbRole)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const findBinding = `-- name: FindBinding :one
 SELECT tenant_id, id, role_id, member_type, member_id, kind, resource_id, created_by, created_at FROM bindings
  WHERE tenant_id = ?1 AND role_id = ?2
@@ -675,6 +686,20 @@ func (q *Queries) RoleHasBindings(ctx context.Context, arg RoleHasBindingsParams
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const setDomainDBRole = `-- name: SetDomainDBRole :exec
+UPDATE domains SET db_role = ?1 WHERE name = ?2
+`
+
+type SetDomainDBRoleParams struct {
+	DbRole sql.NullString
+	Name   string
+}
+
+func (q *Queries) SetDomainDBRole(ctx context.Context, arg SetDomainDBRoleParams) error {
+	_, err := q.db.ExecContext(ctx, setDomainDBRole, arg.DbRole, arg.Name)
+	return err
 }
 
 const setDomainDisplay = `-- name: SetDomainDisplay :exec

@@ -32,6 +32,8 @@ type Queries interface {
 	// role depends on no one kind.
 	GetDomain(ctx context.Context, name string) (Domain, bool, error)
 	UpsertDomainOwner(ctx context.Context, name string, owner engine.Subject) error
+	SetDomainDBRole(ctx context.Context, name, role string) error // "" stores NULL
+	DomainWithDBRole(ctx context.Context, role string) (name string, found bool, err error)
 	SetDomainVersion(ctx context.Context, name, version string) error
 	SetDomainDisplay(ctx context.Context, name, displayName, logoURL string) error
 	GetKind(ctx context.Context, name string) (engine.Kind, bool, error)
@@ -105,6 +107,7 @@ type Domain struct {
 	NewestVersion string // empty before the first push
 	DisplayName   string // empty shows the name as it is
 	LogoURL       string // empty shows no logo
+	DBRole        string // empty unless a product embeds Latchkey on Postgres
 }
 
 // change is one recorded change, audited when the write commits.
