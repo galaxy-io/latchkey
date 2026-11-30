@@ -73,6 +73,10 @@ func scopeOn(scope *latchkeyv1.Scope) string {
 
 // bindingArgs reads <role> <member> [<kind> <id>].
 func bindingArgs(args []string) (role string, member memberArg, scope *latchkeyv1.Scope, err error) {
+	// An empty role would list bindings of any role.
+	if args[0] == "" {
+		return "", memberArg{}, nil, errors.New("the role is empty")
+	}
 	if member, err = parseMember(args[1]); err != nil {
 		return "", memberArg{}, nil, err
 	}

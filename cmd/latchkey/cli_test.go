@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,5 +59,35 @@ func TestExportRefusesBadArguments(t *testing.T) {
 				t.Errorf("err = %v, want it to mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// With no home directory to keep contexts in, the commands that work on a
+// database still run, and the rest say why they cannot.
+func TestNoContextPath(t *testing.T) {
+	noHome := errors.New("resolve home directory: $HOME is not defined")
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"export":      {[]string{"export", "--from", "postgres://x", "--to", "postgres://y"}, "--from must be sqlite:<path>"},
+		"audit prune": {[]string{"audit", "prune", "--db", "mysql://db", "--older-than", "24h"}, "--db must be"},
+		"audit":       {[]string{"audit"}, "resolve home directory"},
+		"contexts":    {[]string{"context", "list"}, "resolve home directory"},
+		"login":       {[]string{"auth", "login", "--server", "http://localhost:1"}, "resolve home directory"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			app := cliApp{stdout: &out, stderr: &out, contextPathErr: noHome}
+			wantErr(t, app.run(t.Context(), tc.args), tc.want)
+		})
+	}
+	// Help and shell completion need no context either.
+	for _, args := range [][]string{{"help", "export"}, {"completion", "bash"}, {"__complete", "ex"}} {
+		var out bytes.Buffer
+		app := cliApp{stdout: &out, stderr: &out, contextPathErr: noHome}
+		if err := app.run(t.Context(), args); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
 	}
 }

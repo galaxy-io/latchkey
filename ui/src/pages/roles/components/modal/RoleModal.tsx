@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { type FC, useState } from "react";
 
 import PendingLayout from "@galaxy-io/dls/layout/PendingLayout";
 import Modal, { ModalSize } from "@galaxy-io/dls/modal/Modal";
@@ -31,24 +31,36 @@ const RoleModal: FC<RoleModalProps> = ({ isOpen, roleName, onClose, onSaved }) =
   const tenant = useLatchkeyTenant();
   const session = useOverlaySession(isOpen);
   const mode = roleName === undefined ? RoleModalMode.CREATE : RoleModalMode.EDIT;
+  const [freshSession, setFreshSession] = useState(0);
   const roleQuery = useGetRoleQuery({
     input: createGetRoleInput(tenant, roleName ?? ""),
-    options: { enabled: !!session && mode === RoleModalMode.EDIT, retry: false },
+    options: {
+      enabled: !!session && mode === RoleModalMode.EDIT,
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    },
   });
   const kindsQuery = useListKindsQuery({
     input: createListKindsInput(),
     options: { enabled: !!session, retry: false },
   });
 
+  const role = roleQuery.data?.role;
+  const isRoleFresh = roleQuery.isSuccess && !roleQuery.isFetching && !roleQuery.isPaused;
+  if (session && role && isRoleFresh && freshSession !== session) {
+    setFreshSession(session);
+  }
+
   if (!session) {
     return null;
   }
 
-  const role = roleQuery.data?.role;
   const kinds = kindsQuery.data?.kinds;
   const error = roleQuery.error ?? kindsQuery.error;
 
-  if (error || !kinds || (mode === RoleModalMode.EDIT && !role)) {
+  if (error || !kinds || (mode === RoleModalMode.EDIT && freshSession !== session)) {
     const isNotFound = isNotFoundError(error);
     return (
       <Modal

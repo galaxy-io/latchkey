@@ -16,6 +16,23 @@ func init() {
 	cobra.EnableCommandSorting = false
 }
 
+// needsNoContext annotates a command that works on a database itself, so
+// it runs without contexts.yaml.
+const needsNoContext = "needs-no-context"
+
+// needsContext reports whether cmd reads contexts.yaml. Commands marked
+// needsNoContext do not, nor do cobra's own help and completion commands.
+func needsContext(cmd *cobra.Command) bool {
+	if _, ok := cmd.Annotations[needsNoContext]; ok {
+		return false
+	}
+	switch cmd.Name() {
+	case "help", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+		return false
+	}
+	return cmd.Parent() == nil || cmd.Parent().Name() != "completion"
+}
+
 func (a *cliApp) rootCommand() *cobra.Command {
 	var layout string
 	root := &cobra.Command{
@@ -26,6 +43,9 @@ func (a *cliApp) rootCommand() *cobra.Command {
 		// --layout wins over LATCHKEY_LAYOUT, so only the one in effect is
 		// parsed.
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if a.contextPathErr != nil && needsContext(cmd) {
+				return a.contextPathErr
+			}
 			value, source := os.Getenv("LATCHKEY_LAYOUT"), "LATCHKEY_LAYOUT"
 			if cmd.Flags().Changed("layout") {
 				value, source = layout, "--layout"
