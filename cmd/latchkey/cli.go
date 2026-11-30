@@ -19,6 +19,9 @@ type cliApp struct {
 	stderr io.Writer
 	// contextPath is contexts.yaml. credentials.yaml sits beside it.
 	contextPath string
+	// contextPathErr is why contextPath could not be found, which stops
+	// every command but those marked needsNoContext.
+	contextPathErr error
 	// contextName is --context, empty for the current context.
 	contextName string
 	layout      style.Layout

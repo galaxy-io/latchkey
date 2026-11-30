@@ -40,6 +40,7 @@ func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 		"concurrent writes":     testConcurrentWrites,
 		"roles":                 testRoles,
 		"role updates":          testRoleUpdates,
+		"role made again":       testRoleRemade,
 		"bindings":              testBindings,
 		"groups":                testGroups,
 		"subjects":              testSubjects,
@@ -527,7 +528,7 @@ func testRoles(t *testing.T, f *fixture) {
 	// Built-in roles cannot change, and the built-in names are taken.
 	f.wantErr(t, datastore.ErrReadOnly, deleteRole(t, "viewer"))
 	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error {
-		_, err := tx.UpdateRole(t.Context(), "viewer", datastore.RoleSpec{})
+		_, err := tx.UpdateRole(t.Context(), "viewer", datastore.RoleSpec{}, "")
 		return err
 	})
 	f.wantErr(t, datastore.ErrNotFound, deleteRole(t, "nope"))
@@ -538,9 +539,14 @@ func testRoleUpdates(t *testing.T, f *fixture) {
 		{KindPattern: f.kind("pipeline"), Action: engine.Update},
 	}}
 	f.mustWrite(t, 1, createRole(t, editor))
+	// update replaces the role's permissions from a fresh read of it.
 	update := func(name string, perms ...engine.Permission) func(datastore.TenantTx) error {
 		return func(tx datastore.TenantTx) error {
-			_, err := tx.UpdateRole(t.Context(), name, datastore.RoleSpec{Permissions: perms})
+			read, err := tx.GetRole(t.Context(), name)
+			if err != nil {
+				return err
+			}
+			_, err = tx.UpdateRole(t.Context(), name, datastore.RoleSpec{Permissions: perms}, read.ETag())
 			return err
 		}
 	}
@@ -559,6 +565,51 @@ func testRoleUpdates(t *testing.T, f *fixture) {
 		}
 	}
 	f.wantErr(t, datastore.ErrNotFound, update("nope", updated...))
+
+	// An update is refused unless it carries the etag of the role as it is
+	// now. Two edits made from one read: the first lands, and the second,
+	// which would undo it unseen, does not.
+	var read datastore.Role
+	f.mustWrite(t, 0, func(tx datastore.TenantTx) error {
+		var err error
+		read, err = tx.GetRole(t.Context(), editor.Name)
+		return err
+	})
+	edit := func(description, etag string, perms ...engine.Permission) func(datastore.TenantTx) error {
+		return func(tx datastore.TenantTx) error {
+			_, err := tx.UpdateRole(t.Context(), editor.Name, datastore.RoleSpec{Description: description, Permissions: perms}, etag)
+			return err
+		}
+	}
+	var first datastore.Role
+	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
+		var err error
+		first, err = tx.UpdateRole(t.Context(), editor.Name, datastore.RoleSpec{Description: "first", Permissions: updated}, read.ETag())
+		return err
+	})
+	if first.ETag() == read.ETag() {
+		t.Error("a role's etag did not change with its description")
+	}
+	f.wantErr(t, datastore.ErrStale, edit("second", read.ETag(), updated[0]))
+	f.wantErr(t, datastore.ErrInvalid, edit("second", "", updated[0]))
+	// A stale etag is refused even for a change that would alter nothing.
+	f.wantErr(t, datastore.ErrStale, edit("first", read.ETag(), updated...))
+	// The etag the update returned is the role's now, and its permissions
+	// count toward it, in any order.
+	f.mustWrite(t, 1, edit("first", first.ETag(), updated[0]))
+	narrowed := datastore.Role{Role: engine.Role{ID: first.ID, Permissions: updated[:1]}, Description: "first"}
+	if narrowed.ETag() == first.ETag() {
+		t.Error("a role's etag did not change with its permissions")
+	}
+	reordered := datastore.Role{Role: engine.Role{ID: first.ID, Permissions: []engine.Permission{updated[1], updated[0]}}, Description: "first"}
+	if reordered.ETag() != first.ETag() {
+		t.Error("a role's etag changed with the order of its permissions")
+	}
+	// No permissions read the same however a backend returns them.
+	if none := (datastore.Role{Role: engine.Role{Permissions: []engine.Permission{}}}); none.ETag() != (datastore.Role{}).ETag() {
+		t.Error("a role with no permissions has two etags")
+	}
+	f.mustWrite(t, 1, edit("", narrowed.ETag(), updated...))
 
 	// A role with bindings cannot be deleted. A binding its role stops
 	// granting on stays, and creating it again still returns it.
@@ -586,6 +637,35 @@ func testRoleUpdates(t *testing.T, f *fixture) {
 		return tx.DeleteRole(t.Context(), editor.Name)
 	})
 	f.wantErr(t, datastore.ErrNotFound, deleteRole(t, editor.Name))
+}
+
+// A role deleted and made again as it was is another role, so an edit begun
+// on the first is refused on the second.
+func testRoleRemade(t *testing.T, f *fixture) {
+	spec := datastore.RoleSpec{Name: "Remade", Description: "as it was", Permissions: []engine.Permission{
+		{KindPattern: f.kind("pipeline"), Action: engine.Read},
+	}}
+	var old, remade datastore.Role
+	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
+		var err error
+		old, err = tx.CreateRole(t.Context(), spec)
+		return err
+	})
+	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
+		if err := tx.DeleteRole(t.Context(), spec.Name); err != nil {
+			return err
+		}
+		var err error
+		remade, err = tx.CreateRole(t.Context(), spec)
+		return err
+	})
+	if remade.ETag() == old.ETag() {
+		t.Error("a role made again has the etag of the one it replaced")
+	}
+	f.wantErr(t, datastore.ErrStale, func(tx datastore.TenantTx) error {
+		_, err := tx.UpdateRole(t.Context(), spec.Name, datastore.RoleSpec{Description: "edited"}, old.ETag())
+		return err
+	})
 }
 
 func testBindings(t *testing.T, f *fixture) {
@@ -827,7 +907,7 @@ func testTenantIsolation(t *testing.T, f *fixture) {
 		"bind their group":  {createBinding(t, datastore.BindingSpec{Role: "viewer", MemberType: engine.MemberGroup, MemberID: group.ID}), datastore.ErrInvalid},
 		"delete their role": {deleteRole(t, "theirs"), datastore.ErrNotFound},
 		"update their role": {func(tx datastore.TenantTx) error {
-			_, err := tx.UpdateRole(t.Context(), "theirs", datastore.RoleSpec{})
+			_, err := tx.UpdateRole(t.Context(), "theirs", datastore.RoleSpec{}, "")
 			return err
 		}, datastore.ErrNotFound},
 		"delete their binding": {func(tx datastore.TenantTx) error { return tx.DeleteBinding(t.Context(), binding.ID) }, datastore.ErrNotFound},

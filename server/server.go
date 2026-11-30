@@ -71,6 +71,8 @@ type Server struct {
 	// maxStaleness is how long the snapshot may go unconfirmed before
 	// AuthorizationService answers Unavailable.
 	maxStaleness time.Duration
+	// auditInterval is how often Run maintains the audit log.
+	auditInterval time.Duration
 }
 
 // Option configures a Server.
@@ -97,6 +99,9 @@ const (
 	maxRequestBytes = 4 << 20
 	// defaultMaxStaleness is WithMaxStaleness's default.
 	defaultMaxStaleness = 5 * time.Minute
+	// auditInterval is a Server's default auditInterval. Partitions exist
+	// two months ahead, so a missed day costs nothing.
+	auditInterval = 24 * time.Hour
 )
 
 // New records the configured domain owners and database roles in the
@@ -135,6 +140,7 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 		pollInterval:   pollInterval,
 		refreshTimeout: refreshTimeout,
 		maxStaleness:   defaultMaxStaleness,
+		auditInterval:  auditInterval,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -160,13 +166,40 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 }
 
 // Run does the server's background work until ctx ends: it keeps the
-// snapshot current and saves just-in-time users. It returns once both have
-// stopped.
+// snapshot current, saves just-in-time users and maintains the audit log.
+// It returns once all three have stopped.
 func (s *Server) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { s.poll(ctx) })
 	wg.Go(func() { s.jit.run(ctx) })
+	wg.Go(func() { s.maintainAudit(ctx) })
 	wg.Wait()
+}
+
+// maintainAudit gives the audit log's months their partitions, at start and
+// every auditInterval, for a store whose log needs it. It is one goroutine
+// that ends with ctx, and each run is bounded by refreshTimeout. A failed
+// run is logged and left to the next one.
+func (s *Server) maintainAudit(ctx context.Context) {
+	m, ok := s.store.(datastore.AuditMaintainer)
+	if !ok {
+		return
+	}
+	ticker := time.NewTicker(s.auditInterval)
+	defer ticker.Stop()
+	for {
+		runCtx, cancel := context.WithTimeout(ctx, s.refreshTimeout)
+		err := m.MaintainAudit(runCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "audit log upkeep failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // poll keeps the snapshot current. Every pollInterval it reads every

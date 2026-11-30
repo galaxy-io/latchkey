@@ -2,8 +2,10 @@ package contexts
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -178,5 +180,71 @@ func TestLoadRefusesUnknownFields(t *testing.T) {
 	}
 	if _, err := registry.List(); err != nil {
 		t.Fatalf("a trailing separator was refused: %v", err)
+	}
+}
+
+// Changes made at once, each by its own process, all take effect: no
+// write puts back or drops what another changed.
+func TestWritesAtOnceLoseNothing(t *testing.T) {
+	_, store := testRegistry(t)
+	const writers = 24
+	at := func(write func(*Registry, int) error) {
+		t.Helper()
+		var wg sync.WaitGroup
+		errs := make([]error, writers)
+		for i := range writers {
+			wg.Go(func() { errs[i] = write(NewRegistry(store), i) })
+		}
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	names := func() []string {
+		t.Helper()
+		all, err := NewRegistry(store).List()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range all {
+			out = append(out, c.Name)
+		}
+		return out
+	}
+	at(func(r *Registry, i int) error {
+		if i%2 == 0 {
+			return r.Set(fmt.Sprintf("old-%d", i), prod)
+		}
+		_, err := r.SetAndUse(fmt.Sprintf("old-%d", i), prod)
+		return err
+	})
+	if got := names(); len(got) != writers {
+		t.Fatalf("%d of %d contexts were kept: %v", len(got), writers, got)
+	}
+	at(func(r *Registry, i int) error { return r.Rename(fmt.Sprintf("old-%d", i), fmt.Sprintf("new-%d", i)) })
+	for _, name := range names() {
+		if len(names()) != writers || name[:4] != "new-" {
+			t.Fatalf("after renaming every context at once: %v", names())
+		}
+	}
+	// Every other context is deleted while one is selected over and over.
+	if _, err := NewRegistry(store).Use("new-0"); err != nil {
+		t.Fatal(err)
+	}
+	at(func(r *Registry, i int) error {
+		if i == 0 {
+			return nil
+		}
+		if err := r.Delete(fmt.Sprintf("new-%d", i)); err != nil {
+			return err
+		}
+		_, err := r.Use("new-0")
+		return err
+	})
+	if got := names(); len(got) != 1 || got[0] != "new-0" {
+		t.Fatalf("after deleting every context but one at once: %v", got)
 	}
 }

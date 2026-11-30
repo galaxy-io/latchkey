@@ -3,8 +3,10 @@ package auth
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -120,5 +122,41 @@ func TestExpiry(t *testing.T) {
 				t.Fatalf("Expiry(%q) reported an expiry", token)
 			}
 		})
+	}
+}
+
+// Logins and logouts that overlap, each from its own process, all take
+// effect: no write puts back or drops what another changed.
+func TestStoreWritesAtOnceLoseNothing(t *testing.T) {
+	s := testStore(t)
+	const writers = 24
+	at := func(prefix string, write func(Store, string) error) {
+		t.Helper()
+		var wg sync.WaitGroup
+		errs := make([]error, writers)
+		for i := range writers {
+			wg.Go(func() { errs[i] = write(Store{Path: s.Path}, fmt.Sprintf("%s-%d", prefix, i)) })
+		}
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	put := func(s Store, name string) error { return s.Put(name, Profile{Token: "token"}) }
+	at("old", put)
+	var wg sync.WaitGroup
+	wg.Go(func() { at("new", put) })
+	wg.Go(func() { at("old", Store.Delete) })
+	wg.Wait()
+	doc, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range writers {
+		if _, ok := doc.Profiles[fmt.Sprintf("new-%d", i)]; !ok || len(doc.Profiles) != writers {
+			t.Fatalf("after %d puts and %d deletes at once the store holds %d profiles, new-%d among them: %v", writers, writers, len(doc.Profiles), i, ok)
+		}
 	}
 }

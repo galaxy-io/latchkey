@@ -22,6 +22,9 @@ export const ROLE_MODAL_MODE_TO_ERROR_HEADER_MAP: Record<RoleModalMode, string> 
   [RoleModalMode.EDIT]: "Save failed",
 };
 
+export const ROLE_MODAL_STALE_DESCRIPTION =
+  "This role changed since you opened it. Close it and open it again to edit the latest.";
+
 export const ROLE_MODAL_UNREGISTERED_HEADER = "No longer registered";
 
 export const ROLE_MODAL_UNREGISTERED_TOOLTIP =

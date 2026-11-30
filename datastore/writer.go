@@ -1,8 +1,13 @@
 package datastore
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/galaxy-io/latchkey/engine"
@@ -16,6 +21,7 @@ var (
 	ErrInUse     = errors.New("datastore: in use")         // FailedPrecondition: roles or bindings still depend on it
 	ErrReadOnly  = errors.New("datastore: read only")      // FailedPrecondition: built in, or managed by directory sync
 	ErrLastAdmin = errors.New("datastore: last admin")     // FailedPrecondition: the write would leave the tenant with no Admin
+	ErrStale     = errors.New("datastore: stale")          // Aborted: what the caller read has changed since
 	ErrNotOwner  = errors.New("datastore: not the owner")  // PermissionDenied: not the stored owner of the domain
 )
 
@@ -63,10 +69,12 @@ type TenantTx interface {
 	// ErrInvalid for a permission on an unknown, retired, admin-only or
 	// latchkey kind.
 	CreateRole(ctx context.Context, r RoleSpec) (Role, error)
-	// UpdateRole replaces a custom role's description and permissions; it
-	// does not rename. ErrReadOnly for a built-in role. A resource binding
-	// the new permissions grant nothing on stays, and denies.
-	UpdateRole(ctx context.Context, name string, r RoleSpec) (Role, error)
+	// UpdateRole replaces a custom role's description and permissions. It
+	// does not rename. ErrReadOnly for a built-in role, ErrInvalid for an
+	// empty etag, and ErrStale unless etag is the role's ETag, so an update
+	// made from an old read is refused. A resource binding the new
+	// permissions grant nothing on stays, and denies.
+	UpdateRole(ctx context.Context, name string, r RoleSpec, etag string) (Role, error)
 	// DeleteRole returns ErrReadOnly for a built-in role, and ErrInUse while
 	// the role has bindings.
 	DeleteRole(ctx context.Context, name string) error
@@ -174,6 +182,23 @@ type RoleSpec struct {
 type Role struct {
 	engine.Role
 	Description string
+}
+
+// ETag names the role and its description and permissions, in any order,
+// so a caller can tell whether the role is still the one it read. A role
+// deleted and made again under the same name is another role.
+func (r Role) ETag() string {
+	perms := append([]engine.Permission{}, r.Permissions...) // never nil, so no permissions always reads the same
+	slices.SortFunc(perms, func(a, b engine.Permission) int {
+		return cmp.Or(cmp.Compare(a.KindPattern, b.KindPattern), cmp.Compare(a.Action, b.Action))
+	})
+	// Marshaling strings and structs of strings cannot fail.
+	content, _ := json.Marshal(struct {
+		ID, Description string
+		Permissions     []engine.Permission
+	}{r.ID, r.Description, perms})
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:8])
 }
 
 // BindingSpec is a binding to write. Empty Kind and ResourceID mean tenant scope.

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/galaxy-io/latchkey/cmd/internal/cli/lockfile"
 )
 
 // Sentinel errors separate "no credentials" from a damaged store, so the
@@ -68,6 +70,11 @@ func (s Store) Put(name string, profile Profile) error {
 	if profile.Token == "" {
 		return fmt.Errorf("%w: %s needs a token", ErrProfileInvalid, name)
 	}
+	unlock, err := lockfile.Lock(s.Path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	doc, err := s.Load()
 	if err != nil {
 		return err
@@ -78,6 +85,11 @@ func (s Store) Put(name string, profile Profile) error {
 
 // Delete removes a profile. Deleting an absent profile is not an error.
 func (s Store) Delete(name string) error {
+	unlock, err := lockfile.Lock(s.Path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	doc, err := s.Load()
 	if err != nil {
 		return err

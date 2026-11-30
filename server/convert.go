@@ -30,6 +30,8 @@ func apiError(ctx context.Context, err error) error {
 		code = connect.CodeFailedPrecondition
 	case errors.Is(err, datastore.ErrNotOwner):
 		code = connect.CodePermissionDenied
+	case errors.Is(err, datastore.ErrStale):
+		code = connect.CodeAborted
 	case errors.Is(err, context.Canceled):
 		code = connect.CodeCanceled
 	case errors.Is(err, context.DeadlineExceeded):

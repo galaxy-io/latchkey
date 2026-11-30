@@ -84,7 +84,10 @@ type Role struct {
 	// For built-in roles, computed from the registered kinds as the answering
 	// server last loaded them, the same ones its checks use. Just after a kind
 	// changes on another server, this can briefly lag.
-	Permissions   []*Permission `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	Permissions []*Permission `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	// Names the role's description and permissions as they are now, and
+	// changes when either does. Empty for a built-in role.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,6 +148,13 @@ func (x *Role) GetPermissions() []*Permission {
 		return x.Permissions
 	}
 	return nil
+}
+
+func (x *Role) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 type ListRolesRequest struct {
@@ -490,7 +500,11 @@ type UpdateRoleRequest struct {
 	Role        string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
 	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	// Replaces the role's permissions.
-	Permissions   []*Permission `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	Permissions []*Permission `protobuf:"bytes,4,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	// The etag of the role as the caller read it. ABORTED if the role has
+	// changed since, so an update never undoes one it did not see.
+	// INVALID_ARGUMENT if empty.
+	Etag          string `protobuf:"bytes,5,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -551,6 +565,13 @@ func (x *UpdateRoleRequest) GetPermissions() []*Permission {
 		return x.Permissions
 	}
 	return nil
+}
+
+func (x *UpdateRoleRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 type UpdateRoleResponse struct {
@@ -709,12 +730,13 @@ const file_latchkey_v1_roles_proto_rawDesc = "" +
 	"\n" +
 	"Permission\x12!\n" +
 	"\fkind_pattern\x18\x01 \x01(\tR\vkindPattern\x12+\n" +
-	"\x06action\x18\x02 \x01(\x0e2\x13.latchkey.v1.ActionR\x06action\"\x91\x01\n" +
+	"\x06action\x18\x02 \x01(\x0e2\x13.latchkey.v1.ActionR\x06action\"\xa5\x01\n" +
 	"\x04Role\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x18\n" +
 	"\abuiltin\x18\x03 \x01(\bR\abuiltin\x129\n" +
-	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\"j\n" +
+	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"j\n" +
 	"\x10ListRolesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12>\n" +
 	"\n" +
@@ -739,12 +761,13 @@ const file_latchkey_v1_roles_proto_rawDesc = "" +
 	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\"W\n" +
 	"\x12CreateRoleResponse\x12%\n" +
 	"\x04role\x18\x01 \x01(\v2\x11.latchkey.v1.RoleR\x04role\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision\"\x9c\x01\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\"\xb0\x01\n" +
 	"\x11UpdateRoleRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x129\n" +
-	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\"W\n" +
+	"\vpermissions\x18\x04 \x03(\v2\x17.latchkey.v1.PermissionR\vpermissions\x12\x12\n" +
+	"\x04etag\x18\x05 \x01(\tR\x04etag\"W\n" +
 	"\x12UpdateRoleResponse\x12%\n" +
 	"\x04role\x18\x01 \x01(\v2\x11.latchkey.v1.RoleR\x04role\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\"?\n" +

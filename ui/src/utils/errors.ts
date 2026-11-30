@@ -6,3 +6,5 @@ export const getErrorMessage = (error: unknown, fallback: string) => {
 };
 
 export const isNotFoundError = (error: unknown) => ConnectError.from(error).code === Code.NotFound;
+
+export const isAbortedError = (error: unknown) => ConnectError.from(error).code === Code.Aborted;

@@ -30,6 +30,7 @@ export const createRoleModalState = (role: Role): RoleModalState => ({
   name: role.name,
   description: role.description,
   permissionKeys: role.permissions.map((p) => createPermissionKey(p.kindPattern, p.action)).sort(),
+  etag: role.etag,
 });
 
 export const hasRoleModalChanges = (state: RoleModalState, initial: RoleModalState) =>
