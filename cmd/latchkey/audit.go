@@ -104,7 +104,8 @@ On Postgres, connect as latchkey_owner with the password in PGPASSWORD. The
 log is kept by month, so the months, in UTC, that ended before the cutoff's
 month are dropped whole. On SQLite, every entry older than the cutoff is
 deleted, which needs write access to the file.`,
-		Args: cobra.NoArgs,
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{needsNoContext: ""},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			before, err := parseBack("older-than", olderThan, time.Now())
 			if err != nil {

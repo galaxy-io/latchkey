@@ -16,12 +16,10 @@ func main() {
 }
 
 func runMain() int {
+	// A command that needs no context still runs where there is no home
+	// directory to keep one in.
 	path, err := defaultContextPath()
-	if err != nil {
-		printCLIError(err)
-		return 1
-	}
-	cli := &cliApp{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, contextPath: path}
+	cli := &cliApp{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, contextPath: path, contextPathErr: err}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	if err := cli.run(ctx, os.Args[1:]); err != nil {

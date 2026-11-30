@@ -184,8 +184,9 @@ type Role struct {
 	Description string
 }
 
-// ETag names the role's description and permissions, in any order, so a
-// caller can tell whether the role is still the one it read.
+// ETag names the role and its description and permissions, in any order,
+// so a caller can tell whether the role is still the one it read. A role
+// deleted and made again under the same name is another role.
 func (r Role) ETag() string {
 	perms := append([]engine.Permission{}, r.Permissions...) // never nil, so no permissions always reads the same
 	slices.SortFunc(perms, func(a, b engine.Permission) int {
@@ -193,9 +194,9 @@ func (r Role) ETag() string {
 	})
 	// Marshaling strings and structs of strings cannot fail.
 	content, _ := json.Marshal(struct {
-		Description string
-		Permissions []engine.Permission
-	}{r.Description, perms})
+		ID, Description string
+		Permissions     []engine.Permission
+	}{r.ID, r.Description, perms})
 	sum := sha256.Sum256(content)
 	return hex.EncodeToString(sum[:8])
 }

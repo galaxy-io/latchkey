@@ -83,6 +83,8 @@ func TestBindingsRefuseBadArguments(t *testing.T) {
 		args []string
 		want string
 	}{
+		{[]string{"bindings", "add", "", "user:alice"}, "the role is empty"},
+		{[]string{"bindings", "remove", "", "user:alice", "--force"}, "the role is empty"},
 		{[]string{"bindings", "add", "editor", "alice"}, "user:<id>, service:<id> or group:<name>"},
 		{[]string{"bindings", "add", "editor", "group:"}, "user:<id>, service:<id> or group:<name>"},
 		{[]string{"bindings", "add", "editor", "user:alice", "filament.pipeline"}, "a resource needs a kind and an id"},

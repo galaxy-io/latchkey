@@ -19,7 +19,8 @@ func (a *cliApp) exportCommand() *cobra.Command {
 		Short: "Move an embedded install's SQLite file into a Postgres service",
 		Long: "Copy every tenant, kind and audit entry from an embedded install's latchkey.db into a " +
 			"Postgres database that has install.sql applied and is migrated. Stop the product first.",
-		Args: cobra.NoArgs,
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{needsNoContext: ""},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, ok := strings.CutPrefix(from, "sqlite:")
 			if !ok || path == "" {

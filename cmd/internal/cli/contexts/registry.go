@@ -15,6 +15,8 @@ import (
 	"sort"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/galaxy-io/latchkey/cmd/internal/cli/lockfile"
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -103,6 +105,11 @@ func (r *Registry) Set(name string, target Target) error {
 	if err := validate(name, target); err != nil {
 		return err
 	}
+	unlock, err := lockfile.Lock(r.store.Path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	doc, err := r.load()
 	if err != nil {
 		return err
@@ -117,6 +124,11 @@ func (r *Registry) SetAndUse(name string, target Target) (NamedTarget, error) {
 	if err := validate(name, target); err != nil {
 		return NamedTarget{}, err
 	}
+	unlock, err := lockfile.Lock(r.store.Path)
+	if err != nil {
+		return NamedTarget{}, err
+	}
+	defer unlock()
 	doc, err := r.load()
 	if err != nil {
 		return NamedTarget{}, err
@@ -132,6 +144,11 @@ func (r *Registry) SetAndUse(name string, target Target) (NamedTarget, error) {
 // Rename moves a context to a new name, carrying the current selection
 // with it.
 func (r *Registry) Rename(oldName, newName string) error {
+	unlock, err := lockfile.Lock(r.store.Path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	doc, err := r.load()
 	if err != nil {
 		return err
@@ -156,6 +173,11 @@ func (r *Registry) Rename(oldName, newName string) error {
 
 // Delete removes a context. The current selection cannot be deleted.
 func (r *Registry) Delete(name string) error {
+	unlock, err := lockfile.Lock(r.store.Path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	doc, err := r.load()
 	if err != nil {
 		return err
@@ -172,6 +194,11 @@ func (r *Registry) Delete(name string) error {
 
 // Use persists name as the active context.
 func (r *Registry) Use(name string) (NamedTarget, error) {
+	unlock, err := lockfile.Lock(r.store.Path)
+	if err != nil {
+		return NamedTarget{}, err
+	}
+	defer unlock()
 	doc, err := r.load()
 	if err != nil {
 		return NamedTarget{}, err

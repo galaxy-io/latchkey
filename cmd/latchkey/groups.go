@@ -133,7 +133,7 @@ func (a *cliApp) groupsDeleteCommand() *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "delete <group>",
-		Short: "Delete a group and its bindings",
+		Short: "Delete a group, once its bindings are removed",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, tenant, err := a.tenantSession()
@@ -144,7 +144,7 @@ func (a *cliApp) groupsDeleteCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if ok, err := a.confirmDelete(force, fmt.Sprintf("Delete group %q and its bindings?", group.GetName())); err != nil || !ok {
+			if ok, err := a.confirmDelete(force, fmt.Sprintf("Delete group %q?", group.GetName())); err != nil || !ok {
 				return err
 			}
 			req := &latchkeyv1.DeleteGroupRequest{Tenant: tenant, GroupId: group.GetId()}
