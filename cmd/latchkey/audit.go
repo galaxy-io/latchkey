@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -150,6 +151,10 @@ func auditPruner(db string) (func(ctx context.Context, before time.Time) (string
 			deleted, err := store.PruneAudit(ctx, before)
 			return fmt.Sprintf("Pruned %d audit entries from before %s", deleted, before.UTC().Format(time.RFC3339)), err
 		}, nil
+	}
+	// An empty DSN would connect to whatever the PG* environment names.
+	if db == "" {
+		return nil, errors.New("--db is empty")
 	}
 	cfg, err := pgx.ParseConfig(db)
 	if err != nil {
