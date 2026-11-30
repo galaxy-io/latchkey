@@ -574,7 +574,7 @@ func testRoleUpdates(t *testing.T, f *fixture) {
 		read, err = tx.GetRole(t.Context(), editor.Name)
 		return err
 	})
-	edit := func(description string, etag string, perms ...engine.Permission) func(datastore.TenantTx) error {
+	edit := func(description, etag string, perms ...engine.Permission) func(datastore.TenantTx) error {
 		return func(tx datastore.TenantTx) error {
 			_, err := tx.UpdateRole(t.Context(), editor.Name, datastore.RoleSpec{Description: description, Permissions: perms}, etag)
 			return err
