@@ -19,6 +19,23 @@ func TestHelpListsExport(t *testing.T) {
 	}
 }
 
+// Help shows a command's examples and aliases.
+func TestHelpShowsExamplesAndAliases(t *testing.T) {
+	for args, want := range map[string]string{
+		"explain --help": "latchkey explain user:alice filament.pipeline update p1",
+		"context --help": "context, ctx",
+	} {
+		var out bytes.Buffer
+		app := cliApp{stdout: &out, stderr: &out}
+		if err := app.run(context.Background(), strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("latchkey %s missing %q:\n%s", args, want, out.String())
+		}
+	}
+}
+
 // export refuses what it cannot read before it touches either database.
 func TestExportRefusesBadArguments(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "latchkey.db")
