@@ -23,6 +23,7 @@ import {
   ROLE_MODAL_MODE_TO_HEADER_MAP,
   ROLE_MODAL_MODE_TO_SUBMIT_LABEL_MAP,
   ROLE_MODAL_MODE_TO_SUCCESS_HEADER_MAP,
+  ROLE_MODAL_STALE_DESCRIPTION,
 } from "@/pages/roles/components/modal/constants";
 import RolePermissionsInput from "@/pages/roles/components/modal/RolePermissionsInput";
 import { RoleModalMode, type RoleModalState } from "@/pages/roles/components/modal/types";
@@ -36,12 +37,13 @@ import { useLatchkeyTenant } from "@/module/hooks";
 
 import { useCreateRoleMutation, useUpdateRoleMutation } from "@/api/queries/roles";
 
-import { getErrorMessage } from "@/utils/errors";
+import { getErrorMessage, isAbortedError } from "@/utils/errors";
 
 const DEFAULT_STATE: RoleModalState = {
   name: "",
   description: "",
   permissionKeys: [],
+  etag: "",
 };
 
 interface RoleModalContentProps {
@@ -86,7 +88,9 @@ const RoleModalContent: FC<RoleModalContentProps> = ({
     onError: (error: unknown) => {
       toast({
         header: ROLE_MODAL_MODE_TO_ERROR_HEADER_MAP[mode],
-        description: getErrorMessage(error, "Failed to save role"),
+        description: isAbortedError(error)
+          ? ROLE_MODAL_STALE_DESCRIPTION
+          : getErrorMessage(error, "Failed to save role"),
         variant: ToastVariant.ERROR,
       });
     },
@@ -105,7 +109,10 @@ const RoleModalContent: FC<RoleModalContentProps> = ({
       );
       return;
     }
-    updateRole(create(UpdateRoleRequestSchema, { ...fields, role: state.name }), callbacks);
+    updateRole(
+      create(UpdateRoleRequestSchema, { ...fields, role: state.name, etag: initial.etag }),
+      callbacks,
+    );
   };
 
   return (

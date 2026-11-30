@@ -1,16 +1,23 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/cmd/internal/cli/style"
+	"github.com/galaxy-io/latchkey/datastore/postgres"
+	"github.com/galaxy-io/latchkey/datastore/sqlite"
 )
 
 func (a *cliApp) auditCommand() *cobra.Command {
@@ -43,7 +50,7 @@ the instance's log of domains and kinds instead, which needs an operator.`,
 			}
 			var from time.Time
 			if since != "" {
-				if from, err = parseSince(since, time.Now()); err != nil {
+				if from, err = parseBack("since", since, time.Now()); err != nil {
 					return err
 				}
 				req.Since = timestamppb.New(from)
@@ -65,19 +72,99 @@ the instance's log of domains and kinds instead, which needs an operator.`,
 	cmd.Flags().StringVar(&req.Entity, "entity", "", "Show writes to `ENTITY`, such as binding or role")
 	cmd.Flags().BoolVar(&instance, "instance", false, "Read the instance's log instead of the tenant's (operators)")
 	page.addFlags(cmd, "entries")
+	cmd.AddCommand(a.auditPruneCommand())
 	return cmd
 }
 
-// parseSince reads --since as a duration back from now, such as 24h, or an
+// parseBack reads a flag as a duration back from now, such as 24h, or an
 // RFC 3339 time.
-func parseSince(value string, now time.Time) (time.Time, error) {
+func parseBack(flag, value string, now time.Time) (time.Time, error) {
 	if d, err := time.ParseDuration(value); err == nil {
 		return now.Add(-d), nil
 	}
 	if t, err := time.Parse(time.RFC3339, value); err == nil {
 		return t, nil
 	}
-	return time.Time{}, fmt.Errorf("--since must be a duration such as 24h or an RFC 3339 time, not %q", value)
+	return time.Time{}, fmt.Errorf("--%s must be a duration such as 24h or an RFC 3339 time, not %q", flag, value)
+}
+
+// auditPruneCommand works on the database itself, so it takes no context
+// and needs no login.
+func (a *cliApp) auditPruneCommand() *cobra.Command {
+	var (
+		db, olderThan string
+		force         bool
+	)
+	cmd := &cobra.Command{
+		Use:   "prune --db <postgres-dsn|sqlite:path> --older-than <time> [--force]",
+		Short: "Remove old audit entries from the database (operators)",
+		Long: `Remove old audit entries from the database itself.
+
+On Postgres, connect as latchkey_owner with the password in PGPASSWORD. The
+log is kept by month, so the months, in UTC, that ended before the cutoff's
+month are dropped whole. On SQLite, every entry older than the cutoff is
+deleted, which needs write access to the file.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			before, err := parseBack("older-than", olderThan, time.Now())
+			if err != nil {
+				return err
+			}
+			prune, err := auditPruner(db)
+			if err != nil {
+				return err
+			}
+			if ok, err := a.confirmDelete(force, "Remove the audit entries from before "+before.UTC().Format(time.RFC3339)+"?"); err != nil || !ok {
+				return err
+			}
+			pruned, err := prune(cmd.Context(), before)
+			if err != nil {
+				return err
+			}
+			return printSuccess(a.statusWriter(), pruned)
+		},
+	}
+	cmd.Flags().StringVar(&db, "db", "", "The database as `DSN`, a Postgres DSN or sqlite:<path>")
+	cmd.Flags().StringVar(&olderThan, "older-than", "", "Remove entries older than `TIME`, a duration back from now such as 9600h or an RFC 3339 time")
+	cmd.Flags().BoolVar(&force, "force", false, "Prune without confirmation")
+	_ = cmd.MarkFlagRequired("db")
+	_ = cmd.MarkFlagRequired("older-than")
+	return cmd
+}
+
+// auditPruner reads --db and returns what prunes that database's audit log
+// to a cutoff and says what it removed.
+func auditPruner(db string) (func(ctx context.Context, before time.Time) (string, error), error) {
+	if path, ok := strings.CutPrefix(db, "sqlite:"); ok {
+		// Opening would create a missing file.
+		if _, err := os.Stat(path); err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, before time.Time) (string, error) {
+			store, err := sqlite.Open(path)
+			if err != nil {
+				return "", err
+			}
+			defer func() { _ = store.Close() }()
+			deleted, err := store.PruneAudit(ctx, before)
+			return fmt.Sprintf("Pruned %d audit entries from before %s", deleted, before.UTC().Format(time.RFC3339)), err
+		}, nil
+	}
+	cfg, err := pgx.ParseConfig(db)
+	if err != nil {
+		return nil, fmt.Errorf("--db must be a Postgres DSN or sqlite:<path>: %w", err)
+	}
+	return func(ctx context.Context, before time.Time) (string, error) {
+		// A plain connection fails at once when the database, role or
+		// password is wrong, where a Store waits for the database to start.
+		owner := stdlib.OpenDB(*cfg)
+		defer func() { _ = owner.Close() }()
+		months, err := postgres.PruneAudit(ctx, owner, before)
+		if len(months) == 0 {
+			return "No month of audit entries ended before " + before.UTC().Format("2006-01"), err
+		}
+		return "Pruned the audit months " + strings.Join(months, ", "), err
+	}, nil
 }
 
 func (a *cliApp) printAudit(tenant string, resp *latchkeyv1.ListAuditEntriesResponse, command string) error {

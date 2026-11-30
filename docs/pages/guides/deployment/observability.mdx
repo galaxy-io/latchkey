@@ -13,15 +13,20 @@ Every management write lands in the audit log with its actor, the state
 before and after, and the new revision. Membership changes are stored as
 diffs. The table is partitioned by month and indexed by tenant, time and
 actor. A default partition catches any row whose month has
-no partition yet, so an audit write never fails. The runtime keeps future
-months in place with `ensure_audit_partitions()`, which also moves those rows
-into their month. On Postgres, `latchkey audit prune --older-than` drops old
+no partition yet, so an audit write never fails. At start and once a day the
+server keeps the next two months in place with `ensure_audit_partitions()`.
+It also gives any other month with rows in the default partition its own,
+such as the old months `latchkey export` copies in, and moves those rows
+into their month.
+
+`latchkey audit prune` removes old entries. On Postgres it drops whole
 months with owner credentials. On SQLite it deletes old rows and needs write
-access to `latchkey.db`. Retention is a Helm value, 400 days by
-default.
+access to `latchkey.db`. See
+[the CLI](/pages/guides/usage/cli#operator-commands). Retention is a Helm
+value, 400 days by default.
 
 `AuditService.ListAuditEntries` reads the log, newest first. The admin UI
-and the planned `latchkey audit` command read it this way. A tenant's Admin
+and `latchkey audit` read it this way. A tenant's Admin
 reads that tenant's entries, checked in the same transaction as the read, so
 a revoked Admin reads nothing more. An operator reads the instance's entries,
 the writes to domains and kinds, by naming no tenant. Neither reads the

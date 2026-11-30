@@ -21,6 +21,9 @@ message Role {
   // server last loaded them, the same ones its checks use. Just after a kind
   // changes on another server, this can briefly lag.
   repeated Permission permissions = 4;
+  // Names the role's description and permissions as they are now, and
+  // changes when either does. Empty for a built-in role.
+  string etag = 5;
 }
 
 message ListRolesRequest {
@@ -63,6 +66,10 @@ message UpdateRoleRequest {
   string description = 3;
   // Replaces the role's permissions.
   repeated Permission permissions = 4;
+  // The etag of the role as the caller read it. ABORTED if the role has
+  // changed since, so an update never undoes one it did not see.
+  // INVALID_ARGUMENT if empty.
+  string etag = 5;
 }
 
 message UpdateRoleResponse {

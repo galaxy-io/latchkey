@@ -26,6 +26,11 @@ the first as `min_revision` and the second as `min_instance_revision` on a
 later `Check`. List calls page with the same `PaginationRequest`
 and `PaginationResponse` that Filament uses.
 
+A custom role carries an `etag` that changes with its description and
+permissions. `UpdateRole` replaces both, so it takes the `etag` the caller
+read and answers `ABORTED` if the role has changed since. Two people editing
+one role never silently undo each other. Read the role again and retry.
+
 The annotations products put on their own protos live in
 `latchkey/v1/options.proto`. See
 [Integrating a product](/pages/guides/usage/integrating).

@@ -176,7 +176,8 @@ Only what is given changes. --allow replaces every permission the role has.`,
 			if err != nil {
 				return err
 			}
-			// UpdateRole replaces both, so what is not given is read first.
+			// UpdateRole replaces both, so what is not given is read first. The
+			// read's etag makes the server refuse if the role changes in between.
 			current, err := s.roles().GetRole(cmd.Context(), connect.NewRequest(&latchkeyv1.GetRoleRequest{Tenant: tenant, Role: args[0]}))
 			if err != nil {
 				return s.failed(err)
@@ -184,6 +185,7 @@ Only what is given changes. --allow replaces every permission the role has.`,
 			req := &latchkeyv1.UpdateRoleRequest{
 				Tenant: tenant, Role: args[0],
 				Description: current.Msg.GetRole().GetDescription(), Permissions: current.Msg.GetRole().GetPermissions(),
+				Etag: current.Msg.GetRole().GetEtag(),
 			}
 			if changeDescription {
 				req.Description = description

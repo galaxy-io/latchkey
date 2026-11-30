@@ -67,7 +67,8 @@ type options struct{ dbRole string }
 func WithDBRole(role string) Option { return func(o *options) { o.dbRole = role } }
 
 // Run keeps the snapshot current with writes made elsewhere, such as
-// another replica of the product, and saves new users, until ctx ends.
+// another replica of the product, saves new users and, on Postgres, keeps
+// the audit log's partitions in place, until ctx ends.
 func (l *Latchkey) Run(ctx context.Context) { l.srv.Run(ctx) }
 
 // Mount serves Latchkey's API on mux, for the admin UI and CLI. Every call

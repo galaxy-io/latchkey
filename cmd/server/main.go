@@ -87,9 +87,9 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
-	// Keep the snapshot current and save new users. This outlives the
-	// signal, through the drain and shutdown, and is stopped and waited for
-	// only after them, before the store closes.
+	// Keep the snapshot current, save new users and maintain the audit
+	// log. This outlives the signal, through the drain and shutdown, and is
+	// stopped and waited for only after them, before the store closes.
 	pollCtx, stopPolling := context.WithCancel(context.WithoutCancel(ctx))
 	polled := make(chan struct{})
 	go func() {

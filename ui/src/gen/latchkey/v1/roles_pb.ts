@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file latchkey/v1/roles.proto.
  */
 export const file_latchkey_v1_roles: GenFile = /*@__PURE__*/
-  fileDesc("ChdsYXRjaGtleS92MS9yb2xlcy5wcm90bxILbGF0Y2hrZXkudjEiRwoKUGVybWlzc2lvbhIUCgxraW5kX3BhdHRlcm4YASABKAkSIwoGYWN0aW9uGAIgASgOMhMubGF0Y2hrZXkudjEuQWN0aW9uImgKBFJvbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIPCgdidWlsdGluGAMgASgIEiwKC3Blcm1pc3Npb25zGAQgAygLMhcubGF0Y2hrZXkudjEuUGVybWlzc2lvbiJWChBMaXN0Um9sZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIyCgpwYWdpbmF0aW9uGAIgASgLMh4ubGF0Y2hrZXkudjEuUGFnaW5hdGlvblJlcXVlc3QifAoRTGlzdFJvbGVzUmVzcG9uc2USIAoFcm9sZXMYASADKAsyES5sYXRjaGtleS52MS5Sb2xlEjMKCnBhZ2luYXRpb24YAiABKAsyHy5sYXRjaGtleS52MS5QYWdpbmF0aW9uUmVzcG9uc2USEAoIcmV2aXNpb24YAyABKAQiLgoOR2V0Um9sZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBHJvbGUYAiABKAkiRAoPR2V0Um9sZVJlc3BvbnNlEh8KBHJvbGUYASABKAsyES5sYXRjaGtleS52MS5Sb2xlEhAKCHJldmlzaW9uGAIgASgEInQKEUNyZWF0ZVJvbGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEiwKC3Blcm1pc3Npb25zGAQgAygLMhcubGF0Y2hrZXkudjEuUGVybWlzc2lvbiJHChJDcmVhdGVSb2xlUmVzcG9uc2USHwoEcm9sZRgBIAEoCzIRLmxhdGNoa2V5LnYxLlJvbGUSEAoIcmV2aXNpb24YAiABKAQidAoRVXBkYXRlUm9sZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBHJvbGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLAoLcGVybWlzc2lvbnMYBCADKAsyFy5sYXRjaGtleS52MS5QZXJtaXNzaW9uIkcKElVwZGF0ZVJvbGVSZXNwb25zZRIfCgRyb2xlGAEgASgLMhEubGF0Y2hrZXkudjEuUm9sZRIQCghyZXZpc2lvbhgCIAEoBCIxChFEZWxldGVSb2xlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEcm9sZRgCIAEoCSImChJEZWxldGVSb2xlUmVzcG9uc2USEAoIcmV2aXNpb24YASABKARiBnByb3RvMw", [file_latchkey_v1_common, file_latchkey_v1_pagination]);
+  fileDesc("ChdsYXRjaGtleS92MS9yb2xlcy5wcm90bxILbGF0Y2hrZXkudjEiRwoKUGVybWlzc2lvbhIUCgxraW5kX3BhdHRlcm4YASABKAkSIwoGYWN0aW9uGAIgASgOMhMubGF0Y2hrZXkudjEuQWN0aW9uInYKBFJvbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIPCgdidWlsdGluGAMgASgIEiwKC3Blcm1pc3Npb25zGAQgAygLMhcubGF0Y2hrZXkudjEuUGVybWlzc2lvbhIMCgRldGFnGAUgASgJIlYKEExpc3RSb2xlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEjIKCnBhZ2luYXRpb24YAiABKAsyHi5sYXRjaGtleS52MS5QYWdpbmF0aW9uUmVxdWVzdCJ8ChFMaXN0Um9sZXNSZXNwb25zZRIgCgVyb2xlcxgBIAMoCzIRLmxhdGNoa2V5LnYxLlJvbGUSMwoKcGFnaW5hdGlvbhgCIAEoCzIfLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXNwb25zZRIQCghyZXZpc2lvbhgDIAEoBCIuCg5HZXRSb2xlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEcm9sZRgCIAEoCSJECg9HZXRSb2xlUmVzcG9uc2USHwoEcm9sZRgBIAEoCzIRLmxhdGNoa2V5LnYxLlJvbGUSEAoIcmV2aXNpb24YAiABKAQidAoRQ3JlYXRlUm9sZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLAoLcGVybWlzc2lvbnMYBCADKAsyFy5sYXRjaGtleS52MS5QZXJtaXNzaW9uIkcKEkNyZWF0ZVJvbGVSZXNwb25zZRIfCgRyb2xlGAEgASgLMhEubGF0Y2hrZXkudjEuUm9sZRIQCghyZXZpc2lvbhgCIAEoBCKCAQoRVXBkYXRlUm9sZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBHJvbGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLAoLcGVybWlzc2lvbnMYBCADKAsyFy5sYXRjaGtleS52MS5QZXJtaXNzaW9uEgwKBGV0YWcYBSABKAkiRwoSVXBkYXRlUm9sZVJlc3BvbnNlEh8KBHJvbGUYASABKAsyES5sYXRjaGtleS52MS5Sb2xlEhAKCHJldmlzaW9uGAIgASgEIjEKEURlbGV0ZVJvbGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRyb2xlGAIgASgJIiYKEkRlbGV0ZVJvbGVSZXNwb25zZRIQCghyZXZpc2lvbhgBIAEoBGIGcHJvdG8z", [file_latchkey_v1_common, file_latchkey_v1_pagination]);
 
 /**
  * @generated from message latchkey.v1.Permission
@@ -70,6 +70,14 @@ export type Role = Message<"latchkey.v1.Role"> & {
    * @generated from field: repeated latchkey.v1.Permission permissions = 4;
    */
   permissions: Permission[];
+
+  /**
+   * Names the role's description and permissions as they are now, and
+   * changes when either does. Empty for a built-in role.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**
@@ -253,6 +261,15 @@ export type UpdateRoleRequest = Message<"latchkey.v1.UpdateRoleRequest"> & {
    * @generated from field: repeated latchkey.v1.Permission permissions = 4;
    */
   permissions: Permission[];
+
+  /**
+   * The etag of the role as the caller read it. ABORTED if the role has
+   * changed since, so an update never undoes one it did not see.
+   * INVALID_ARGUMENT if empty.
+   *
+   * @generated from field: string etag = 5;
+   */
+  etag: string;
 };
 
 /**

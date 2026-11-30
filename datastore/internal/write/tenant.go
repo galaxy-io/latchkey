@@ -95,11 +95,17 @@ func (t *tenantTx) CreateRole(ctx context.Context, r datastore.RoleSpec) (_ data
 	return role, nil
 }
 
-func (t *tenantTx) UpdateRole(ctx context.Context, name string, r datastore.RoleSpec) (_ datastore.Role, err error) {
+func (t *tenantTx) UpdateRole(ctx context.Context, name string, r datastore.RoleSpec, etag string) (_ datastore.Role, err error) {
 	defer func() { t.track(err) }()
 	before, err := t.customRole(ctx, name)
 	if err != nil {
 		return datastore.Role{}, err
+	}
+	if etag == "" {
+		return datastore.Role{}, fmt.Errorf("%w: an update needs the etag of role %q as it was read", datastore.ErrInvalid, name)
+	}
+	if before.ETag() != etag {
+		return datastore.Role{}, fmt.Errorf("%w: role %q has changed since it was read", datastore.ErrStale, name)
 	}
 	perms, err := t.checkPermissions(ctx, r.Permissions)
 	if err != nil {

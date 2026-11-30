@@ -10,6 +10,7 @@ export interface RoleModalState {
   name: Role["name"];
   description: Role["description"];
   permissionKeys: string[];
+  etag: Role["etag"];
 }
 
 export interface RolePermissionsInputRow {

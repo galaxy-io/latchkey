@@ -101,8 +101,15 @@ func managementCalls() map[string]managementCall {
 			return err
 		}},
 		"UpdateRole": {true, func(t *testing.T, m *management, token string) error {
+			var etag string
+			m.storeWrite(t, func(tx datastore.TenantTx) error {
+				role, err := tx.GetRole(t.Context(), "editor")
+				etag = role.ETag()
+				return err
+			})
 			_, err := m.roles.UpdateRole(t.Context(), as(token, &latchkeyv1.UpdateRoleRequest{
 				Tenant: "acme", Role: "editor", Description: m.name("described"), Permissions: []*latchkeyv1.Permission{{KindPattern: pipeline, Action: update}},
+				Etag: etag,
 			}))
 			return err
 		}},
@@ -563,6 +570,38 @@ func TestManagementResponses(t *testing.T) {
 		}
 		if _, err := m.roles.GetRole(ctx, as("derek", &latchkeyv1.GetRoleRequest{Tenant: "acme", Role: "nope"})); codeOf(err) != connect.CodeNotFound {
 			t.Errorf("GetRole(nope): %v, want NotFound", err)
+		}
+
+		// Every read of a custom role carries its etag, and a built-in
+		// role, which cannot be updated, has none.
+		if etag := got.Msg.GetRole().GetEtag(); etag == "" || etag != created.Msg.GetRole().GetEtag() || viewer.GetEtag() != "" {
+			t.Fatalf("runner's etag is %q when read and %q when created, and viewer's is %q", etag, created.Msg.GetRole().GetEtag(), viewer.GetEtag())
+		}
+		// Two Admins edit runner from the same read. The first lands. The
+		// second would undo it unseen, so it is refused until it reads again.
+		edit := func(description, etag string) (*connect.Response[latchkeyv1.UpdateRoleResponse], error) {
+			return m.roles.UpdateRole(ctx, as("derek", &latchkeyv1.UpdateRoleRequest{
+				Tenant: "acme", Role: "runner", Description: description, Etag: etag,
+				Permissions: []*latchkeyv1.Permission{{KindPattern: "filament.*", Action: invoke}},
+			}))
+		}
+		read := got.Msg.GetRole().GetEtag()
+		first, err := edit("First", read)
+		if err != nil || first.Msg.GetRole().GetDescription() != "First" || first.Msg.GetRole().GetEtag() == read {
+			t.Fatalf("the first edit = %v, %v, want it applied with a new etag", first, err)
+		}
+		if _, err := edit("Second", read); codeOf(err) != connect.CodeAborted {
+			t.Fatalf("an edit from a stale read: %v, want Aborted", err)
+		}
+		if _, err := edit("Second", ""); codeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("an edit with no etag: %v, want InvalidArgument", err)
+		}
+		again, err := m.roles.GetRole(ctx, as("derek", &latchkeyv1.GetRoleRequest{Tenant: "acme", Role: "runner"}))
+		if err != nil || again.Msg.GetRole().GetDescription() != "First" || again.Msg.GetRole().GetEtag() != first.Msg.GetRole().GetEtag() {
+			t.Fatalf("after the refused edits runner = %v, %v, want the first edit kept", again, err)
+		}
+		if second, err := edit("Second", again.Msg.GetRole().GetEtag()); err != nil || second.Msg.GetRole().GetDescription() != "Second" {
+			t.Fatalf("an edit from a fresh read = %v, %v", second, err)
 		}
 		if _, err := m.roles.CreateRole(ctx, as("derek", &latchkeyv1.CreateRoleRequest{
 			Tenant: "acme", Name: "bad", Permissions: []*latchkeyv1.Permission{{KindPattern: pipeline}},

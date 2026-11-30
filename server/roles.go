@@ -88,7 +88,7 @@ func (r roleService) UpdateRole(ctx context.Context, req *connect.Request[latchk
 	}
 	var role datastore.Role
 	rev, err := r.writeAsAdmin(ctx, req.Msg.GetTenant(), func(tx datastore.TenantTx) error {
-		role, err = tx.UpdateRole(ctx, req.Msg.GetRole(), spec)
+		role, err = tx.UpdateRole(ctx, req.Msg.GetRole(), spec, req.Msg.GetEtag())
 		return err
 	})
 	if err != nil {
@@ -128,6 +128,9 @@ func protoRole(r datastore.Role, kinds map[string]engine.Kind) *latchkeyv1.Role 
 		perms = r.Grants(kinds)
 	}
 	pr := &latchkeyv1.Role{Name: r.Name, Description: r.Description, Builtin: r.Builtin()}
+	if !r.Builtin() {
+		pr.Etag = r.ETag()
+	}
 	for _, p := range perms {
 		pr.Permissions = append(pr.Permissions, &latchkeyv1.Permission{KindPattern: p.KindPattern, Action: actionToProto[p.Action]})
 	}
