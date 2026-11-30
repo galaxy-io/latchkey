@@ -16,7 +16,6 @@ var subjectSources = map[latchkeyv1.SubjectSource]string{
 	latchkeyv1.SubjectSource_SUBJECT_SOURCE_MANUAL:    "Manual",
 	latchkeyv1.SubjectSource_SUBJECT_SOURCE_DIRECTORY: "Directory",
 	latchkeyv1.SubjectSource_SUBJECT_SOURCE_SCIM:      "SCIM",
-	latchkeyv1.SubjectSource_SUBJECT_SOURCE_IMPORT:    "Import",
 }
 
 func (a *cliApp) membersCommand() *cobra.Command {

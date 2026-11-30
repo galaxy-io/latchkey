@@ -151,20 +151,27 @@ rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesRespon
 }
 ```
 
-## Lint in CI
+## Check in CI
 
-The optional `protoc-gen-latchkey` buf plugin fails CI when an RPC has no
-`requires` and no `public: true`, a field path is missing or not a string, a
-requirement names an undeclared kind, or a kind does not start with the
-domain name. It can also write `latchkey.manifest.json` for
-`latchkey register -f`.
+`latchkey.NewRegistration` refuses annotations it cannot enforce, such as an
+RPC with none of `requires`, `public` or `authenticated`, a field path the
+request does not have, a requirement that names an undeclared kind, or a kind
+that does not start with the domain name. A test that builds the product's
+Registration, as [Register at startup](#register-at-startup) does, fails CI
+on any of them without a server.
 
-```yaml
-# buf.gen.yaml, added to the product's existing plugins
-  - local: protoc-gen-latchkey
-    out: api
-    opt: manifest=latchkey.manifest.json
+To check a build against a running Latchkey, write its push to a file and
+dry run it as the domain's owner.
+
+```go
+manifest, err := reg.Manifest() // the push as protobuf JSON, the same bytes for the same push
+if err != nil { log.Fatal(err) }
+err = os.WriteFile("latchkey.manifest.json", manifest, 0o644)
 ```
+
+`latchkey register -f latchkey.manifest.json --dry-run` then lists what the
+push would add, change and retire, and fails if the server would refuse it.
+See [the CLI](/pages/guides/usage/cli#registering-kinds).
 
 ## Register at startup
 

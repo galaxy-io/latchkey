@@ -87,7 +87,7 @@ CREATE TABLE subjects (
   tenant_id      text NOT NULL,
   type           text NOT NULL CHECK (type IN ('user','service')),
   id             text NOT NULL,               -- IdP immutable id
-  source         text NOT NULL CHECK (source IN ('jit','manual','directory','scim','import')),
+  source         text NOT NULL CHECK (source IN ('jit','manual','directory','scim')),
   active         bool NOT NULL DEFAULT true,  -- false => deny everything
   source_version bigint,                      -- newest directory change applied
   display_name   text,
@@ -153,7 +153,7 @@ CREATE TABLE audit_log (
   id           bigserial,
   tenant_id    text,                          -- NULL for instance-level writes (domains, kinds)
   revision     bigint NOT NULL,               -- the tenant's, or the instance's when tenant_id is NULL
-  actor        text NOT NULL,                 -- subject, 'directory', 'import' or an operator
+  actor        text NOT NULL,                 -- subject, 'directory' or an operator
   impersonator text,                          -- the staff member, when acting as the subject
   operation    text NOT NULL,                 -- 'binding.create', 'group.members' (a diff), ...
   before       jsonb,

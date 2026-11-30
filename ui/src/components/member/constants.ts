@@ -17,7 +17,6 @@ export const SUBJECT_SOURCE_TO_LABEL_MAP: Record<SubjectSource, string> = {
   [SubjectSource.MANUAL]: "Manual",
   [SubjectSource.DIRECTORY]: "Directory",
   [SubjectSource.SCIM]: "SCIM",
-  [SubjectSource.IMPORT]: "Import",
 };
 
 export const SUBJECT_SOURCE_TO_READ_ONLY_REASON_MAP: Record<SubjectSource, string | null> = {
@@ -26,7 +25,6 @@ export const SUBJECT_SOURCE_TO_READ_ONLY_REASON_MAP: Record<SubjectSource, strin
   [SubjectSource.MANUAL]: null,
   [SubjectSource.DIRECTORY]: "Edit this member in your identity provider",
   [SubjectSource.SCIM]: "Edit this member in your identity provider",
-  [SubjectSource.IMPORT]: null,
 };
 
 interface MemberStatusDisplay {

@@ -34,6 +34,7 @@ func TestRegistrationPushesTheDomainOption(t *testing.T) {
 	if got := r.push.GetKinds()[0].GetDisplayName(); got != "Thing" {
 		t.Errorf("kind display name = %q", got)
 	}
+	wantManifest(t, r)
 }
 
 // With no option, the push leaves the display empty, which keeps what the

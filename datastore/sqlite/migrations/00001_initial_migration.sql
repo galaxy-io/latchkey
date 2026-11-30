@@ -93,7 +93,7 @@ CREATE TABLE subjects (
   tenant_id      TEXT NOT NULL,
   type           TEXT NOT NULL CHECK (type IN ('user','service')),
   id             TEXT NOT NULL,
-  source         TEXT NOT NULL CHECK (source IN ('jit','manual','directory','scim','import')),
+  source         TEXT NOT NULL CHECK (source IN ('jit','manual','directory','scim')),
   active         INTEGER NOT NULL DEFAULT 1,
   source_version INTEGER,
   display_name   TEXT,

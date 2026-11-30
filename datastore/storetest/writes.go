@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -193,7 +194,7 @@ func checkSamePolicy(t *testing.T, before, after tenantRows) {
 
 // mustInstance runs fn as an instance write and checks it as checkChange
 // does.
-func (f *fixture) mustInstance(t *testing.T, want uint64, fn func(datastore.InstanceTx) error) {
+func (f *fixture) mustInstance(t *testing.T, want uint64, fn func(datastore.InstanceTx) error) uint64 {
 	t.Helper()
 	before, n := f.instanceRevision(t), len(f.audits(t, ""))
 	rev, err := f.s.WriteInstance(t.Context(), actor, fn)
@@ -201,6 +202,7 @@ func (f *fixture) mustInstance(t *testing.T, want uint64, fn func(datastore.Inst
 		t.Fatal(err)
 	}
 	checkChange(t, before, want, rev, f.audits(t, "")[n:])
+	return rev
 }
 
 // instanceErr runs fn as an instance write and checks it fails with want and
@@ -867,12 +869,66 @@ func testUnprovisioned(t *testing.T, f *fixture) {
 func (f *fixture) push(t *testing.T, want uint64, spec datastore.DomainSpec) (changed bool, newest string) {
 	t.Helper()
 	spec.Name = cmp.Or(spec.Name, f.domain)
-	f.mustInstance(t, want, func(tx datastore.InstanceTx) error {
+	var changes []datastore.Change
+	rev := f.mustInstance(t, want, func(tx datastore.InstanceTx) error {
 		var err error
-		changed, newest, err = tx.RegisterDomain(t.Context(), spec)
+		if changed, newest, err = tx.RegisterDomain(t.Context(), spec); err != nil {
+			return err
+		}
+		changes, err = tx.Changes()
 		return err
 	})
+	f.wantAudited(t, want, rev, changes)
 	return changed, newest
+}
+
+// wantAudited checks changes, what a transaction's Changes returned, are
+// the audit entries its commit wrote at rev, in order, and none when the
+// write changed nothing.
+func (f *fixture) wantAudited(t *testing.T, want, rev uint64, changes []datastore.Change) {
+	t.Helper()
+	if want == 0 {
+		if len(changes) != 0 {
+			t.Fatalf("a write that changed nothing reports changes %+v", changes)
+		}
+		return
+	}
+	entries, _, err := f.s.ListInstanceAudit(t.Context(), datastore.AuditFilter{}, datastore.Page{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wrote []datastore.AuditEntry
+	for _, e := range entries {
+		if e.Revision == rev {
+			wrote = append(wrote, e)
+		}
+	}
+	slices.Reverse(wrote) // the log reads newest first
+	if len(changes) != len(wrote) {
+		t.Fatalf("Changes has %d entries, the commit wrote %d", len(changes), len(wrote))
+	}
+	for i, c := range changes {
+		w := wrote[i]
+		if c.Operation != w.Operation || !sameJSON(t, c.Before, w.Before) || !sameJSON(t, c.After, w.After) {
+			t.Errorf("change %d = %s %s -> %s, the commit wrote %s %s -> %s", i, c.Operation, c.Before, c.After, w.Operation, w.Before, w.After)
+		}
+	}
+}
+
+// sameJSON reports whether a and b hold the same JSON value, or both none.
+func sameJSON(t *testing.T, a, b []byte) bool {
+	t.Helper()
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	var x, y any
+	if err := json.Unmarshal(a, &x); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &y); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(x, y)
 }
 
 // pushErr checks registering spec fails with want and changes nothing.
