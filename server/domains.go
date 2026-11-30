@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -25,23 +26,45 @@ func (d domainService) RegisterDomain(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, invalid(err)
 	}
-	var (
-		changed bool
-		newest  string
-	)
-	rev, err := d.writeInstance(ctx, func(tx datastore.InstanceTx) error {
+	resp := &latchkeyv1.RegisterDomainResponse{}
+	push := func(tx datastore.InstanceTx) error {
 		var err error
-		changed, newest, err = tx.RegisterDomain(ctx, spec)
-		return err
-	})
-	if err != nil {
+		if resp.Changed, resp.NewestVersion, err = tx.RegisterDomain(ctx, spec); err != nil {
+			return err
+		}
+		changes, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, c := range changes {
+			change := &latchkeyv1.DomainChange{Operation: c.Operation}
+			if change.Before, err = auditPayload(c.Before); err != nil {
+				return err
+			}
+			if change.After, err = auditPayload(c.After); err != nil {
+				return err
+			}
+			resp.Changes = append(resp.Changes, change)
+		}
+		return nil
+	}
+	if req.Msg.GetValidateOnly() {
+		// The push runs and is checked in full, then rolls back.
+		_, err := d.store.WriteInstance(ctx, actor(ctx), func(tx datastore.InstanceTx) error {
+			if err := push(tx); err != nil {
+				return err
+			}
+			return errValidateOnly
+		})
+		if !errors.Is(err, errValidateOnly) {
+			return nil, apiError(ctx, err)
+		}
+		return connect.NewResponse(resp), nil
+	}
+	if resp.InstanceRevision, err = d.writeInstance(ctx, push); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&latchkeyv1.RegisterDomainResponse{
-		Changed:          changed,
-		NewestVersion:    newest,
-		InstanceRevision: rev,
-	}), nil
+	return connect.NewResponse(resp), nil
 }
 
 // ListDomains reads the store, in name order. Domains decide nothing, so the
@@ -127,6 +150,9 @@ func (d domainService) writeInstance(ctx context.Context, fn func(datastore.Inst
 	d.reloadKinds(ctx, rev)
 	return rev, nil
 }
+
+// errValidateOnly rolls back a validate_only push once it has been checked.
+var errValidateOnly = errors.New("validate only")
 
 // domainSpec reads a push. The store checks names, parents and versions.
 func domainSpec(req *latchkeyv1.RegisterDomainRequest) (datastore.DomainSpec, error) {

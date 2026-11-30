@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -48,6 +49,27 @@ func TestRegistrationOfAValidProduct(t *testing.T) {
 	}
 	if !proto.Equal(r.push, wantPush) {
 		t.Errorf("push = %v, want %v", r.push, wantPush)
+	}
+
+	wantManifest(t, r)
+}
+
+// wantManifest checks the manifest is the whole push, as latchkey register
+// -f reads it, in a form that does not vary between builds: indented by two
+// spaces, with enums by name, ending in a newline.
+func wantManifest(t *testing.T, r *Registration) {
+	t.Helper()
+	manifest, err := r.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := &latchkeyv1.RegisterDomainRequest{}
+	if err := protojson.Unmarshal(manifest, read); err != nil || !proto.Equal(read, r.push) {
+		t.Errorf("manifest reads back as %v, %v, want %v", read, err, r.push)
+	}
+	text := string(manifest)
+	if !strings.HasPrefix(text, "{\n  \"domain\": \"filament\",\n  \"kinds\": [\n    {\n") || !strings.HasSuffix(text, "\n}\n") || !strings.Contains(text, `"ACTION_READ"`) {
+		t.Errorf("manifest is not in its stable form:\n%s", text)
 	}
 }
 
@@ -143,6 +165,7 @@ func TestRegistrationRetires(t *testing.T) {
 	if got := r.push.GetRetiredActions()["filament.run"].GetActions(); !slices.Equal(got, []latchkeyv1.Action{del, invoke}) {
 		t.Errorf("retired actions %v", got)
 	}
+	wantManifest(t, r)
 }
 
 // The options belong to the descriptor, which the whole process shares.

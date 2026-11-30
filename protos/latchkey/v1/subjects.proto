@@ -12,7 +12,6 @@ enum SubjectSource {
   SUBJECT_SOURCE_MANUAL = 2;
   SUBJECT_SOURCE_DIRECTORY = 3;
   SUBJECT_SOURCE_SCIM = 4;
-  SUBJECT_SOURCE_IMPORT = 5;
 }
 
 message SubjectRecord {

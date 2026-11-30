@@ -92,7 +92,6 @@ var subjectSourceToProto = map[datastore.SubjectSource]latchkeyv1.SubjectSource{
 	datastore.SubjectManual:    latchkeyv1.SubjectSource_SUBJECT_SOURCE_MANUAL,
 	datastore.SubjectDirectory: latchkeyv1.SubjectSource_SUBJECT_SOURCE_DIRECTORY,
 	datastore.SubjectSCIM:      latchkeyv1.SubjectSource_SUBJECT_SOURCE_SCIM,
-	datastore.SubjectImport:    latchkeyv1.SubjectSource_SUBJECT_SOURCE_IMPORT,
 }
 
 func protoSubjectRecord(s datastore.Subject) *latchkeyv1.SubjectRecord {

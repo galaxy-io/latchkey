@@ -9,6 +9,7 @@ package latchkeyv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -38,7 +39,10 @@ type RegisterDomainRequest struct {
 	DisplayName string `protobuf:"bytes,6,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	// The product's logo, as Domain.logo_url describes. Empty keeps the stored
 	// one.
-	LogoUrl       string `protobuf:"bytes,7,opt,name=logo_url,json=logoUrl,proto3" json:"logo_url,omitempty"`
+	LogoUrl string `protobuf:"bytes,7,opt,name=logo_url,json=logoUrl,proto3" json:"logo_url,omitempty"`
+	// Check the push as a real one would be checked, report what it would
+	// change, and keep nothing: no write, audit entry or notification.
+	ValidateOnly  bool `protobuf:"varint,8,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -122,15 +126,28 @@ func (x *RegisterDomainRequest) GetLogoUrl() string {
 	return ""
 }
 
+func (x *RegisterDomainRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 type RegisterDomainResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// False for an unchanged push or one older than the newest version seen.
 	Changed bool `protobuf:"varint,1,opt,name=changed,proto3" json:"changed,omitempty"`
-	// The newest version Latchkey has accepted for this domain.
-	NewestVersion    string `protobuf:"bytes,2,opt,name=newest_version,json=newestVersion,proto3" json:"newest_version,omitempty"`
+	// The newest version Latchkey has accepted for this domain, or would
+	// have after a validate_only push.
+	NewestVersion string `protobuf:"bytes,2,opt,name=newest_version,json=newestVersion,proto3" json:"newest_version,omitempty"`
+	// Zero for a validate_only push.
 	InstanceRevision uint64 `protobuf:"varint,3,opt,name=instance_revision,json=instanceRevision,proto3" json:"instance_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// What the push changed, or what a validate_only push would change, in
+	// order. At most two for each kind the push names, and one for the
+	// domain.
+	Changes       []*DomainChange `protobuf:"bytes,4,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegisterDomainResponse) Reset() {
@@ -184,6 +201,77 @@ func (x *RegisterDomainResponse) GetInstanceRevision() uint64 {
 	return 0
 }
 
+func (x *RegisterDomainResponse) GetChanges() []*DomainChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+// One change a push makes to a domain or one of its kinds, as its audit
+// entry records it.
+type DomainChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "kind.upsert" or "domain.display".
+	Operation string `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"`
+	// Unset for a new kind.
+	Before        *structpb.Struct `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"`
+	After         *structpb.Struct `protobuf:"bytes,3,opt,name=after,proto3" json:"after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DomainChange) Reset() {
+	*x = DomainChange{}
+	mi := &file_latchkey_v1_domain_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DomainChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DomainChange) ProtoMessage() {}
+
+func (x *DomainChange) ProtoReflect() protoreflect.Message {
+	mi := &file_latchkey_v1_domain_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DomainChange.ProtoReflect.Descriptor instead.
+func (*DomainChange) Descriptor() ([]byte, []int) {
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DomainChange) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *DomainChange) GetBefore() *structpb.Struct {
+	if x != nil {
+		return x.Before
+	}
+	return nil
+}
+
+func (x *DomainChange) GetAfter() *structpb.Struct {
+	if x != nil {
+		return x.After
+	}
+	return nil
+}
+
 type ListDomainsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Pagination    *PaginationRequest     `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
@@ -193,7 +281,7 @@ type ListDomainsRequest struct {
 
 func (x *ListDomainsRequest) Reset() {
 	*x = ListDomainsRequest{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[2]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -205,7 +293,7 @@ func (x *ListDomainsRequest) String() string {
 func (*ListDomainsRequest) ProtoMessage() {}
 
 func (x *ListDomainsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[2]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -218,7 +306,7 @@ func (x *ListDomainsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDomainsRequest.ProtoReflect.Descriptor instead.
 func (*ListDomainsRequest) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{2}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListDomainsRequest) GetPagination() *PaginationRequest {
@@ -239,7 +327,7 @@ type ListDomainsResponse struct {
 
 func (x *ListDomainsResponse) Reset() {
 	*x = ListDomainsResponse{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[3]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -251,7 +339,7 @@ func (x *ListDomainsResponse) String() string {
 func (*ListDomainsResponse) ProtoMessage() {}
 
 func (x *ListDomainsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[3]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -264,7 +352,7 @@ func (x *ListDomainsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDomainsResponse.ProtoReflect.Descriptor instead.
 func (*ListDomainsResponse) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{3}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListDomainsResponse) GetDomains() []*Domain {
@@ -300,7 +388,7 @@ type ListKindsRequest struct {
 
 func (x *ListKindsRequest) Reset() {
 	*x = ListKindsRequest{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[4]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -312,7 +400,7 @@ func (x *ListKindsRequest) String() string {
 func (*ListKindsRequest) ProtoMessage() {}
 
 func (x *ListKindsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[4]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -325,7 +413,7 @@ func (x *ListKindsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKindsRequest.ProtoReflect.Descriptor instead.
 func (*ListKindsRequest) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{4}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListKindsRequest) GetDomain() string {
@@ -360,7 +448,7 @@ type ListKindsResponse struct {
 
 func (x *ListKindsResponse) Reset() {
 	*x = ListKindsResponse{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[5]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -372,7 +460,7 @@ func (x *ListKindsResponse) String() string {
 func (*ListKindsResponse) ProtoMessage() {}
 
 func (x *ListKindsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[5]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -385,7 +473,7 @@ func (x *ListKindsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKindsResponse.ProtoReflect.Descriptor instead.
 func (*ListKindsResponse) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{5}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListKindsResponse) GetKinds() []*Kind {
@@ -418,7 +506,7 @@ type RetireKindRequest struct {
 
 func (x *RetireKindRequest) Reset() {
 	*x = RetireKindRequest{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[6]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -430,7 +518,7 @@ func (x *RetireKindRequest) String() string {
 func (*RetireKindRequest) ProtoMessage() {}
 
 func (x *RetireKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[6]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -443,7 +531,7 @@ func (x *RetireKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetireKindRequest.ProtoReflect.Descriptor instead.
 func (*RetireKindRequest) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{6}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RetireKindRequest) GetKind() string {
@@ -462,7 +550,7 @@ type RetireKindResponse struct {
 
 func (x *RetireKindResponse) Reset() {
 	*x = RetireKindResponse{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[7]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -474,7 +562,7 @@ func (x *RetireKindResponse) String() string {
 func (*RetireKindResponse) ProtoMessage() {}
 
 func (x *RetireKindResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[7]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -487,7 +575,7 @@ func (x *RetireKindResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetireKindResponse.ProtoReflect.Descriptor instead.
 func (*RetireKindResponse) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{7}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RetireKindResponse) GetInstanceRevision() uint64 {
@@ -506,7 +594,7 @@ type RestoreKindRequest struct {
 
 func (x *RestoreKindRequest) Reset() {
 	*x = RestoreKindRequest{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[8]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +606,7 @@ func (x *RestoreKindRequest) String() string {
 func (*RestoreKindRequest) ProtoMessage() {}
 
 func (x *RestoreKindRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[8]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +619,7 @@ func (x *RestoreKindRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreKindRequest.ProtoReflect.Descriptor instead.
 func (*RestoreKindRequest) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{8}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RestoreKindRequest) GetKind() string {
@@ -550,7 +638,7 @@ type RestoreKindResponse struct {
 
 func (x *RestoreKindResponse) Reset() {
 	*x = RestoreKindResponse{}
-	mi := &file_latchkey_v1_domain_proto_msgTypes[9]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -562,7 +650,7 @@ func (x *RestoreKindResponse) String() string {
 func (*RestoreKindResponse) ProtoMessage() {}
 
 func (x *RestoreKindResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_latchkey_v1_domain_proto_msgTypes[9]
+	mi := &file_latchkey_v1_domain_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -575,7 +663,7 @@ func (x *RestoreKindResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreKindResponse.ProtoReflect.Descriptor instead.
 func (*RestoreKindResponse) Descriptor() ([]byte, []int) {
-	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{9}
+	return file_latchkey_v1_domain_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RestoreKindResponse) GetInstanceRevision() uint64 {
@@ -589,7 +677,7 @@ var File_latchkey_v1_domain_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_domain_proto_rawDesc = "" +
 	"\n" +
-	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x18latchkey/v1/common.proto\x1a\x1clatchkey/v1/pagination.proto\"\x92\x03\n" +
+	"\x18latchkey/v1/domain.proto\x12\vlatchkey.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x18latchkey/v1/common.proto\x1a\x1clatchkey/v1/pagination.proto\"\xb7\x03\n" +
 	"\x15RegisterDomainRequest\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12'\n" +
 	"\x05kinds\x18\x02 \x03(\v2\x11.latchkey.v1.KindR\x05kinds\x12\x18\n" +
@@ -597,14 +685,20 @@ const file_latchkey_v1_domain_proto_rawDesc = "" +
 	"\rretired_kinds\x18\x04 \x03(\tR\fretiredKinds\x12_\n" +
 	"\x0fretired_actions\x18\x05 \x03(\v26.latchkey.v1.RegisterDomainRequest.RetiredActionsEntryR\x0eretiredActions\x12!\n" +
 	"\fdisplay_name\x18\x06 \x01(\tR\vdisplayName\x12\x19\n" +
-	"\blogo_url\x18\a \x01(\tR\alogoUrl\x1aZ\n" +
+	"\blogo_url\x18\a \x01(\tR\alogoUrl\x12#\n" +
+	"\rvalidate_only\x18\b \x01(\bR\fvalidateOnly\x1aZ\n" +
 	"\x13RetiredActionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.latchkey.v1.ActionListR\x05value:\x028\x01\"\x86\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.latchkey.v1.ActionListR\x05value:\x028\x01\"\xbb\x01\n" +
 	"\x16RegisterDomainResponse\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\x12%\n" +
 	"\x0enewest_version\x18\x02 \x01(\tR\rnewestVersion\x12+\n" +
-	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\"T\n" +
+	"\x11instance_revision\x18\x03 \x01(\x04R\x10instanceRevision\x123\n" +
+	"\achanges\x18\x04 \x03(\v2\x19.latchkey.v1.DomainChangeR\achanges\"\x8c\x01\n" +
+	"\fDomainChange\x12\x1c\n" +
+	"\toperation\x18\x01 \x01(\tR\toperation\x12/\n" +
+	"\x06before\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06before\x12-\n" +
+	"\x05after\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x05after\"T\n" +
 	"\x12ListDomainsRequest\x12>\n" +
 	"\n" +
 	"pagination\x18\x01 \x01(\v2\x1e.latchkey.v1.PaginationRequestR\n" +
@@ -649,40 +743,45 @@ func file_latchkey_v1_domain_proto_rawDescGZIP() []byte {
 	return file_latchkey_v1_domain_proto_rawDescData
 }
 
-var file_latchkey_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_latchkey_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_latchkey_v1_domain_proto_goTypes = []any{
 	(*RegisterDomainRequest)(nil),  // 0: latchkey.v1.RegisterDomainRequest
 	(*RegisterDomainResponse)(nil), // 1: latchkey.v1.RegisterDomainResponse
-	(*ListDomainsRequest)(nil),     // 2: latchkey.v1.ListDomainsRequest
-	(*ListDomainsResponse)(nil),    // 3: latchkey.v1.ListDomainsResponse
-	(*ListKindsRequest)(nil),       // 4: latchkey.v1.ListKindsRequest
-	(*ListKindsResponse)(nil),      // 5: latchkey.v1.ListKindsResponse
-	(*RetireKindRequest)(nil),      // 6: latchkey.v1.RetireKindRequest
-	(*RetireKindResponse)(nil),     // 7: latchkey.v1.RetireKindResponse
-	(*RestoreKindRequest)(nil),     // 8: latchkey.v1.RestoreKindRequest
-	(*RestoreKindResponse)(nil),    // 9: latchkey.v1.RestoreKindResponse
-	nil,                            // 10: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
-	(*Kind)(nil),                   // 11: latchkey.v1.Kind
-	(*PaginationRequest)(nil),      // 12: latchkey.v1.PaginationRequest
-	(*Domain)(nil),                 // 13: latchkey.v1.Domain
-	(*PaginationResponse)(nil),     // 14: latchkey.v1.PaginationResponse
-	(*ActionList)(nil),             // 15: latchkey.v1.ActionList
+	(*DomainChange)(nil),           // 2: latchkey.v1.DomainChange
+	(*ListDomainsRequest)(nil),     // 3: latchkey.v1.ListDomainsRequest
+	(*ListDomainsResponse)(nil),    // 4: latchkey.v1.ListDomainsResponse
+	(*ListKindsRequest)(nil),       // 5: latchkey.v1.ListKindsRequest
+	(*ListKindsResponse)(nil),      // 6: latchkey.v1.ListKindsResponse
+	(*RetireKindRequest)(nil),      // 7: latchkey.v1.RetireKindRequest
+	(*RetireKindResponse)(nil),     // 8: latchkey.v1.RetireKindResponse
+	(*RestoreKindRequest)(nil),     // 9: latchkey.v1.RestoreKindRequest
+	(*RestoreKindResponse)(nil),    // 10: latchkey.v1.RestoreKindResponse
+	nil,                            // 11: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
+	(*Kind)(nil),                   // 12: latchkey.v1.Kind
+	(*structpb.Struct)(nil),        // 13: google.protobuf.Struct
+	(*PaginationRequest)(nil),      // 14: latchkey.v1.PaginationRequest
+	(*Domain)(nil),                 // 15: latchkey.v1.Domain
+	(*PaginationResponse)(nil),     // 16: latchkey.v1.PaginationResponse
+	(*ActionList)(nil),             // 17: latchkey.v1.ActionList
 }
 var file_latchkey_v1_domain_proto_depIdxs = []int32{
-	11, // 0: latchkey.v1.RegisterDomainRequest.kinds:type_name -> latchkey.v1.Kind
-	10, // 1: latchkey.v1.RegisterDomainRequest.retired_actions:type_name -> latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
-	12, // 2: latchkey.v1.ListDomainsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
-	13, // 3: latchkey.v1.ListDomainsResponse.domains:type_name -> latchkey.v1.Domain
-	14, // 4: latchkey.v1.ListDomainsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
-	12, // 5: latchkey.v1.ListKindsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
-	11, // 6: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
-	14, // 7: latchkey.v1.ListKindsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
-	15, // 8: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	12, // 0: latchkey.v1.RegisterDomainRequest.kinds:type_name -> latchkey.v1.Kind
+	11, // 1: latchkey.v1.RegisterDomainRequest.retired_actions:type_name -> latchkey.v1.RegisterDomainRequest.RetiredActionsEntry
+	2,  // 2: latchkey.v1.RegisterDomainResponse.changes:type_name -> latchkey.v1.DomainChange
+	13, // 3: latchkey.v1.DomainChange.before:type_name -> google.protobuf.Struct
+	13, // 4: latchkey.v1.DomainChange.after:type_name -> google.protobuf.Struct
+	14, // 5: latchkey.v1.ListDomainsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
+	15, // 6: latchkey.v1.ListDomainsResponse.domains:type_name -> latchkey.v1.Domain
+	16, // 7: latchkey.v1.ListDomainsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
+	14, // 8: latchkey.v1.ListKindsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
+	12, // 9: latchkey.v1.ListKindsResponse.kinds:type_name -> latchkey.v1.Kind
+	16, // 10: latchkey.v1.ListKindsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
+	17, // 11: latchkey.v1.RegisterDomainRequest.RetiredActionsEntry.value:type_name -> latchkey.v1.ActionList
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_domain_proto_init() }
@@ -698,7 +797,7 @@ func file_latchkey_v1_domain_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_latchkey_v1_domain_proto_rawDesc), len(file_latchkey_v1_domain_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

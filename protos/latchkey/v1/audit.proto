@@ -13,7 +13,7 @@ message AuditEntry {
   string tenant = 2;
   // The tenant revision the write produced, or the instance revision.
   uint64 revision = 3;
-  // A subject (user:..., service:...), "directory", "import", "config" or an
+  // A subject (user:..., service:...), "directory", "config" or an
   // operator.
   string actor = 4;
   // The staff member, when acting as the subject.

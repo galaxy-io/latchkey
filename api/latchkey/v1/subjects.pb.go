@@ -30,7 +30,6 @@ const (
 	SubjectSource_SUBJECT_SOURCE_MANUAL    SubjectSource = 2
 	SubjectSource_SUBJECT_SOURCE_DIRECTORY SubjectSource = 3
 	SubjectSource_SUBJECT_SOURCE_SCIM      SubjectSource = 4
-	SubjectSource_SUBJECT_SOURCE_IMPORT    SubjectSource = 5
 )
 
 // Enum value maps for SubjectSource.
@@ -41,7 +40,6 @@ var (
 		2: "SUBJECT_SOURCE_MANUAL",
 		3: "SUBJECT_SOURCE_DIRECTORY",
 		4: "SUBJECT_SOURCE_SCIM",
-		5: "SUBJECT_SOURCE_IMPORT",
 	}
 	SubjectSource_value = map[string]int32{
 		"SUBJECT_SOURCE_UNSPECIFIED": 0,
@@ -49,7 +47,6 @@ var (
 		"SUBJECT_SOURCE_MANUAL":      2,
 		"SUBJECT_SOURCE_DIRECTORY":   3,
 		"SUBJECT_SOURCE_SCIM":        4,
-		"SUBJECT_SOURCE_IMPORT":      5,
 	}
 )
 
@@ -658,14 +655,13 @@ const file_latchkey_v1_subjects_proto_rawDesc = "" +
 	"\x06active\x18\x03 \x01(\bR\x06active\"l\n" +
 	"\x18SetSubjectActiveResponse\x124\n" +
 	"\asubject\x18\x01 \x01(\v2\x1a.latchkey.v1.SubjectRecordR\asubject\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision*\xb4\x01\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision*\x99\x01\n" +
 	"\rSubjectSource\x12\x1e\n" +
 	"\x1aSUBJECT_SOURCE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SUBJECT_SOURCE_JIT\x10\x01\x12\x19\n" +
 	"\x15SUBJECT_SOURCE_MANUAL\x10\x02\x12\x1c\n" +
 	"\x18SUBJECT_SOURCE_DIRECTORY\x10\x03\x12\x17\n" +
-	"\x13SUBJECT_SOURCE_SCIM\x10\x04\x12\x19\n" +
-	"\x15SUBJECT_SOURCE_IMPORT\x10\x05B\xa7\x01\n" +
+	"\x13SUBJECT_SOURCE_SCIM\x10\x04B\xa7\x01\n" +
 	"\x0fcom.latchkey.v1B\rSubjectsProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var (

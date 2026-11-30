@@ -99,6 +99,8 @@ type purgePayload struct {
 	ResourceID string `json:"resource_id"`
 }
 
+// A domain's owner reads kindPayload and domainPayload too, as the changes
+// RegisterDomain returns, so neither may hold what an owner must not see.
 type kindPayload struct {
 	Name           string   `json:"name"`
 	Actions        []string `json:"actions"`
