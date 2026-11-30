@@ -147,8 +147,7 @@ CREATE INDEX bindings_role     ON bindings (role_id);
 -- whose month has no partition yet, so an audit write, including the one
 -- purge_resource makes inside a product's delete, never fails for lack of a
 -- partition. ensure_audit_partitions creates the months ahead and moves rows
--- out of the default, and `latchkey audit prune` drops old months as
--- latchkey_owner.
+-- out of the default, and prune_audit_partitions drops old months.
 CREATE TABLE audit_log (
   id           bigserial,
   tenant_id    text,                          -- NULL for instance-level writes (domains, kinds)
@@ -166,12 +165,13 @@ CREATE INDEX audit_tenant_actor ON audit_log (tenant_id, actor, created_at);
 CREATE TABLE audit_log_default PARTITION OF audit_log DEFAULT;
 REVOKE UPDATE, DELETE ON audit_log, audit_log_default FROM latchkey_app;
 
--- Creates this month's audit partition and the next p_months_ahead, moving
--- any of their rows that landed in the default partition. The runtime calls
--- it at start and daily, and so does `server -migrate`, so a month's
--- partition normally exists long before the month begins. It runs with the
--- owner's rights but does nothing else. Privileges on a partition are its
--- own, so each new one is made append only too.
+-- Creates this month's audit partition and the next p_months_ahead, and one
+-- for any other month with rows in the default partition, such as the old
+-- months `latchkey export` copies in, and moves those rows into their month.
+-- The runtime calls it at start and daily, and so does `server -migrate`, so
+-- a month's partition normally exists long before the month begins. It runs
+-- with the owner's rights but does nothing else. Privileges on a partition
+-- are its own, so each new one is made append only too.
 -- +goose StatementBegin
 CREATE FUNCTION ensure_audit_partitions(p_months_ahead int DEFAULT 2) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
@@ -184,8 +184,12 @@ DECLARE
   part text;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('latchkey.audit_partitions'));
-  FOR i IN 0..p_months_ahead LOOP
-    m := first_month + make_interval(months => i);
+  FOR m IN
+    SELECT generate_series(first_month, first_month + make_interval(months => p_months_ahead), interval '1 month')
+    UNION
+    SELECT date_trunc('month', created_at)::timestamp FROM audit_log_default
+    ORDER BY 1
+  LOOP
     part := 'audit_log_' || to_char(m, 'YYYY_MM');
     CONTINUE WHEN to_regclass(part) IS NOT NULL;
     -- Hold writes to the default while this month's rows move out of it, so
@@ -203,6 +207,43 @@ END $$;
 REVOKE EXECUTE ON FUNCTION ensure_audit_partitions(int) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ensure_audit_partitions(int) TO latchkey_app;
 SELECT ensure_audit_partitions(2);
+
+-- Drops the audit partitions of the months, in UTC, that ended before the
+-- month p_before is in, and returns them as YYYY-MM, oldest first. It
+-- refuses a cutoff that is not a past time. Only the owner of a partition
+-- can drop it, so only latchkey_owner can prune, as `latchkey audit prune`
+-- does. A drop waits for anything reading the log and holds audit writes
+-- behind it, so it gives up after five seconds.
+-- +goose StatementBegin
+CREATE FUNCTION prune_audit_partitions(p_before timestamptz) RETURNS SETOF text
+LANGUAGE plpgsql STRICT
+SET search_path = latchkey, pg_temp
+SET TimeZone = 'UTC'
+SET lock_timeout = '5s'
+AS $$
+DECLARE
+  cutoff text;
+  part text;
+BEGIN
+  IF NOT isfinite(p_before) OR p_before > now() THEN
+    RAISE EXCEPTION 'audit prune cutoff % is not a past time', p_before USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+  cutoff := to_char(date_trunc('month', p_before), 'YYYY_MM');
+  -- Rows in the default partition get their months first, so the old ones
+  -- are dropped with them. It also takes the lock that keeps two runs apart.
+  PERFORM ensure_audit_partitions();
+  FOR part IN
+    SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+     WHERE i.inhparent = 'audit_log'::regclass AND c.relname ~ '^audit_log_[0-9]{4}_[0-9]{2}$'
+     ORDER BY c.relname
+  LOOP
+    CONTINUE WHEN right(part, 7) >= cutoff;
+    EXECUTE format('DROP TABLE %I', part);
+    RETURN NEXT replace(right(part, 7), '_', '-');
+  END LOOP;
+END $$;
+-- +goose StatementEnd
+REVOKE EXECUTE ON FUNCTION prune_audit_partitions(timestamptz) FROM PUBLIC;
 
 -- The only crossing from product code into the latchkey schema: embedded
 -- products call it inside their own delete transaction. NOTIFY is delivered
@@ -241,6 +282,7 @@ REVOKE INSERT, UPDATE, DELETE ON goose_db_version FROM latchkey_app;
 
 -- +goose Down
 DROP FUNCTION purge_resource(text, text, text);
+DROP FUNCTION prune_audit_partitions(timestamptz);
 DROP FUNCTION ensure_audit_partitions(int);
 DROP TABLE audit_log;
 DROP TABLE bindings;

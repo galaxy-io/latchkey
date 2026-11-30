@@ -48,6 +48,14 @@ type Lifecycle interface {
 	Close() error
 }
 
+// AuditMaintainer is a store whose audit log needs regular upkeep. The
+// server runs it at start and daily for a store that has it.
+type AuditMaintainer interface {
+	// MaintainAudit makes sure every month with audit entries, and the
+	// months coming, has its partition.
+	MaintainAudit(ctx context.Context) error
+}
+
 // Reader reads policy for the snapshot.
 //
 // Every method reads in one consistent transaction, so the revisions it

@@ -183,18 +183,18 @@ func TestAuditPages(t *testing.T) {
 	}
 }
 
-func TestParseSince(t *testing.T) {
+func TestParseBack(t *testing.T) {
 	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	for value, want := range map[string]time.Time{
 		"24h":                  now.Add(-24 * time.Hour),
 		"2026-11-01T00:00:00Z": time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 	} {
-		if got, err := parseSince(value, now); err != nil || !got.Equal(want) {
-			t.Errorf("parseSince(%q) = %v, %v, want %v", value, got, err, want)
+		if got, err := parseBack("since", value, now); err != nil || !got.Equal(want) {
+			t.Errorf("parseBack(%q) = %v, %v, want %v", value, got, err, want)
 		}
 	}
-	if _, err := parseSince("yesterday", now); err == nil {
-		t.Error("parseSince(yesterday) succeeded")
+	if _, err := parseBack("since", "yesterday", now); err == nil {
+		t.Error("parseBack(yesterday) succeeded")
 	}
 }
 
