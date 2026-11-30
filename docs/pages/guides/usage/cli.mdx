@@ -114,7 +114,9 @@ ended before the month the cutoff is in, and an entry can outlive the cutoff
 by up to a month. A drop waits for anything reading the log, so the command
 gives up after five seconds rather than hold audit writes behind it, and can
 be run again. SQLite has no roles, so there it needs write access to
-`latchkey.db` and deletes every entry older than the cutoff.
+`latchkey.db` and deletes every entry older than the cutoff. Stop the product
+first. One process owns the file, and a management write the product makes
+at the same moment can fail and need trying again.
 
 ```sh
 PGPASSWORD=... latchkey audit prune --db postgres://latchkey_owner@db/latchkey --older-than 9600h --force

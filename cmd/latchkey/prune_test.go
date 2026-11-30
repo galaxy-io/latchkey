@@ -81,6 +81,7 @@ func TestAuditPrune(t *testing.T) {
 		"no cutoff":         {[]string{"--db", db}, `"older-than" not set`},
 		"another database":  {[]string{"--db", "mysql://db", "--older-than", "24h"}, "--db must be"},
 		"an empty database": {[]string{"--db", "", "--older-than", "24h"}, "--db is empty"},
+		"a blank database":  {[]string{"--db", " \t", "--older-than", "24h"}, "--db is empty"},
 		"a missing file":    {[]string{"--db", "sqlite:" + missing, "--older-than", "24h"}, "nope.db"},
 		"not a time":        {[]string{"--db", db, "--older-than", "yesterday"}, "--older-than must be"},
 		"a future time":     {[]string{"--db", db, "--older-than", "2999-01-01T00:00:00Z"}, "in the future"},

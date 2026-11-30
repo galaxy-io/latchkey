@@ -104,7 +104,8 @@ func (a *cliApp) auditPruneCommand() *cobra.Command {
 On Postgres, connect as latchkey_owner with the password in PGPASSWORD. The
 log is kept by month, so the months, in UTC, that ended before the cutoff's
 month are dropped whole. On SQLite, every entry older than the cutoff is
-deleted, which needs write access to the file.`,
+deleted, which needs write access to the file. Stop the product first, as
+a write it makes at the same moment can fail.`,
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{needsNoContext: ""},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -153,7 +154,7 @@ func auditPruner(db string) (func(ctx context.Context, before time.Time) (string
 		}, nil
 	}
 	// An empty DSN would connect to whatever the PG* environment names.
-	if db == "" {
+	if strings.TrimSpace(db) == "" {
 		return nil, errors.New("--db is empty")
 	}
 	cfg, err := pgx.ParseConfig(db)

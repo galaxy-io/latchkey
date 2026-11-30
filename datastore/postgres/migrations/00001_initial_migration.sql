@@ -229,8 +229,12 @@ BEGIN
     RAISE EXCEPTION 'audit prune cutoff % is not a past time', p_before USING ERRCODE = 'invalid_parameter_value';
   END IF;
   cutoff := to_char(date_trunc('month', p_before), 'YYYY_MM');
+  -- Take the lock that keeps runs apart, then the log and its partitions,
+  -- parent first as a reader does, so a drop cannot deadlock with one.
+  PERFORM pg_advisory_xact_lock(hashtext('latchkey.audit_partitions'));
+  LOCK TABLE audit_log IN ACCESS EXCLUSIVE MODE;
   -- Rows in the default partition get their months first, so the old ones
-  -- are dropped with them. It also takes the lock that keeps two runs apart.
+  -- are dropped with them.
   PERFORM ensure_audit_partitions();
   FOR part IN
     SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
