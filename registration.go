@@ -12,7 +12,9 @@
 package latchkey
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +26,7 @@ import (
 
 	"connectrpc.com/connect"
 	"golang.org/x/mod/semver"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -265,6 +268,25 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	case <-timer.C:
 		return true
 	}
+}
+
+// Manifest is the push as protobuf JSON, the file latchkey register -f
+// reads, so a build's kinds can be checked against a server with --dry-run
+// before it ships. The same push always gives the same bytes, so the file
+// can be committed.
+func (r *Registration) Manifest() ([]byte, error) {
+	raw, err := protojson.Marshal(r.push)
+	if err != nil {
+		return nil, err
+	}
+	// protojson varies its spacing between builds on purpose, and
+	// encoding/json does not.
+	var out bytes.Buffer
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
+		return nil, err
+	}
+	out.WriteByte('\n')
+	return out.Bytes(), nil
 }
 
 // Domain is the domain the registration pushes.

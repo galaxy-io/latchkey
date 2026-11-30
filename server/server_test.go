@@ -348,6 +348,100 @@ func TestRetireAndRestoreKind(t *testing.T) {
 	}
 }
 
+// A validate_only push is checked as a real one is, then kept nowhere: not
+// the kinds, the instance revision or the instance's audit log. It reports
+// the changes the same real push then makes.
+func TestRegisterDomainValidateOnly(t *testing.T) {
+	a := start(t)
+	first := register(t, a, "filament", &latchkeyv1.RegisterDomainRequest{Domain: "filament", Version: "1.0.0", Kinds: filamentKinds()})
+	if got := changeNames(first); !slices.Equal(got, []string{"+filament.pipeline", "+filament.run"}) {
+		t.Fatalf("the first push changed %v, want both kinds new, parent first", got)
+	}
+	auditBefore, err := a.audit.ListAuditEntries(t.Context(), as("ops", &latchkeyv1.ListAuditEntriesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The next build adds a kind, retires an action and names the domain.
+	next := &latchkeyv1.RegisterDomainRequest{
+		Domain: "filament", Version: "1.1.0", DisplayName: "Filament",
+		Kinds:          append(filamentKinds(), &latchkeyv1.Kind{Name: "filament.connection", Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_READ}}),
+		RetiredActions: map[string]*latchkeyv1.ActionList{"filament.pipeline": {Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_INVOKE}}},
+	}
+	next.Kinds[0].Actions = next.Kinds[0].Actions[:4] // all but invoke
+	check := proto.CloneOf(next)
+	check.ValidateOnly = true
+	dry := register(t, a, "filament", check)
+	if !dry.GetChanged() || dry.GetNewestVersion() != "v1.1.0" || dry.GetInstanceRevision() != 0 {
+		t.Fatalf("dry run = %v, want changed at v1.1.0 with no revision", dry)
+	}
+	want := []string{"+filament.connection", "~filament.pipeline", "~filament"}
+	if got := changeNames(dry); !slices.Equal(got, want) {
+		t.Fatalf("dry run changes = %v, want %v", got, want)
+	}
+	pipeline := dry.GetChanges()[1]
+	if before, after := pipeline.GetBefore().AsMap()["actions"].([]any), pipeline.GetAfter().AsMap()["actions"].([]any); len(before) != 5 || len(after) != 4 || slices.Contains(after, any("invoke")) {
+		t.Fatalf("pipeline's actions went from %v to %v, want invoke retired", before, after)
+	}
+	if op := pipeline.GetOperation(); op != "kind.upsert" {
+		t.Fatalf("pipeline's change is a %q, want kind.upsert", op)
+	}
+	list := listKinds(t, a, &latchkeyv1.ListKindsRequest{})
+	if got := names(list.GetKinds()); slices.Contains(got, "filament.connection") || list.GetInstanceRevision() != first.GetInstanceRevision() {
+		t.Fatalf("after a dry run kinds = %v at %d, want them unchanged at %d", got, list.GetInstanceRevision(), first.GetInstanceRevision())
+	}
+	auditAfter, err := a.audit.ListAuditEntries(t.Context(), as("ops", &latchkeyv1.ListAuditEntriesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(auditAfter.Msg.GetEntries()) != len(auditBefore.Msg.GetEntries()) {
+		t.Fatalf("a dry run left %d audit entries", len(auditAfter.Msg.GetEntries())-len(auditBefore.Msg.GetEntries()))
+	}
+	// Nor its version: a real push between the two still counts as newer.
+	if real := register(t, a, "filament", &latchkeyv1.RegisterDomainRequest{Domain: "filament", Version: "1.0.5"}); real.GetNewestVersion() != "v1.0.5" {
+		t.Fatalf("a push of 1.0.5 after a dry run of 1.1.0 = %v, want it the newest", real)
+	}
+	// The real push makes the changes the dry run listed, and no more after.
+	real := register(t, a, "filament", next)
+	if got := changeNames(real); !slices.Equal(got, want) || real.GetInstanceRevision() == 0 {
+		t.Fatalf("the real push changed %v at %d, want %v", got, real.GetInstanceRevision(), want)
+	}
+	if again := register(t, a, "filament", check); again.GetChanged() || len(again.GetChanges()) != 0 {
+		t.Fatalf("a dry run of the same push = %v, want no changes", again)
+	}
+
+	// What a real push is refused for, a dry run is refused for too.
+	_, err = a.domains.RegisterDomain(t.Context(), as("filament", &latchkeyv1.RegisterDomainRequest{
+		Domain: "filament", Version: "1.2.0", ValidateOnly: true,
+		Kinds: []*latchkeyv1.Kind{{Name: "alchemy.flow", Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_READ}}},
+	}))
+	if codeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "alchemy.flow") {
+		t.Fatalf("a dry run of another domain's kind: %v, want InvalidArgument naming it", err)
+	}
+	// And only the owner may make one, as itself.
+	for _, token := range []string{"alchemy", "filament-as-staff"} {
+		_, err = a.domains.RegisterDomain(t.Context(), as(token, &latchkeyv1.RegisterDomainRequest{Domain: "filament", Version: "1.2.0", ValidateOnly: true}))
+		if codeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("a dry run by %s: %v, want PermissionDenied", token, err)
+		}
+	}
+}
+
+// changeNames lists a push's changes as +name for a new entry and ~name for
+// a changed one.
+func changeNames(resp *latchkeyv1.RegisterDomainResponse) []string {
+	var out []string
+	for _, c := range resp.GetChanges() {
+		sign := "~"
+		if c.GetBefore() == nil {
+			sign = "+"
+		}
+		name, _ := c.GetAfter().AsMap()["name"].(string)
+		out = append(out, sign+name)
+	}
+	return out
+}
+
 func TestListDomains(t *testing.T) {
 	a := start(t)
 	kinds := filamentKinds()

@@ -52,6 +52,7 @@ func (a *cliApp) rootCommand() *cobra.Command {
 		a.rolesCommand(),
 		a.explainCommand(),
 		a.auditCommand(),
+		a.registerCommand(),
 		a.tenantsCommand(),
 		a.exportCommand(),
 		a.contextCommand(),

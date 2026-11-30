@@ -4,17 +4,18 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
 import type { ActionList, Domain, Kind } from "./common_pb";
 import { file_latchkey_v1_common } from "./common_pb";
 import type { PaginationRequest, PaginationResponse } from "./pagination_pb";
 import { file_latchkey_v1_pagination } from "./pagination_pb";
-import type { Message } from "@bufbuild/protobuf";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file latchkey/v1/domain.proto.
  */
 export const file_latchkey_v1_domain: GenFile = /*@__PURE__*/
-  fileDesc("ChhsYXRjaGtleS92MS9kb21haW4ucHJvdG8SC2xhdGNoa2V5LnYxIroCChVSZWdpc3RlckRvbWFpblJlcXVlc3QSDgoGZG9tYWluGAEgASgJEiAKBWtpbmRzGAIgAygLMhEubGF0Y2hrZXkudjEuS2luZBIPCgd2ZXJzaW9uGAMgASgJEhUKDXJldGlyZWRfa2luZHMYBCADKAkSTwoPcmV0aXJlZF9hY3Rpb25zGAUgAygLMjYubGF0Y2hrZXkudjEuUmVnaXN0ZXJEb21haW5SZXF1ZXN0LlJldGlyZWRBY3Rpb25zRW50cnkSFAoMZGlzcGxheV9uYW1lGAYgASgJEhAKCGxvZ29fdXJsGAcgASgJGk4KE1JldGlyZWRBY3Rpb25zRW50cnkSCwoDa2V5GAEgASgJEiYKBXZhbHVlGAIgASgLMhcubGF0Y2hrZXkudjEuQWN0aW9uTGlzdDoCOAEiXAoWUmVnaXN0ZXJEb21haW5SZXNwb25zZRIPCgdjaGFuZ2VkGAEgASgIEhYKDm5ld2VzdF92ZXJzaW9uGAIgASgJEhkKEWluc3RhbmNlX3JldmlzaW9uGAMgASgEIkgKEkxpc3REb21haW5zUmVxdWVzdBIyCgpwYWdpbmF0aW9uGAEgASgLMh4ubGF0Y2hrZXkudjEuUGFnaW5hdGlvblJlcXVlc3QiiwEKE0xpc3REb21haW5zUmVzcG9uc2USJAoHZG9tYWlucxgBIAMoCzITLmxhdGNoa2V5LnYxLkRvbWFpbhIzCgpwYWdpbmF0aW9uGAIgASgLMh8ubGF0Y2hrZXkudjEuUGFnaW5hdGlvblJlc3BvbnNlEhkKEWluc3RhbmNlX3JldmlzaW9uGAMgASgEIm8KEExpc3RLaW5kc1JlcXVlc3QSDgoGZG9tYWluGAEgASgJEhcKD2luY2x1ZGVfcmV0aXJlZBgCIAEoCBIyCgpwYWdpbmF0aW9uGAMgASgLMh4ubGF0Y2hrZXkudjEuUGFnaW5hdGlvblJlcXVlc3QihQEKEUxpc3RLaW5kc1Jlc3BvbnNlEiAKBWtpbmRzGAEgAygLMhEubGF0Y2hrZXkudjEuS2luZBIzCgpwYWdpbmF0aW9uGAIgASgLMh8ubGF0Y2hrZXkudjEuUGFnaW5hdGlvblJlc3BvbnNlEhkKEWluc3RhbmNlX3JldmlzaW9uGAMgASgEIiEKEVJldGlyZUtpbmRSZXF1ZXN0EgwKBGtpbmQYASABKAkiLwoSUmV0aXJlS2luZFJlc3BvbnNlEhkKEWluc3RhbmNlX3JldmlzaW9uGAEgASgEIiIKElJlc3RvcmVLaW5kUmVxdWVzdBIMCgRraW5kGAEgASgJIjAKE1Jlc3RvcmVLaW5kUmVzcG9uc2USGQoRaW5zdGFuY2VfcmV2aXNpb24YASABKARiBnByb3RvMw", [file_latchkey_v1_common, file_latchkey_v1_pagination]);
+  fileDesc("ChhsYXRjaGtleS92MS9kb21haW4ucHJvdG8SC2xhdGNoa2V5LnYxItECChVSZWdpc3RlckRvbWFpblJlcXVlc3QSDgoGZG9tYWluGAEgASgJEiAKBWtpbmRzGAIgAygLMhEubGF0Y2hrZXkudjEuS2luZBIPCgd2ZXJzaW9uGAMgASgJEhUKDXJldGlyZWRfa2luZHMYBCADKAkSTwoPcmV0aXJlZF9hY3Rpb25zGAUgAygLMjYubGF0Y2hrZXkudjEuUmVnaXN0ZXJEb21haW5SZXF1ZXN0LlJldGlyZWRBY3Rpb25zRW50cnkSFAoMZGlzcGxheV9uYW1lGAYgASgJEhAKCGxvZ29fdXJsGAcgASgJEhUKDXZhbGlkYXRlX29ubHkYCCABKAgaTgoTUmV0aXJlZEFjdGlvbnNFbnRyeRILCgNrZXkYASABKAkSJgoFdmFsdWUYAiABKAsyFy5sYXRjaGtleS52MS5BY3Rpb25MaXN0OgI4ASKIAQoWUmVnaXN0ZXJEb21haW5SZXNwb25zZRIPCgdjaGFuZ2VkGAEgASgIEhYKDm5ld2VzdF92ZXJzaW9uGAIgASgJEhkKEWluc3RhbmNlX3JldmlzaW9uGAMgASgEEioKB2NoYW5nZXMYBCADKAsyGS5sYXRjaGtleS52MS5Eb21haW5DaGFuZ2UicgoMRG9tYWluQ2hhbmdlEhEKCW9wZXJhdGlvbhgBIAEoCRInCgZiZWZvcmUYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiYKBWFmdGVyGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJIChJMaXN0RG9tYWluc1JlcXVlc3QSMgoKcGFnaW5hdGlvbhgBIAEoCzIeLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXF1ZXN0IosBChNMaXN0RG9tYWluc1Jlc3BvbnNlEiQKB2RvbWFpbnMYASADKAsyEy5sYXRjaGtleS52MS5Eb21haW4SMwoKcGFnaW5hdGlvbhgCIAEoCzIfLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXNwb25zZRIZChFpbnN0YW5jZV9yZXZpc2lvbhgDIAEoBCJvChBMaXN0S2luZHNSZXF1ZXN0Eg4KBmRvbWFpbhgBIAEoCRIXCg9pbmNsdWRlX3JldGlyZWQYAiABKAgSMgoKcGFnaW5hdGlvbhgDIAEoCzIeLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXF1ZXN0IoUBChFMaXN0S2luZHNSZXNwb25zZRIgCgVraW5kcxgBIAMoCzIRLmxhdGNoa2V5LnYxLktpbmQSMwoKcGFnaW5hdGlvbhgCIAEoCzIfLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXNwb25zZRIZChFpbnN0YW5jZV9yZXZpc2lvbhgDIAEoBCIhChFSZXRpcmVLaW5kUmVxdWVzdBIMCgRraW5kGAEgASgJIi8KElJldGlyZUtpbmRSZXNwb25zZRIZChFpbnN0YW5jZV9yZXZpc2lvbhgBIAEoBCIiChJSZXN0b3JlS2luZFJlcXVlc3QSDAoEa2luZBgBIAEoCSIwChNSZXN0b3JlS2luZFJlc3BvbnNlEhkKEWluc3RhbmNlX3JldmlzaW9uGAEgASgEYgZwcm90bzM", [file_google_protobuf_struct, file_latchkey_v1_common, file_latchkey_v1_pagination]);
 
 /**
  * A domain is the namespace a product registers its kinds under, such as
@@ -68,6 +69,14 @@ export type RegisterDomainRequest = Message<"latchkey.v1.RegisterDomainRequest">
    * @generated from field: string logo_url = 7;
    */
   logoUrl: string;
+
+  /**
+   * Check the push as a real one would be checked, report what it would
+   * change, and keep nothing: no write, audit entry or notification.
+   *
+   * @generated from field: bool validate_only = 8;
+   */
+  validateOnly: boolean;
 };
 
 /**
@@ -89,16 +98,28 @@ export type RegisterDomainResponse = Message<"latchkey.v1.RegisterDomainResponse
   changed: boolean;
 
   /**
-   * The newest version Latchkey has accepted for this domain.
+   * The newest version Latchkey has accepted for this domain, or would
+   * have after a validate_only push.
    *
    * @generated from field: string newest_version = 2;
    */
   newestVersion: string;
 
   /**
+   * Zero for a validate_only push.
+   *
    * @generated from field: uint64 instance_revision = 3;
    */
   instanceRevision: bigint;
+
+  /**
+   * What the push changed, or what a validate_only push would change, in
+   * order. At most two for each kind the push names, and one for the
+   * domain.
+   *
+   * @generated from field: repeated latchkey.v1.DomainChange changes = 4;
+   */
+  changes: DomainChange[];
 };
 
 /**
@@ -107,6 +128,40 @@ export type RegisterDomainResponse = Message<"latchkey.v1.RegisterDomainResponse
  */
 export const RegisterDomainResponseSchema: GenMessage<RegisterDomainResponse> = /*@__PURE__*/
   messageDesc(file_latchkey_v1_domain, 1);
+
+/**
+ * One change a push makes to a domain or one of its kinds, as its audit
+ * entry records it.
+ *
+ * @generated from message latchkey.v1.DomainChange
+ */
+export type DomainChange = Message<"latchkey.v1.DomainChange"> & {
+  /**
+   * "kind.upsert" or "domain.display".
+   *
+   * @generated from field: string operation = 1;
+   */
+  operation: string;
+
+  /**
+   * Unset for a new kind.
+   *
+   * @generated from field: google.protobuf.Struct before = 2;
+   */
+  before?: JsonObject | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Struct after = 3;
+   */
+  after?: JsonObject | undefined;
+};
+
+/**
+ * Describes the message latchkey.v1.DomainChange.
+ * Use `create(DomainChangeSchema)` to create a new message.
+ */
+export const DomainChangeSchema: GenMessage<DomainChange> = /*@__PURE__*/
+  messageDesc(file_latchkey_v1_domain, 2);
 
 /**
  * @generated from message latchkey.v1.ListDomainsRequest
@@ -123,7 +178,7 @@ export type ListDomainsRequest = Message<"latchkey.v1.ListDomainsRequest"> & {
  * Use `create(ListDomainsRequestSchema)` to create a new message.
  */
 export const ListDomainsRequestSchema: GenMessage<ListDomainsRequest> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 2);
+  messageDesc(file_latchkey_v1_domain, 3);
 
 /**
  * @generated from message latchkey.v1.ListDomainsResponse
@@ -150,7 +205,7 @@ export type ListDomainsResponse = Message<"latchkey.v1.ListDomainsResponse"> & {
  * Use `create(ListDomainsResponseSchema)` to create a new message.
  */
 export const ListDomainsResponseSchema: GenMessage<ListDomainsResponse> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 3);
+  messageDesc(file_latchkey_v1_domain, 4);
 
 /**
  * @generated from message latchkey.v1.ListKindsRequest
@@ -179,7 +234,7 @@ export type ListKindsRequest = Message<"latchkey.v1.ListKindsRequest"> & {
  * Use `create(ListKindsRequestSchema)` to create a new message.
  */
 export const ListKindsRequestSchema: GenMessage<ListKindsRequest> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 4);
+  messageDesc(file_latchkey_v1_domain, 5);
 
 /**
  * @generated from message latchkey.v1.ListKindsResponse
@@ -206,7 +261,7 @@ export type ListKindsResponse = Message<"latchkey.v1.ListKindsResponse"> & {
  * Use `create(ListKindsResponseSchema)` to create a new message.
  */
 export const ListKindsResponseSchema: GenMessage<ListKindsResponse> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 5);
+  messageDesc(file_latchkey_v1_domain, 6);
 
 /**
  * @generated from message latchkey.v1.RetireKindRequest
@@ -223,7 +278,7 @@ export type RetireKindRequest = Message<"latchkey.v1.RetireKindRequest"> & {
  * Use `create(RetireKindRequestSchema)` to create a new message.
  */
 export const RetireKindRequestSchema: GenMessage<RetireKindRequest> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 6);
+  messageDesc(file_latchkey_v1_domain, 7);
 
 /**
  * @generated from message latchkey.v1.RetireKindResponse
@@ -240,7 +295,7 @@ export type RetireKindResponse = Message<"latchkey.v1.RetireKindResponse"> & {
  * Use `create(RetireKindResponseSchema)` to create a new message.
  */
 export const RetireKindResponseSchema: GenMessage<RetireKindResponse> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 7);
+  messageDesc(file_latchkey_v1_domain, 8);
 
 /**
  * @generated from message latchkey.v1.RestoreKindRequest
@@ -257,7 +312,7 @@ export type RestoreKindRequest = Message<"latchkey.v1.RestoreKindRequest"> & {
  * Use `create(RestoreKindRequestSchema)` to create a new message.
  */
 export const RestoreKindRequestSchema: GenMessage<RestoreKindRequest> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 8);
+  messageDesc(file_latchkey_v1_domain, 9);
 
 /**
  * @generated from message latchkey.v1.RestoreKindResponse
@@ -274,5 +329,5 @@ export type RestoreKindResponse = Message<"latchkey.v1.RestoreKindResponse"> & {
  * Use `create(RestoreKindResponseSchema)` to create a new message.
  */
 export const RestoreKindResponseSchema: GenMessage<RestoreKindResponse> = /*@__PURE__*/
-  messageDesc(file_latchkey_v1_domain, 9);
+  messageDesc(file_latchkey_v1_domain, 10);
 

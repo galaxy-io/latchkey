@@ -117,6 +117,13 @@ type DirectoryTx interface {
 	ReplaceMembers(ctx context.Context, groupExternalID string, subjects []engine.Subject, version int64) (added, removed int, err error)
 }
 
+// Change is one change of a write, as its audit entry records it.
+type Change struct {
+	Operation string
+	// Before and After are JSON objects, nil where the change has none.
+	Before, After []byte
+}
+
 // InstanceTx writes the domains and kinds every tenant shares. The API
 // checks the caller owns the domain before writing.
 type InstanceTx interface {
@@ -145,6 +152,9 @@ type InstanceTx interface {
 	// in-use checks, and checks on a retired kind fail closed.
 	RetireKind(ctx context.Context, kind string) error
 	RestoreKind(ctx context.Context, kind string) error
+	// Changes returns what the transaction has changed so far, in order,
+	// as a commit audits it.
+	Changes() ([]Change, error)
 }
 
 // Actor is who made a write, recorded in the audit log.
@@ -210,7 +220,6 @@ const (
 	SubjectManual    SubjectSource = "manual"
 	SubjectDirectory SubjectSource = "directory"
 	SubjectSCIM      SubjectSource = "scim"
-	SubjectImport    SubjectSource = "import"
 )
 
 // SubjectSpec is a subject to write.

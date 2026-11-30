@@ -25,6 +25,22 @@ type instanceTx struct {
 
 var _ datastore.InstanceTx = (*instanceTx)(nil)
 
+func (t *instanceTx) Changes() ([]datastore.Change, error) {
+	out := make([]datastore.Change, 0, len(t.changes))
+	for _, c := range t.changes {
+		change := datastore.Change{Operation: c.op}
+		var err error
+		if change.Before, err = marshal(c.before); err != nil {
+			return nil, err
+		}
+		if change.After, err = marshal(c.after); err != nil {
+			return nil, err
+		}
+		out = append(out, change)
+	}
+	return out, nil
+}
+
 func (t *instanceTx) SetDomainOwners(ctx context.Context, owners map[string]engine.Subject) (err error) {
 	defer func() { t.track(err) }()
 	for _, name := range slices.Sorted(maps.Keys(owners)) {

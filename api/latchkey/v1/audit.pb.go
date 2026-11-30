@@ -31,7 +31,7 @@ type AuditEntry struct {
 	Tenant string `protobuf:"bytes,2,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// The tenant revision the write produced, or the instance revision.
 	Revision uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
-	// A subject (user:..., service:...), "directory", "import", "config" or an
+	// A subject (user:..., service:...), "directory", "config" or an
 	// operator.
 	Actor string `protobuf:"bytes,4,opt,name=actor,proto3" json:"actor,omitempty"`
 	// The staff member, when acting as the subject.

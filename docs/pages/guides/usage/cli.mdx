@@ -5,8 +5,7 @@ description: "The latchkey command line client, its admin commands and the opera
 ---
 
 <Note>
-The CLI is planned for V1. `register`, `import-roles` and `audit prune` are
-not built yet.
+The CLI is planned for V1. `audit prune` is not built yet.
 </Note>
 
 Every admin UI action has a CLI equivalent, plus operator commands the UI
@@ -21,7 +20,6 @@ latchkey roles list|show|create|update|delete
 latchkey explain <subject> [<kind> <action> [<id>]]                     # why a subject can or cannot act
 latchkey audit [--since <time>] [--actor <subject>] [--entity <entity>] [--instance] [--limit <n>] [--next <cursor>]
 latchkey register -f latchkey.manifest.json [--dry-run]
-latchkey import-roles                                                   # one-time import of IdP role grants, --force to run again
 latchkey tenants ensure <tenant> --admin <subject>                      # operators
 latchkey audit prune --older-than <duration>                            # operators
 latchkey export --from sqlite:<path> --to <postgres-dsn>                # operators
@@ -81,6 +79,27 @@ subject id that matched nothing. With a kind and an action it also gives the
 decision for that one check. `latchkey audit` reads the context's tenant's
 log, newest first, and `--instance` reads the instance's log instead, for
 operators.
+
+## Registering kinds
+
+`latchkey register -f` pushes a domain's kinds the way the product does when
+it starts, and only the domain's owner may run it. The manifest is a
+`RegisterDomainRequest` in protobuf JSON, which the SDK's `reg.Manifest()`
+returns.
+
+A push lists what the server says it changed. Each kind, and the domain
+itself, has one row behind `+` for new, `~` for changed or `-` for retired.
+
+With `--dry-run` the server checks the push as it would a real one and keeps
+nothing, and the rows are what the push would change. The command fails when
+the server would refuse the push, so a CI step catches that before the build
+ships. It succeeds whether or not the push would change anything. A push
+older than the newest version the server has seen is ignored, so its kinds
+are not checked.
+
+```sh
+LATCHKEY_TOKEN=$(just token filament) latchkey register -f latchkey.manifest.json --dry-run
+```
 
 ## Operator commands
 

@@ -42,7 +42,7 @@ export type AuditEntry = Message<"latchkey.v1.AuditEntry"> & {
   revision: bigint;
 
   /**
-   * A subject (user:..., service:...), "directory", "import", "config" or an
+   * A subject (user:..., service:...), "directory", "config" or an
    * operator.
    *
    * @generated from field: string actor = 4;
