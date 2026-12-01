@@ -166,11 +166,13 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 }
 
 // Run does the server's background work until ctx ends: it keeps the
-// snapshot current, saves just-in-time users and maintains the audit log.
-// It returns once all three have stopped.
+// snapshot current, by polling and by listening for changes, saves
+// just-in-time users and maintains the audit log. It returns once all of
+// them have stopped.
 func (s *Server) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { s.poll(ctx) })
+	wg.Go(func() { s.listen(ctx) })
 	wg.Go(func() { s.jit.run(ctx) })
 	wg.Go(func() { s.maintainAudit(ctx) })
 	wg.Wait()
@@ -214,13 +216,61 @@ func (s *Server) poll(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			refreshCtx, cancel := context.WithTimeout(ctx, s.refreshTimeout)
-			err := s.snap.Refresh(refreshCtx)
-			cancel()
-			if err != nil && ctx.Err() == nil {
-				slog.WarnContext(ctx, "snapshot refresh failed", "error", err)
-			}
+			s.refresh(ctx)
 		}
+	}
+}
+
+// refresh brings the whole snapshot up to the database, within
+// refreshTimeout. A failure is logged and left to the next poll.
+func (s *Server) refresh(ctx context.Context) {
+	refreshCtx, cancel := context.WithTimeout(ctx, s.refreshTimeout)
+	defer cancel()
+	if err := s.snap.Refresh(refreshCtx); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "snapshot refresh failed", "error", err)
+	}
+}
+
+// listen applies the changes other replicas commit as the store reports
+// them, for a store that can, so they are served without waiting for the
+// next poll. It is one goroutine that ends with ctx. Changes are handled
+// one at a time and each is bounded by reloadTimeout, or refreshTimeout
+// for a resync. Polling continues either way and catches anything a
+// change did not deliver.
+func (s *Server) listen(ctx context.Context) {
+	n, ok := s.store.(datastore.ChangeNotifier)
+	if !ok {
+		return
+	}
+	n.Changes(ctx, func(c datastore.Notification) { s.apply(ctx, c) })
+}
+
+// apply brings the snapshot up to one reported change. A change is only a
+// hint: one the snapshot already has reads nothing, and any other reads the
+// revisions once and reloads what they show has moved, so a forged change
+// costs at most one revision read. A failure is logged and left to the
+// next poll.
+func (s *Server) apply(ctx context.Context, c datastore.Notification) {
+	if c.Resync {
+		s.refresh(ctx)
+		return
+	}
+	cur := s.snap.Current()
+	var tenants []string
+	if c.Tenant == "" {
+		if cur.InstanceRevision >= c.Revision {
+			return
+		}
+	} else {
+		if t, held := cur.Tenants[c.Tenant]; held && t.Revision >= c.Revision {
+			return
+		}
+		tenants = []string{c.Tenant}
+	}
+	reloadCtx, cancel := context.WithTimeout(ctx, reloadTimeout)
+	defer cancel()
+	if err := s.snap.CatchUp(reloadCtx, tenants...); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "reload after change failed", "tenant", c.Tenant, "error", err)
 	}
 }
 

@@ -56,6 +56,26 @@ type AuditMaintainer interface {
 	MaintainAudit(ctx context.Context) error
 }
 
+// ChangeNotifier is a store that reports changes as other processes commit
+// them, so a replica need not wait for its next poll.
+type ChangeNotifier interface {
+	// Changes calls each for every change committed to the database until
+	// ctx ends, then returns. It keeps its own connection and reconnects
+	// when it drops. A Notification with Resync set means changes may have
+	// been missed, as before the first connect and after every reconnect.
+	// A Notification is a hint to read the revision again, never proof of
+	// a write.
+	Changes(ctx context.Context, each func(Notification))
+}
+
+// Notification reports one committed write. Tenant is empty for a write to
+// the domains and kinds every tenant shares.
+type Notification struct {
+	Tenant   string
+	Revision uint64
+	Resync   bool
+}
+
 // Reader reads policy for the snapshot.
 //
 // Every method reads in one consistent transaction, so the revisions it

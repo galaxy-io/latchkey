@@ -185,6 +185,16 @@ func (h *Holder) Refresh(ctx context.Context) error {
 	return h.catchUp(ctx, slices.Collect(maps.Keys(cur.Tenants)))
 }
 
+// CatchUp reads the revisions of tenants and of the instance once, and
+// reloads each one the snapshot is behind on or holds wrongly, as Refresh
+// does for every tenant held. It does not retry.
+func (h *Holder) CatchUp(ctx context.Context, tenants ...string) error {
+	if h.Current() == nil {
+		return ErrNotLoaded
+	}
+	return h.catchUp(ctx, tenants)
+}
+
 // Confirmed is when tenant's policy and the shared kinds were last both
 // known current: the earlier of the two. For a tenant the snapshot does not
 // hold it is the kinds' alone. It is zero before the first Load.
