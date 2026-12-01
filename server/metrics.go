@@ -25,25 +25,8 @@ func WithMeterProvider(p metric.MeterProvider) Option {
 	return func(s *Server) { s.meters = p }
 }
 
-// What found a change made through another replica. Almost every one
-// should arrive by notification. Those found by poll or resync were not
-// delivered.
-const (
-	sourceNotify = "notify"
-	sourcePoll   = "poll"
-	sourceResync = "resync"
-)
-
-// Callers the error counter does not name: anyone who is not a configured
-// owner or operator, and a request that did not authenticate.
-const (
-	callerOther           = "other"
-	callerUnauthenticated = "unauthenticated"
-)
-
-// metrics is the server's instruments. No attribute takes a value a caller
-// chooses freely, so the series stay bounded: kinds are registered ones,
-// callers are configured ones, and nothing is per tenant.
+// metrics is the server's instruments, one for each metric catalog.go
+// declares.
 type metrics struct {
 	meter          metric.Meter
 	checkDuration  metric.Float64Histogram
@@ -70,26 +53,30 @@ func newMetrics(p metric.MeterProvider, authority Authority) *metrics {
 	for _, operator := range authority.Operators {
 		m.named[operator] = true
 	}
-	// Errors leave a no-op instrument, and metrics never fail a request.
-	m.checkDuration, _ = m.meter.Float64Histogram("latchkey.server.check.duration",
-		metric.WithUnit("s"), metric.WithDescription("Time a Check or CheckBatch call took in its handler, once authenticated and admitted"),
-		metric.WithExplicitBucketBoundaries(0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
-	m.decisions, _ = m.meter.Int64Counter("latchkey.server.check.decisions",
-		metric.WithDescription("Decisions made, by kind, action and whether allowed"))
-	m.checkErrors, _ = m.meter.Int64Counter("latchkey.server.check.errors",
-		metric.WithDescription("Check and CheckBatch calls that failed, by caller and reason"))
-	m.reloadDuration, _ = m.meter.Float64Histogram("latchkey.server.snapshot.reload.duration",
-		metric.WithUnit("s"), metric.WithDescription("Time a snapshot load from the database took, by scope"),
-		metric.WithExplicitBucketBoundaries(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10))
-	m.changes, _ = m.meter.Int64Counter("latchkey.server.snapshot.changes",
-		metric.WithDescription("Changes made through other replicas that this one picked up, by what found them"))
-	m.jitSubjects, _ = m.meter.Int64Counter("latchkey.server.jit.subjects",
-		metric.WithDescription("Just-in-time users saved for the first time"))
-	m.snapshotAge, _ = m.meter.Float64ObservableGauge("latchkey.server.snapshot.age",
-		metric.WithUnit("s"), metric.WithDescription("Time since the least recently confirmed tenant was confirmed against the database"))
-	m.tenants, _ = m.meter.Int64ObservableGauge("latchkey.server.snapshot.tenants",
-		metric.WithDescription("Tenants the snapshot holds"))
+	m.checkDuration = m.histogram(checkDuration)
+	m.decisions = m.counter(checkDecisions)
+	m.checkErrors = m.counter(checkErrors)
+	m.reloadDuration = m.histogram(reloadDuration)
+	m.changes = m.counter(snapshotChanges)
+	m.jitSubjects = m.counter(jitSubjects)
+	// Errors leave a no-op instrument, here and below, and metrics never
+	// fail a request.
+	m.snapshotAge, _ = m.meter.Float64ObservableGauge(snapshotAge.name,
+		metric.WithUnit(snapshotAge.unit), metric.WithDescription(snapshotAge.help))
+	m.tenants, _ = m.meter.Int64ObservableGauge(snapshotTenants.name,
+		metric.WithUnit(snapshotTenants.unit), metric.WithDescription(snapshotTenants.help))
 	return m
+}
+
+func (m *metrics) counter(d desc) metric.Int64Counter {
+	c, _ := m.meter.Int64Counter(d.name, metric.WithUnit(d.unit), metric.WithDescription(d.help))
+	return c
+}
+
+func (m *metrics) histogram(d desc) metric.Float64Histogram {
+	h, _ := m.meter.Float64Histogram(d.name, metric.WithUnit(d.unit), metric.WithDescription(d.help),
+		metric.WithExplicitBucketBoundaries(d.buckets...))
+	return h
 }
 
 // timeCheck records how long a Check or CheckBatch call that began at start
@@ -101,7 +88,7 @@ func (m *metrics) timeCheck(ctx context.Context, start time.Time) {
 
 // reloaded records one snapshot load.
 func (m *metrics) reloaded(scope string, took time.Duration) {
-	m.reloadDuration.Record(context.Background(), took.Seconds(), metric.WithAttributes(attribute.String("scope", scope)))
+	m.reloadDuration.Record(context.Background(), took.Seconds(), metric.WithAttributes(attribute.String(attrScope, scope)))
 }
 
 // changed records that source found a change, if the snapshot is no longer
@@ -109,7 +96,7 @@ func (m *metrics) reloaded(scope string, took time.Duration) {
 // source too, so a change can on rare occasions be counted twice.
 func (s *Server) changed(ctx context.Context, before *engine.Snapshot, source string) {
 	if s.snap.Current() != before {
-		s.metrics.changes.Add(ctx, 1, metric.WithAttributes(attribute.String("source", source)))
+		s.metrics.changes.Add(ctx, 1, metric.WithAttributes(attribute.String(attrSource, source)))
 	}
 }
 
@@ -127,15 +114,10 @@ func (m *metrics) decided(ctx context.Context, d decision, n int64) {
 		return
 	}
 	m.decisions.Add(ctx, n, metric.WithAttributes(
-		attribute.String("kind", d.kind),
-		attribute.String("action", string(d.action)),
-		attribute.Bool("allowed", d.allowed)))
+		attribute.String(attrKind, d.kind),
+		attribute.String(attrAction, string(d.action)),
+		attribute.Bool(attrAllowed, d.allowed)))
 }
-
-// reasonRevisionTimeout is the error counter's reason for a call denied
-// because the revisions it asked for never arrived. It is a deny, not a
-// failed call, but it has no validated kind to count a decision by.
-const reasonRevisionTimeout = "revision_timeout"
 
 // timedOut records a Check or CheckBatch call denied for a revision
 // timeout.
@@ -166,7 +148,7 @@ func (m *metrics) countError(ctx context.Context, caller identity.Caller, reason
 	case m.named[caller.Subject]:
 		name = caller.Subject.ID
 	}
-	m.checkErrors.Add(ctx, 1, metric.WithAttributes(attribute.String("caller", name), attribute.String("reason", reason)))
+	m.checkErrors.Add(ctx, 1, metric.WithAttributes(attribute.String(attrCaller, name), attribute.String(attrReason, reason)))
 }
 
 // reasonOf is the code Connect answers err with. An error with a code keeps
