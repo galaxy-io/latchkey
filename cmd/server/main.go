@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/galaxy-io/latchkey/cmd/internal/health"
+	"github.com/galaxy-io/latchkey/cmd/internal/otel"
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
@@ -32,6 +33,8 @@ const (
 	readTimeout = 30 * time.Second
 	// idleTimeout closes keep-alive connections nobody is using.
 	idleTimeout = 2 * time.Minute
+	// metricsFlushTimeout bounds the last metrics export on exit.
+	metricsFlushTimeout = 5 * time.Second
 )
 
 func main() {
@@ -71,6 +74,13 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err := store.CheckSchema(ctx); err != nil {
 		return err
 	}
+	// Deferred first, so the last metrics are flushed after everything
+	// that records them has stopped.
+	flushMetrics, err := exportMetrics(ctx)
+	if err != nil {
+		return err
+	}
+	defer flushMetrics()
 
 	authenticator, err := oidc.New(ctx, cfg.Identity)
 	if err != nil {
@@ -87,19 +97,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
-	// Keep the snapshot current, save new users and maintain the audit
-	// log. This outlives the signal, through the drain and shutdown, and is
-	// stopped and waited for only after them, before the store closes.
-	pollCtx, stopPolling := context.WithCancel(context.WithoutCancel(ctx))
-	polled := make(chan struct{})
-	go func() {
-		defer close(polled)
-		api.Run(pollCtx)
-	}()
-	defer func() {
-		stopPolling()
-		<-polled
-	}()
+	defer background(ctx, api)()
 
 	var probes health.State
 	mux := http.NewServeMux()
@@ -141,6 +139,39 @@ func run(ctx context.Context, migrateOnly bool) error {
 	}
 	slog.Info("server stopped")
 	return nil
+}
+
+// background keeps the snapshot current, saves new users and maintains the
+// audit log, and returns what stops that and waits for it. The work
+// outlives the signal, through the drain and shutdown, and is stopped only
+// after them, before the store closes.
+func background(ctx context.Context, api *server.Server) (stop func()) {
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		api.Run(runCtx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// exportMetrics starts the metrics export the environment configures and
+// returns what flushes and stops it, within metricsFlushTimeout.
+func exportMetrics(ctx context.Context) (flush func(), err error) {
+	shutdown, err := otel.FromEnv(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), metricsFlushTimeout)
+		defer cancel()
+		if err := shutdown(flushCtx); err != nil {
+			slog.Warn("flushing metrics failed", "error", err)
+		}
+	}, nil
 }
 
 // bootstrap provisions the bootstrap tenant with its first Admin. The Admin

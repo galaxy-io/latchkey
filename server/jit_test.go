@@ -5,13 +5,18 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
 
-// countingStore counts saves, failing while fail is set.
+// countingStore counts saves, failing while fail is set. Like a real
+// store, it reports a user as saved only the first time.
 type countingStore struct {
 	Store
 	mu    sync.Mutex
@@ -19,14 +24,14 @@ type countingStore struct {
 	fail  bool
 }
 
-func (c *countingStore) SaveJITSubject(_ context.Context, tenant string, s engine.Subject) error {
+func (c *countingStore) SaveJITSubject(_ context.Context, tenant string, s engine.Subject) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.fail {
-		return errors.New("database down")
+		return false, errors.New("database down")
 	}
 	c.saves[jitUser{tenant, s}]++
-	return nil
+	return c.saves[jitUser{tenant, s}] == 1, nil
 }
 
 func (c *countingStore) count(u jitUser) int {
@@ -40,6 +45,14 @@ func (c *countingStore) setFail(fail bool) {
 	defer c.mu.Unlock()
 	c.fail = fail
 }
+
+// savedCounter is a counter that keeps its total.
+type savedCounter struct {
+	noop.Int64Counter
+	n atomic.Int64
+}
+
+func (c *savedCounter) Add(_ context.Context, n int64, _ ...metric.AddOption) { c.n.Add(n) }
 
 // drain saves everything queued so far.
 func drain(j *jitSaver) {
@@ -85,6 +98,8 @@ func TestJITSaver(t *testing.T) {
 	t.Run("saves again once forgotten", func(t *testing.T) {
 		store := &countingStore{saves: map[jitUser]int{}}
 		j := newJITSaver(store, 10, 20*time.Millisecond)
+		saved := &savedCounter{}
+		j.saved = saved
 		j.add(carol)
 		drain(j)
 		time.Sleep(50 * time.Millisecond)
@@ -92,6 +107,9 @@ func TestJITSaver(t *testing.T) {
 		drain(j)
 		if n := store.count(carol); n != 2 {
 			t.Errorf("saved %d times, want twice", n)
+		}
+		if n := saved.n.Load(); n != 1 {
+			t.Errorf("counted %d users saved, want one: the second save found her there", n)
 		}
 	})
 
@@ -110,13 +128,21 @@ func TestJITSaver(t *testing.T) {
 	t.Run("a failed save is tried again", func(t *testing.T) {
 		store := &countingStore{saves: map[jitUser]int{}, fail: true}
 		j := newJITSaver(store, 10, time.Hour)
+		saved := &savedCounter{}
+		j.saved = saved
 		j.add(carol)
 		drain(j)
+		if n := saved.n.Load(); n != 0 {
+			t.Errorf("counted %d saves while every save failed, want none", n)
+		}
 		store.setFail(false)
 		j.add(carol)
 		drain(j)
 		if n := store.count(carol); n != 1 {
 			t.Errorf("saved %d times after the database came back, want once", n)
+		}
+		if n := saved.n.Load(); n != 1 {
+			t.Errorf("counted %d saves, want the one that succeeded", n)
 		}
 	})
 }

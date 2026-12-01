@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/galaxy-io/latchkey/api/latchkey/v1/latchkeyv1connect"
 	"github.com/galaxy-io/latchkey/datastore"
@@ -73,6 +74,9 @@ type Server struct {
 	maxStaleness time.Duration
 	// auditInterval is how often Run maintains the audit log.
 	auditInterval time.Duration
+	// meters is where metrics go, and metrics the instruments made from it.
+	meters  metric.MeterProvider
+	metrics *metrics
 }
 
 // Option configures a Server.
@@ -135,7 +139,6 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			Operators: slices.Clone(authority.Operators),
 			DBRoles:   maps.Clone(authority.DBRoles),
 		},
-		snap:           snapshot.New(store),
 		jit:            newJITSaver(store, jitRemembered, jitForget),
 		pollInterval:   pollInterval,
 		refreshTimeout: refreshTimeout,
@@ -145,6 +148,9 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 	for _, opt := range opts {
 		opt(s)
 	}
+	s.metrics = newMetrics(s.meters, s.authority)
+	s.snap = snapshot.New(store, snapshot.WithReloadObserver(s.metrics.reloaded))
+	s.jit.saved = s.metrics.jitSubjects
 	_, err := store.WriteInstance(ctx, configActor, func(tx datastore.InstanceTx) error {
 		if err := tx.SetDomainOwners(ctx, s.authority.Owners); err != nil {
 			return err
@@ -168,8 +174,10 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 // Run does the server's background work until ctx ends: it keeps the
 // snapshot current, by polling and by listening for changes, saves
 // just-in-time users and maintains the audit log. It returns once all of
-// them have stopped.
+// them have stopped. The snapshot's age and size are reported to metrics
+// only while it runs.
 func (s *Server) Run(ctx context.Context) {
+	defer s.observeSnapshot()()
 	var wg sync.WaitGroup
 	wg.Go(func() { s.poll(ctx) })
 	wg.Go(func() { s.listen(ctx) })
@@ -216,7 +224,9 @@ func (s *Server) poll(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			before := s.snap.Current()
 			s.refresh(ctx)
+			s.changed(ctx, before, sourcePoll)
 		}
 	}
 }
@@ -251,11 +261,12 @@ func (s *Server) listen(ctx context.Context) {
 // costs at most one revision read. A failure is logged and left to the
 // next poll.
 func (s *Server) apply(ctx context.Context, c datastore.Notification) {
+	cur := s.snap.Current()
 	if c.Resync {
 		s.refresh(ctx)
+		s.changed(ctx, cur, sourceResync)
 		return
 	}
-	cur := s.snap.Current()
 	var tenants []string
 	if c.Tenant == "" {
 		if cur.InstanceRevision >= c.Revision {
@@ -272,6 +283,7 @@ func (s *Server) apply(ctx context.Context, c datastore.Notification) {
 	if err := s.snap.CatchUp(reloadCtx, tenants...); err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "reload after change failed", "tenant", c.Tenant, "error", err)
 	}
+	s.changed(ctx, cur, sourceNotify)
 }
 
 // Mount registers the API on mux. Every call is authenticated before its

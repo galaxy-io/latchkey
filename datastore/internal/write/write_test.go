@@ -37,16 +37,16 @@ func TestSaveJITSubjectSkipsTheLockForExistingUsers(t *testing.T) {
 	user := engine.Subject{Type: engine.User, ID: "carol"}
 
 	existing := &jitQueries{exists: true}
-	if err := saveJITSubject(t.Context(), existing, "acme", user); err != nil {
-		t.Fatal(err)
+	if saved, err := saveJITSubject(t.Context(), existing, "acme", user); err != nil || saved {
+		t.Fatalf("an existing user: saved %v, err %v; want not saved", saved, err)
 	}
 	if existing.locked || existing.inserted {
 		t.Errorf("an existing user: locked %v, inserted %v; want neither", existing.locked, existing.inserted)
 	}
 
 	fresh := &jitQueries{}
-	if err := saveJITSubject(t.Context(), fresh, "acme", user); err != nil {
-		t.Fatal(err)
+	if saved, err := saveJITSubject(t.Context(), fresh, "acme", user); err != nil || !saved {
+		t.Fatalf("a new user: saved %v, err %v; want saved", saved, err)
 	}
 	if !fresh.locked || !fresh.inserted {
 		t.Errorf("a new user: locked %v, inserted %v; want both", fresh.locked, fresh.inserted)

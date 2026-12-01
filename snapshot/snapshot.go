@@ -61,10 +61,36 @@ type Holder struct {
 	// It is a semaphore rather than a mutex so a caller waiting for its turn
 	// gives up when its context ends. Checks never take it.
 	turn *semaphore.Weighted
+	// observe is told of every load that succeeded.
+	observe func(scope string, took time.Duration)
+}
+
+// The scopes a reload observer is told of: everything, one tenant, or the
+// shared kinds.
+const (
+	ScopeFull   = "full"
+	ScopeTenant = "tenant"
+	ScopeKinds  = "kinds"
+)
+
+// Option configures a Holder.
+type Option func(*Holder)
+
+// WithReloadObserver has observe called after every load that succeeded,
+// with its scope and how long the read took. It runs inside the load, so it
+// must be quick.
+func WithReloadObserver(observe func(scope string, took time.Duration)) Option {
+	return func(h *Holder) { h.observe = observe }
 }
 
 // New returns an empty Holder that reads from r.
-func New(r datastore.Reader) *Holder { return &Holder{r: r, turn: semaphore.NewWeighted(1)} }
+func New(r datastore.Reader, opts ...Option) *Holder {
+	h := &Holder{r: r, turn: semaphore.NewWeighted(1), observe: func(string, time.Duration) {}}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
+}
 
 // Load reads the full snapshot and replaces the current one. On error the
 // current snapshot stays.
@@ -78,6 +104,7 @@ func (h *Holder) Load(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("snapshot: load: %w", err)
 	}
+	h.observe(ScopeFull, time.Since(started))
 	// Publish, then confirm: see tenantConfirmed.
 	h.cur.Store(snap)
 	for id := range snap.Tenants {
@@ -119,6 +146,7 @@ func (h *Holder) reloadTenant(ctx context.Context, tenantID string, done func(*e
 	if err != nil && !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 		return fmt.Errorf("snapshot: reload %s: %w", tenantID, err)
 	}
+	h.observe(ScopeTenant, time.Since(started))
 	if _, had := cur.Tenants[tenantID]; tenant == nil && !had {
 		return nil // nothing to drop
 	}
@@ -164,6 +192,7 @@ func (h *Holder) reloadKinds(ctx context.Context, done func(*engine.Snapshot) bo
 	if err != nil {
 		return fmt.Errorf("snapshot: reload kinds: %w", err)
 	}
+	h.observe(ScopeKinds, time.Since(started))
 	next := *cur
 	next.Kinds = kinds
 	next.InstanceRevision = rev

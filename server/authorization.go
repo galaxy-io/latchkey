@@ -29,6 +29,7 @@ type authorizationService struct{ *Server }
 var _ latchkeyv1connect.AuthorizationServiceHandler = authorizationService{}
 
 func (a authorizationService) Check(ctx context.Context, req *connect.Request[latchkeyv1.CheckRequest]) (*connect.Response[latchkeyv1.CheckResponse], error) {
+	defer a.metrics.timeCheck(ctx, time.Now())
 	check, err := checkRequestOf(req.Msg)
 	if err != nil {
 		return nil, invalid(err)
@@ -41,6 +42,7 @@ func (a authorizationService) Check(ctx context.Context, req *connect.Request[la
 		return nil, err
 	}
 	if timedOut {
+		a.metrics.timedOut(ctx)
 		return connect.NewResponse(revisionTimeout(snap, check.Tenant)), nil
 	}
 	d, err := snap.Check(check)
@@ -48,12 +50,14 @@ func (a authorizationService) Check(ctx context.Context, req *connect.Request[la
 		return nil, checkError(err)
 	}
 	a.saveIfNew(ctx, check, d)
+	a.metrics.decided(ctx, decision{check.Kind, check.Action, d.Allowed}, 1)
 	return connect.NewResponse(checkResponse(d)), nil
 }
 
 // CheckBatch evaluates every check against one snapshot. The checks name
 // one tenant, and one bad check fails the batch.
 func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Request[latchkeyv1.CheckBatchRequest]) (*connect.Response[latchkeyv1.CheckBatchResponse], error) {
+	defer a.metrics.timeCheck(ctx, time.Now())
 	checks, minRev, minInstanceRev, err := batchOf(req.Msg)
 	if err != nil {
 		return nil, invalid(err)
@@ -69,6 +73,7 @@ func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Reque
 		}
 	}
 	resp := &latchkeyv1.CheckBatchResponse{Results: make([]*latchkeyv1.CheckResponse, len(checks))}
+	decisions := map[decision]int64{}
 	for i, check := range checks {
 		if timedOut {
 			resp.Results[i] = revisionTimeout(snap, tenant)
@@ -79,7 +84,14 @@ func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Reque
 			return nil, checkError(fmt.Errorf("check %d: %w", i, err))
 		}
 		a.saveIfNew(ctx, check, d)
+		decisions[decision{check.Kind, check.Action, d.Allowed}]++
 		resp.Results[i] = checkResponse(d)
+	}
+	if timedOut {
+		a.metrics.timedOut(ctx)
+	}
+	for d, n := range decisions {
+		a.metrics.decided(ctx, d, n)
 	}
 	resp.Revision, resp.InstanceRevision = revisionsOf(snap, tenant)
 	return connect.NewResponse(resp), nil

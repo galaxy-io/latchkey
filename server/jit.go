@@ -6,6 +6,8 @@ import (
 	"time"
 
 	lru "github.com/hashicorp/golang-lru/v2"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
@@ -44,6 +46,8 @@ type jitSaver struct {
 	queue  chan jitUser
 	seen   *lru.Cache[jitUser, time.Time] // when each user was queued
 	forget time.Duration
+	// saved counts the users saved for the first time.
+	saved metric.Int64Counter
 }
 
 func newJITSaver(store datastore.Writer, remembered int, forget time.Duration) *jitSaver {
@@ -51,7 +55,7 @@ func newJITSaver(store datastore.Writer, remembered int, forget time.Duration) *
 	if err != nil {
 		panic(err) // only for a size below 1, which is a programming error
 	}
-	return &jitSaver{store: store, queue: make(chan jitUser, jitQueue), seen: seen, forget: forget}
+	return &jitSaver{store: store, queue: make(chan jitUser, jitQueue), seen: seen, forget: forget, saved: noop.Int64Counter{}}
 }
 
 // add queues u unless it was queued within forget. It never blocks. Two
@@ -77,13 +81,19 @@ func (j *jitSaver) run(ctx context.Context) {
 			return
 		case u := <-j.queue:
 			saveCtx, cancel := context.WithTimeout(ctx, jitTimeout)
-			err := j.store.SaveJITSubject(saveCtx, u.tenant, u.subject)
+			saved, err := j.store.SaveJITSubject(saveCtx, u.tenant, u.subject)
 			cancel()
 			if err != nil {
 				j.seen.Remove(u)
 				if ctx.Err() == nil {
 					slog.WarnContext(ctx, "saving a just-in-time user failed", "tenant", u.tenant, "subject", u.subject.String(), "error", err)
 				}
+				continue
+			}
+			// A user saved earlier stays unseen until its tenant next
+			// reloads, so it is saved again from time to time.
+			if saved {
+				j.saved.Add(ctx, 1)
 			}
 		}
 	}
