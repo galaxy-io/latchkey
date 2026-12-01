@@ -81,7 +81,7 @@ func sameSnapshot(t *testing.T, want, got datastore.Reader) {
 // The worked example, exported, gives every answer it gave on SQLite.
 func TestCopyWorkedExample(t *testing.T) {
 	t.Parallel()
-	fixture, err := os.ReadFile("../sqlite/testdata/worked_example.sql")
+	fixture, err := os.ReadFile("../../../datastore/sqlite/testdata/worked_example.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestCopyWorkedExample(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dsn, target := postgres.NewTarget(t, true)
+	dsn, target := newTarget(t, true)
 	got, err := export.Copy(t.Context(), path, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestCopyKeepsHistory(t *testing.T) {
 		}
 	})
 
-	dsn, target := postgres.NewTarget(t, true)
+	dsn, target := newTarget(t, true)
 	got, err := export.Copy(ctx, path, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func TestCopyRefuses(t *testing.T) {
 		"a file that does not exist": {missing, true, nil, os.ErrNotExist},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dsn, target := postgres.NewTarget(t, tc.migrated)
+			dsn, target := newTarget(t, tc.migrated)
 			if tc.seed != nil {
 				tc.seed(t, target)
 			}
@@ -326,7 +326,7 @@ func TestCopyIntoAStartedService(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	dsn, target := postgres.NewTarget(t, true)
+	dsn, target := newTarget(t, true)
 	// Two owner changes put the target's instance revision past the file's.
 	configured := engine.Subject{Type: engine.Service, ID: "filament-prod"}
 	for _, owner := range []engine.Subject{{Type: engine.Service, ID: "filament-old"}, configured} {
@@ -453,7 +453,7 @@ func TestCopyAfterAnUncleanStop(t *testing.T) {
 		t.Fatalf("no -wal to read: %v", err)
 	}
 
-	dsn, target := postgres.NewTarget(t, true)
+	dsn, target := newTarget(t, true)
 	got, err := export.Copy(ctx, crashed, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -484,7 +484,7 @@ func TestCopyWaitsForATenantBeingProvisioned(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	dsn, _ := postgres.NewTarget(t, true)
+	dsn, _ := newTarget(t, true)
 	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)

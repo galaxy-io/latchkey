@@ -1,6 +1,6 @@
 //go:build integration
 
-package postgres
+package postgres_test
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/postgres"
 )
 
 func TestMigrate(t *testing.T) {
@@ -22,7 +23,7 @@ func TestMigrate(t *testing.T) {
 
 	// Two runners on a fresh database at once: the advisory lock serializes
 	// them and both succeed.
-	runners := []*Store{open(t, ownerDSN(db)), open(t, ownerDSN(db))}
+	runners := []*postgres.Store{open(t, ownerDSN(db)), open(t, ownerDSN(db))}
 	var wg sync.WaitGroup
 	errs := make([]error, len(runners))
 	for i, s := range runners {
@@ -40,13 +41,13 @@ func TestMigrate(t *testing.T) {
 	if err := app.CheckSchema(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.db.ExecContext(ctx, "DELETE FROM goose_db_version"); err == nil {
+	if _, err := sqlDB(t, appDSN(db)).ExecContext(ctx, "DELETE FROM goose_db_version"); err == nil {
 		t.Error("latchkey_app can write goose_db_version")
 	}
 
 	// This month's audit partition and the next two exist.
 	var months int
-	err := open(t, ownerDSN(db)).db.QueryRowContext(ctx, `
+	err := sqlDB(t, ownerDSN(db)).QueryRowContext(ctx, `
 		SELECT count(*) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
 		 WHERE i.inhparent = 'latchkey.audit_log'::regclass
 		   AND c.relname <> 'audit_log_default'

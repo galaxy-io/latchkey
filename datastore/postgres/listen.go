@@ -17,7 +17,8 @@ var _ datastore.ChangeNotifier = (*Store)(nil)
 const (
 	// listenRetry is the first pause before reconnecting a dropped listener.
 	// It doubles up to maxListenRetry until a connection lasts longer than
-	// maxListenRetry.
+	// maxListenRetry. The reconnect test in tests/integration/postgres
+	// mirrors it.
 	listenRetry    = 250 * time.Millisecond
 	maxListenRetry = 5 * time.Second
 	// listenConnectTimeout bounds connecting and issuing LISTEN.
