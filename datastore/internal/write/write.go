@@ -201,10 +201,12 @@ func (w Writer) WriteInstance(ctx context.Context, actor datastore.Actor, fn fun
 }
 
 // SaveJITSubject saves a just-in-time user; see datastore.Writer.
-func (w Writer) SaveJITSubject(ctx context.Context, tenantID string, s engine.Subject) error {
-	return w.run(ctx, func(q Queries) error {
-		return saveJITSubject(ctx, q, tenantID, s)
+func (w Writer) SaveJITSubject(ctx context.Context, tenantID string, s engine.Subject) (saved bool, err error) {
+	err = w.run(ctx, func(q Queries) error {
+		saved, err = saveJITSubject(ctx, q, tenantID, s)
+		return err
 	})
+	return saved && err == nil, err
 }
 
 // revision runs fn in one transaction and returns its revision, or zero
@@ -267,27 +269,27 @@ func writeInstance(ctx context.Context, q Queries, actor datastore.Actor, fn fun
 	return finish(ctx, q, instanceScope(q), rev, actor, tx.changes)
 }
 
-// saveJITSubject saves a just-in-time user without bumping or auditing.
-func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Subject) error {
+// saveJITSubject saves a just-in-time user without bumping or auditing, and
+// reports whether it inserted one.
+func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Subject) (bool, error) {
 	if s.Type != engine.User || s.ID == "" {
-		return fmt.Errorf("%w: only users are saved just in time, got %v", datastore.ErrInvalid, s)
+		return false, fmt.Errorf("%w: only users are saved just in time, got %v", datastore.ErrInvalid, s)
 	}
 	// A user already saved needs nothing, and must not take the tenant's
 	// lock: a saved user stays unseen in the snapshot until the tenant next
 	// reloads, so callers save it again from time to time.
 	if datastore.ValidTenantID(tenantID) {
 		if _, found, err := q.GetSubject(ctx, tenantID, s); err != nil || found {
-			return err
+			return false, err
 		}
 	}
 	if _, err := lockTenant(ctx, q, tenantID); err != nil {
-		return err
+		return false, err
 	}
-	_, err := q.InsertSubject(ctx, tenantID, datastore.Subject{
+	return q.InsertSubject(ctx, tenantID, datastore.Subject{
 		SubjectRecord: engine.SubjectRecord{Subject: s, Active: true},
 		Source:        datastore.SubjectJIT,
 	})
-	return err
 }
 
 // ensureTenant provisions a tenant, or returns its revision if it exists.

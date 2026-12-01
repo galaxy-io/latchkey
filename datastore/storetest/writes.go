@@ -423,9 +423,10 @@ func testRevisionRule(t *testing.T, f *fixture) {
 	f.rev = f.revision(t)
 
 	// Saving a just-in-time user bumps nothing.
-	for range 2 {
-		if err := f.s.SaveJITSubject(t.Context(), f.tenant, user("newcomer")); err != nil {
-			t.Fatal(err)
+	// Only the first save of a user reports it as new.
+	for _, want := range []bool{true, false} {
+		if saved, err := f.s.SaveJITSubject(t.Context(), f.tenant, user("newcomer")); err != nil || saved != want {
+			t.Fatalf("SaveJITSubject = %v, %v, want %v", saved, err, want)
 		}
 	}
 	if got := f.revision(t); got != f.rev {
@@ -434,7 +435,7 @@ func testRevisionRule(t *testing.T, f *fixture) {
 	if _, ok := f.loadTenant(t).Subjects[user("newcomer")]; !ok {
 		t.Error("the just-in-time user was not saved")
 	}
-	if err := f.s.SaveJITSubject(t.Context(), f.tenant, engine.Subject{Type: engine.Service, ID: "svc"}); !errors.Is(err, datastore.ErrInvalid) {
+	if _, err := f.s.SaveJITSubject(t.Context(), f.tenant, engine.Subject{Type: engine.Service, ID: "svc"}); !errors.Is(err, datastore.ErrInvalid) {
 		t.Errorf("SaveJITSubject(service) = %v, want ErrInvalid", err)
 	}
 
@@ -444,7 +445,7 @@ func testRevisionRule(t *testing.T, f *fixture) {
 		_, err := tx.SetSubjectActive(t.Context(), user("newcomer"), false)
 		return err
 	})
-	if err := f.s.SaveJITSubject(t.Context(), f.tenant, user("newcomer")); err != nil {
+	if _, err := f.s.SaveJITSubject(t.Context(), f.tenant, user("newcomer")); err != nil {
 		t.Fatal(err)
 	}
 	if rec := f.loadTenant(t).Subjects[user("newcomer")]; rec.Active {
@@ -938,7 +939,7 @@ func testUnprovisioned(t *testing.T, f *fixture) {
 		if !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 			t.Errorf("WriteTenant(%q) = %v, want ErrTenantNotProvisioned", id, err)
 		}
-		if err := f.s.SaveJITSubject(t.Context(), id, user("x")); !errors.Is(err, datastore.ErrTenantNotProvisioned) {
+		if _, err := f.s.SaveJITSubject(t.Context(), id, user("x")); !errors.Is(err, datastore.ErrTenantNotProvisioned) {
 			t.Errorf("SaveJITSubject(%q) = %v, want ErrTenantNotProvisioned", id, err)
 		}
 	}

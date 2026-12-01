@@ -72,7 +72,7 @@ func newMetrics(p metric.MeterProvider, authority Authority) *metrics {
 	}
 	// Errors leave a no-op instrument, and metrics never fail a request.
 	m.checkDuration, _ = m.meter.Float64Histogram("latchkey.server.check.duration",
-		metric.WithUnit("s"), metric.WithDescription("Time a Check or CheckBatch call took"),
+		metric.WithUnit("s"), metric.WithDescription("Time a Check or CheckBatch call took in its handler, once authenticated and admitted"),
 		metric.WithExplicitBucketBoundaries(0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
 	m.decisions, _ = m.meter.Int64Counter("latchkey.server.check.decisions",
 		metric.WithDescription("Decisions made, by kind, action and whether allowed"))
@@ -84,7 +84,7 @@ func newMetrics(p metric.MeterProvider, authority Authority) *metrics {
 	m.changes, _ = m.meter.Int64Counter("latchkey.server.snapshot.changes",
 		metric.WithDescription("Changes made through other replicas that this one picked up, by what found them"))
 	m.jitSubjects, _ = m.meter.Int64Counter("latchkey.server.jit.subjects",
-		metric.WithDescription("Just-in-time users saved"))
+		metric.WithDescription("Just-in-time users saved for the first time"))
 	m.snapshotAge, _ = m.meter.Float64ObservableGauge("latchkey.server.snapshot.age",
 		metric.WithUnit("s"), metric.WithDescription("Time since the least recently confirmed tenant was confirmed against the database"))
 	m.tenants, _ = m.meter.Int64ObservableGauge("latchkey.server.snapshot.tenants",
@@ -93,7 +93,8 @@ func newMetrics(p metric.MeterProvider, authority Authority) *metrics {
 }
 
 // timeCheck records how long a Check or CheckBatch call that began at start
-// took, whatever its outcome. It is meant to be deferred.
+// took in its handler, whatever its outcome. A call refused before the
+// handler is counted as an error and not timed. It is meant to be deferred.
 func (m *metrics) timeCheck(ctx context.Context, start time.Time) {
 	m.checkDuration.Record(ctx, time.Since(start).Seconds())
 }

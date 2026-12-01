@@ -46,7 +46,7 @@ type jitSaver struct {
 	queue  chan jitUser
 	seen   *lru.Cache[jitUser, time.Time] // when each user was queued
 	forget time.Duration
-	// saved counts the users saved.
+	// saved counts the users saved for the first time.
 	saved metric.Int64Counter
 }
 
@@ -81,7 +81,7 @@ func (j *jitSaver) run(ctx context.Context) {
 			return
 		case u := <-j.queue:
 			saveCtx, cancel := context.WithTimeout(ctx, jitTimeout)
-			err := j.store.SaveJITSubject(saveCtx, u.tenant, u.subject)
+			saved, err := j.store.SaveJITSubject(saveCtx, u.tenant, u.subject)
 			cancel()
 			if err != nil {
 				j.seen.Remove(u)
@@ -90,7 +90,11 @@ func (j *jitSaver) run(ctx context.Context) {
 				}
 				continue
 			}
-			j.saved.Add(ctx, 1)
+			// A user saved earlier stays unseen until its tenant next
+			// reloads, so it is saved again from time to time.
+			if saved {
+				j.saved.Add(ctx, 1)
+			}
 		}
 	}
 }

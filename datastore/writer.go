@@ -47,10 +47,11 @@ type Writer interface {
 	WriteTenant(ctx context.Context, tenantID string, actor Actor, fn func(TenantTx) error) (uint64, error)
 	// WriteInstance writes domains and kinds against the instance revision.
 	WriteInstance(ctx context.Context, actor Actor, fn func(InstanceTx) error) (uint64, error)
-	// SaveJITSubject saves a just-in-time user. It changes no decision, so it
-	// bumps nothing and is not audited. ErrInvalid for anything but a user,
-	// and ErrTenantNotProvisioned as for WriteTenant.
-	SaveJITSubject(ctx context.Context, tenantID string, s engine.Subject) error
+	// SaveJITSubject saves a just-in-time user and reports whether it was
+	// new. A user already saved is left as it is. It changes no decision, so
+	// it bumps nothing and is not audited. ErrInvalid for anything but a
+	// user, and ErrTenantNotProvisioned as for WriteTenant.
+	SaveJITSubject(ctx context.Context, tenantID string, s engine.Subject) (saved bool, err error)
 }
 
 // DirectoryWriter runs directory sync writes, with Writer's revision rule.
