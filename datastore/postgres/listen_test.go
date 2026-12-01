@@ -115,7 +115,8 @@ func TestChangesDropsForeignPayloads(t *testing.T) {
 }
 
 // A listener whose connection drops reconnects and resyncs, since it may
-// have missed writes, then reports writes again. It holds one connection
+// have missed writes, then reports writes again. Connections that drop one
+// after another are replaced more and more slowly. It holds one connection
 // however often it reconnects, and none once its context ends.
 func TestChangesReconnectsOnOneConnection(t *testing.T) {
 	t.Parallel()
@@ -125,6 +126,7 @@ func TestChangesReconnectsOnOneConnection(t *testing.T) {
 	next, stop := listenTo(t, s)
 	next() // the resync
 
+	started := time.Now()
 	for range 3 {
 		if err := exec(ctx, superDSN, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '"+db+"' AND query = 'LISTEN latchkey'"); err != nil {
 			t.Fatal(err)
@@ -132,6 +134,9 @@ func TestChangesReconnectsOnOneConnection(t *testing.T) {
 		if got := next(); !got.Resync {
 			t.Fatalf("after a dropped connection got %+v, want a resync", got)
 		}
+	}
+	if took, want := time.Since(started), listenRetry+2*listenRetry+4*listenRetry; took < want {
+		t.Fatalf("three reconnects took %s, want the pauses to double to at least %s", took, want)
 	}
 	if n := listeners(t, db); n != 1 {
 		t.Fatalf("%d listening connections after reconnecting, want 1", n)

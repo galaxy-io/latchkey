@@ -16,7 +16,8 @@ var _ datastore.ChangeNotifier = (*Store)(nil)
 
 const (
 	// listenRetry is the first pause before reconnecting a dropped listener.
-	// It doubles up to maxListenRetry while connecting keeps failing.
+	// It doubles up to maxListenRetry until a connection lasts longer than
+	// maxListenRetry.
 	listenRetry    = 250 * time.Millisecond
 	maxListenRetry = 5 * time.Second
 	// listenConnectTimeout bounds connecting and issuing LISTEN.
@@ -26,18 +27,21 @@ const (
 // Changes implements datastore.ChangeNotifier with LISTEN on the latchkey
 // channel every write notifies. It holds one connection of its own, outside
 // the pool, and closes it when ctx ends. A dropped connection is replaced,
-// backing off from listenRetry to maxListenRetry, and each new connection
-// starts with a Resync. Notifications are read one at a time and each is
+// backing off from listenRetry to maxListenRetry until one lasts, and each
+// new connection starts with a Resync. Notifications are read one at a time and each is
 // called with before the next is read.
 func (s *Store) Changes(ctx context.Context, each func(datastore.Notification)) {
 	pause := listenRetry
 	for {
-		listened, err := s.listen(ctx, each)
+		started := time.Now()
+		err := s.listen(ctx, each)
 		if ctx.Err() != nil {
 			return
 		}
 		slog.WarnContext(ctx, "change listener disconnected, reconnecting", "error", err)
-		if listened {
+		// A connection that keeps dropping right after it listens backs
+		// off like one that cannot connect, since each costs a resync.
+		if time.Since(started) > maxListenRetry {
 			pause = listenRetry
 		}
 		select {
@@ -50,13 +54,13 @@ func (s *Store) Changes(ctx context.Context, each func(datastore.Notification)) 
 }
 
 // listen connects, listens and reports notifications until the connection
-// fails or ctx ends. listened is whether it got as far as listening.
-func (s *Store) listen(ctx context.Context, each func(datastore.Notification)) (listened bool, err error) {
+// fails or ctx ends.
+func (s *Store) listen(ctx context.Context, each func(datastore.Notification)) error {
 	connectCtx, cancel := context.WithTimeout(ctx, listenConnectTimeout)
 	defer cancel()
 	conn, err := pgx.ConnectConfig(connectCtx, s.pool.Config().ConnConfig)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
@@ -64,13 +68,13 @@ func (s *Store) listen(ctx context.Context, each func(datastore.Notification)) (
 		_ = conn.Close(closeCtx)
 	}()
 	if _, err := conn.Exec(connectCtx, "LISTEN latchkey"); err != nil {
-		return false, err
+		return err
 	}
 	each(datastore.Notification{Resync: true})
 	for {
 		n, err := conn.WaitForNotification(ctx)
 		if err != nil {
-			return true, err
+			return err
 		}
 		if c, ok := parseNotification(n.Payload); ok {
 			each(c)

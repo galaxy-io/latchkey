@@ -46,7 +46,7 @@ schema to dump, so `latchkey export` copies it into the service's Postgres.
     ```
     It copies every domain, kind, tenant, subject, role, group, binding and
     audit entry in one transaction, with their revisions and timestamps. A
-    running service picks it up within 5 seconds.
+    running service picks it up by its next poll, which runs every 5 seconds.
   </Step>
   <Step title="Switch the product">
     Start the service, then set the product's `LATCHKEY_MODE` to `remote`
