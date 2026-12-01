@@ -121,8 +121,8 @@ roles.
 `NOTIFY` is only a hint. Postgres has no privileges on notification channels,
 so any role could send one on the `latchkey` channel. Replicas treat a
 notification as a prompt to read the access revision, which only Latchkey
-roles can write, and reload from the tables. A forged notification costs at
-most one reload.
+roles can write, and reload from the tables only if it has moved. A forged
+notification costs at most one revision read.
 
 ## Failing closed
 

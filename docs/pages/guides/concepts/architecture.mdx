@@ -41,9 +41,11 @@ product replica.
    separate instance revision.
 2. `NOTIFY` carries the tenant and its new revision, or the instance and its
    new revision, and is only a hint. The replica reads the revision again and
-   does nothing if it has not moved. Reloads run one at a time per tenant
-   with at most one queued. They apply the audit log rows newer than the
-   snapshot as deltas and fall back to a full load if a row is missing.
+   does nothing if it has not moved. Reloads run one at a time, and one
+   that an earlier reload already satisfied is skipped.
+   Each replica listens on one connection of its own, outside its pool. A
+   connection pooler in transaction mode does not deliver notifications, so
+   a replica behind one relies on its poll, which runs every 5 seconds.
 3. Every decision returns both of the snapshot's revisions, the tenant's and
    the instance's. Management writes return the new revision of whichever
    counter they bumped.

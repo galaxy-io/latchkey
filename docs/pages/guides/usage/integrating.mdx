@@ -447,7 +447,7 @@ return tx.Commit(ctx)
   left.
 - The product's migration step calls `postgres.Migrate(ctx, ownerDB)` as
   `latchkey_owner`, never the product at boot.
-- A purge reaches the snapshot on its next poll, within 5 seconds.
+- A purge reaches the snapshot by its next poll, which runs every 5 seconds.
 
 On SQLite the purge cannot share the delete's transaction, so the
 interceptor's purge after the delete is the only one.
