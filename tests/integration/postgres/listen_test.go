@@ -1,6 +1,6 @@
 //go:build integration
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -11,12 +11,17 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/postgres"
 	"github.com/galaxy-io/latchkey/engine"
 )
 
+// firstReconnectPause is the listener's pause before its first reconnect.
+// Each one after doubles until a connection lasts.
+const firstReconnectPause = 250 * time.Millisecond
+
 // listenTo runs s.Changes and returns what waits for the next notification
 // and what stops Changes and waits for it to return.
-func listenTo(t *testing.T, s *Store) (next func() datastore.Notification, stop func()) {
+func listenTo(t *testing.T, s *postgres.Store) (next func() datastore.Notification, stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	got := make(chan datastore.Notification, 16)
@@ -99,8 +104,9 @@ func TestChangesDropsForeignPayloads(t *testing.T) {
 	next, _ := listenTo(t, s)
 	next() // the resync
 
+	app := sqlDB(t, appDSN(db))
 	for _, payload := range []string{"", "garbage", "acme", "acme:", "acme:-1", "acme:1.5", ":7", "Not A Tenant:7", "instance:x"} {
-		if _, err := s.pool.Exec(ctx, "SELECT pg_notify('latchkey', $1)", payload); err != nil {
+		if _, err := app.ExecContext(ctx, "SELECT pg_notify('latchkey', $1)", payload); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -135,7 +141,7 @@ func TestChangesReconnectsOnOneConnection(t *testing.T) {
 			t.Fatalf("after a dropped connection got %+v, want a resync", got)
 		}
 	}
-	if took, want := time.Since(started), listenRetry+2*listenRetry+4*listenRetry; took < want {
+	if took, want := time.Since(started), 7*firstReconnectPause; took < want {
 		t.Fatalf("three reconnects took %s, want the pauses to double to at least %s", took, want)
 	}
 	if n := listeners(t, db); n != 1 {

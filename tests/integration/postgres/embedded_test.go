@@ -1,6 +1,6 @@
 //go:build integration
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/datastore/postgres"
 	"github.com/galaxy-io/latchkey/embedded"
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity"
@@ -23,7 +24,7 @@ import (
 // p2 and function f1 in tenant acme.
 type purgeSetup struct {
 	db string
-	s  *Store
+	s  *postgres.Store
 }
 
 const (
@@ -141,7 +142,7 @@ func TestPurgeResourceInTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PurgeResource(ctx, tx, "acme", pipelineKind, "p1"); err != nil {
+	if _, err := postgres.PurgeResource(ctx, tx, "acme", pipelineKind, "p1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
@@ -159,7 +160,7 @@ func TestPurgeResourceInTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rev, err := PurgeResource(ctx, tx, "acme", pipelineKind, "p1")
+	rev, err := postgres.PurgeResource(ctx, tx, "acme", pipelineKind, "p1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +173,11 @@ func TestPurgeResourceInTransaction(t *testing.T) {
 	if p.bound(t, pipelineKind, "p1") || !p.bound(t, pipelineKind, "p2") {
 		t.Error("the purge did not remove exactly p1's binding")
 	}
-	if rev, err := PurgeResource(ctx, conn, "acme", pipelineKind, "p1"); err != nil || rev != 0 {
+	if rev, err := postgres.PurgeResource(ctx, conn, "acme", pipelineKind, "p1"); err != nil || rev != 0 {
 		t.Errorf("purging again = %d, %v; want 0", rev, err)
 	}
 	// A purge names its tenant: p2 in another tenant leaves acme's alone.
-	if rev, err := PurgeResource(ctx, conn, "initech", pipelineKind, "p2"); err != nil || rev != 0 || !p.bound(t, pipelineKind, "p2") {
+	if rev, err := postgres.PurgeResource(ctx, conn, "initech", pipelineKind, "p2"); err != nil || rev != 0 || !p.bound(t, pipelineKind, "p2") {
 		t.Errorf("purging p2 in initech = %d, %v; want 0 and acme's binding kept", rev, err)
 	}
 }
@@ -194,7 +195,7 @@ func TestPurgeResourceRefuses(t *testing.T) {
 	p.setDBRole(t, "alchemy", outsider)
 
 	for name, tc := range map[string]struct {
-		q        Querier
+		q        postgres.Querier
 		kind, id string
 	}{
 		"another domain's kind":      {conn, functionKind, "f1"},
@@ -202,7 +203,7 @@ func TestPurgeResourceRefuses(t *testing.T) {
 		"a role outside the grant":   {outsiderConn, functionKind, "f1"},
 		"a kind no domain registers": {conn, "filament.nothing", "p2"},
 	} {
-		if _, err := PurgeResource(ctx, tc.q, "acme", tc.kind, tc.id); err == nil {
+		if _, err := postgres.PurgeResource(ctx, tc.q, "acme", tc.kind, tc.id); err == nil {
 			t.Errorf("%s: purged", name)
 		}
 	}
@@ -211,7 +212,7 @@ func TestPurgeResourceRefuses(t *testing.T) {
 	}
 	// Clearing the role takes the right away.
 	p.setDBRole(t, "filament", "")
-	if _, err := PurgeResource(ctx, conn, "acme", pipelineKind, "p2"); err == nil {
+	if _, err := postgres.PurgeResource(ctx, conn, "acme", pipelineKind, "p2"); err == nil {
 		t.Error("a cleared role purged")
 	}
 }
@@ -268,7 +269,7 @@ func TestEmbeddedOverPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rev, err := PurgeResource(ctx, tx, "acme", pipelineKind, "p1")
+	rev, err := postgres.PurgeResource(ctx, tx, "acme", pipelineKind, "p1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +284,7 @@ func TestEmbeddedOverPostgres(t *testing.T) {
 	if _, err := embedded.New(ctx, p.s, "filament", nobody{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PurgeResource(ctx, conn, "acme", pipelineKind, "p2"); err == nil {
+	if _, err := postgres.PurgeResource(ctx, conn, "acme", pipelineKind, "p2"); err == nil {
 		t.Error("the product purged after its role was removed from configuration")
 	}
 }

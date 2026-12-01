@@ -1,6 +1,6 @@
 -- The worked example for storetest.WorkedExample, the same policy as
--- datastore/postgres/testdata/worked_example.sql in SQLite's types. Keep the
--- two in step.
+-- tests/integration/postgres/testdata/worked_example.sql in SQLite's types.
+-- Keep the two in step.
 
 UPDATE instance_revision SET revision = 9;
 

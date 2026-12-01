@@ -104,12 +104,13 @@ go-format mode="fix": (_each ("GOWORK=off golangci-lint fmt " + if mode == "chec
 # Go linters
 go-lint mode="fix": (_each ("GOWORK=off golangci-lint run " + if mode == "check" { "./..." } else { "--fix ./..." }))
 
-# Go unit tests
-test: (_each "GOWORK=off go test ./...")
+# Go unit tests, in every module but tests, which holds only integration tests
+test:
+    for dir in $(find . -name go.mod -not -path "*/node_modules/*" -not -path "./tests/*" -exec dirname {} \;); do (cd "$dir" && GOWORK=off go test ./...) || exit 1; done
 
-# run the integration tests; Testcontainers starts what they need, such as Postgres
+# run the integration tests in the tests module; Testcontainers starts what they need, such as Postgres
 test-integration:
-    bash scripts/container.sh exec go test -count=1 -tags integration ./...
+    bash scripts/container.sh exec env GOWORK=off go -C tests test -count=1 -tags integration ./...
 
 # tidy every module's go.mod and go.sum
 tidy: && (_each "GOWORK=off go mod tidy")
@@ -168,6 +169,6 @@ ui-lint mode="fix":
 docs:
     cd docs && pnpm install && pnpm dev
 
-# run a command in every Go module: the root, which products import, and cmd, which holds the binaries
+# run a command in every Go module: the root, which products import, cmd, which holds the binaries, and tests
 _each cmd:
     for dir in $(find . -name go.mod -not -path "*/node_modules/*" -exec dirname {} \;); do (cd "$dir" && {{ cmd }}) || exit 1; done

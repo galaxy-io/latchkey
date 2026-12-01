@@ -1,9 +1,10 @@
 //go:build integration
 
-package postgres
+package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"log"
@@ -13,9 +14,13 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/testcontainers/testcontainers-go"
 	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/galaxy-io/latchkey/datastore/postgres"
 )
 
 // superDSN connects as the superuser to the postgres database, for creating
@@ -25,6 +30,8 @@ var superDSN string
 const (
 	installedTemplate = "latchkey_installed"
 	migratedTemplate  = "latchkey_migrated"
+	// installSQL is the install script, from this package's directory.
+	installSQL = "../../../datastore/postgres/install.sql"
 )
 
 // TestMain starts one Postgres container for the package and prepares two
@@ -68,7 +75,7 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, error) {
 	}
 
 	// install.sql uses psql variables, so run it with psql inside the container.
-	if err := ctr.CopyFileToContainer(ctx, "install.sql", "/tmp/install.sql", 0o644); err != nil {
+	if err := ctr.CopyFileToContainer(ctx, installSQL, "/tmp/install.sql", 0o644); err != nil {
 		return ctr, fmt.Errorf("copy install.sql: %w", err)
 	}
 	code, out, err := ctr.Exec(ctx, []string{
@@ -101,7 +108,7 @@ func prepareTemplates(ctx context.Context) error {
 	if err := exec(ctx, superDSN, "CREATE DATABASE "+migratedTemplate+" TEMPLATE "+installedTemplate); err != nil {
 		return err
 	}
-	owner, err := Open(ctx, ownerDSN(migratedTemplate))
+	owner, err := postgres.Open(ctx, ownerDSN(migratedTemplate))
 	if err != nil {
 		return err
 	}
@@ -141,10 +148,10 @@ func connString(dbName, user, password string) string {
 func ownerDSN(dbName string) string { return connString(dbName, "latchkey_owner", "owner") }
 func appDSN(dbName string) string   { return connString(dbName, "latchkey_app", "app") }
 
-// open opens a Store for t and closes it when t ends.
-func open(t *testing.T, dsn string) *Store {
+// open opens a postgres.Store for t and closes it when t ends.
+func open(t *testing.T, dsn string) *postgres.Store {
 	t.Helper()
-	s, err := Open(t.Context(), dsn)
+	s, err := postgres.Open(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,4 +169,44 @@ func exec(ctx context.Context, dsn, sql string) error {
 	defer func() { _ = conn.Close(context.Background()) }()
 	_, err = conn.Exec(ctx, sql)
 	return err
+}
+
+// newTarget is a fresh database for t, migrated or with only install.sql,
+// with its latchkey_app DSN and a Store opened on it.
+func newTarget(t *testing.T, migrated bool) (dsn string, s *postgres.Store) {
+	t.Helper()
+	template := installedTemplate
+	if migrated {
+		template = migratedTemplate
+	}
+	dsn = appDSN(database(t, template))
+	return dsn, open(t, dsn)
+}
+
+// pool is a connection pool of the test's own on dsn, closed when t ends,
+// for what a test reads or writes around the postgres.Store.
+func pool(t *testing.T, dsn string) *pgxpool.Pool {
+	t.Helper()
+	p, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	return p
+}
+
+// sqlDB is pool as a database/sql handle.
+func sqlDB(t *testing.T, dsn string) *sql.DB {
+	t.Helper()
+	db := stdlib.OpenDBFromPool(pool(t, dsn))
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// revision converts a revision column. Revisions start at 0 and only go up.
+func revision(v int64) uint64 {
+	if v < 0 {
+		return 0
+	}
+	return uint64(v)
 }
