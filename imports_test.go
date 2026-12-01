@@ -32,7 +32,7 @@ var sdkPackages = []string{"."}
 // latchkeytest run Latchkey itself, so only a product that embeds it, or
 // tests against it, takes on what they import. cmd is a module of its own,
 // which nothing here can import.
-var otherPackages = []string{"api", "datastore", "embedded", "engine", "examples", "identity", "latchkeytest", "server", "snapshot", "ui"}
+var otherPackages = []string{"api", "datastore", "embedded", "engine", "examples", "identity", "latchkeytest", "server", "snapshot", "ui", "version"}
 
 // allowedImports is everything outside the standard library the SDK may
 // depend on, as import paths and the packages under them. Change it

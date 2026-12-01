@@ -21,6 +21,16 @@ latchkey audit prune --db <postgres-dsn|sqlite:path> --older-than <time> [--forc
 latchkey export --from sqlite:<path> --to <postgres-dsn>                # operators
 ```
 
+## Installing
+
+```sh
+brew install --cask galaxy-io/tap/latchkey
+```
+
+Each [release](https://github.com/galaxy-io/latchkey/releases) also carries
+the binary for Linux and macOS, on amd64 and arm64, with its checksums.
+`latchkey version` prints the version, commit and build date.
+
 ## Signing in
 
 The CLI sends a bearer token from your identity provider, the same token the

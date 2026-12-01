@@ -1,0 +1,67 @@
+version: 2
+
+project_name: latchkey
+
+builds:
+  - id: latchkey
+    dir: cmd
+    main: ./latchkey
+    binary: latchkey
+    env:
+      - CGO_ENABLED=0
+      - GOWORK=off
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/galaxy-io/latchkey/version.Version={{ .Version }}
+      - -X github.com/galaxy-io/latchkey/version.Commit={{ .ShortCommit }}
+      - -X github.com/galaxy-io/latchkey/version.Date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - ids:
+      - latchkey
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+release:
+  mode: keep-existing
+  prerelease: auto
+
+homebrew_casks:
+  - name: latchkey
+    ids:
+      - default
+    repository:
+      owner: galaxy-io
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    commit_author:
+      name: gx-null[bot]
+      email: 286761379+gx-null[bot]@users.noreply.github.com
+    skip_upload: auto
+    homepage: "https://github.com/galaxy-io/latchkey"
+    description: "Plug-and-play authorization for ConnectRPC services"
+    binaries:
+      - latchkey
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/latchkey"]
+          end

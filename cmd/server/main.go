@@ -20,6 +20,7 @@ import (
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
 	"github.com/galaxy-io/latchkey/ui"
+	"github.com/galaxy-io/latchkey/version"
 )
 
 const (
@@ -102,6 +103,9 @@ func run(ctx context.Context, migrateOnly bool) error {
 	var probes health.State
 	mux := http.NewServeMux()
 	probes.Mount(mux)
+	// Which build is running is not a secret, and a rollout needs to read
+	// it before it has a token.
+	mux.Handle("/version", version.Handler())
 	api.Mount(mux)
 	// The admin UI's files hold no data, so they are served without
 	// authentication. Every call the UI makes is authenticated.
@@ -120,7 +124,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	probes.MarkStarted()
-	slog.InfoContext(ctx, "server started", "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators), "ui_embedded", ui.Embedded)
+	slog.InfoContext(ctx, "server started", "version", version.Version, "address", ln.Addr().String(), "domains", len(cfg.Authority.Owners), "operators", len(cfg.Authority.Operators), "ui_embedded", ui.Embedded)
 
 	select {
 	case err := <-errCh:

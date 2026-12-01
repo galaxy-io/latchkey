@@ -36,6 +36,10 @@ The SDK is the module's root package, `latchkey`, so products write `latchkey.Ne
 - Anything that needs Postgres is an integration test behind the `integration` build tag, provisioned in code with Testcontainers. `just test` runs unit tests only, and `just test-integration` runs both.
 - Fail closed. Errors, timeouts and missing annotations deny. Never add a code path that allows on failure.
 
+## Releases
+
+Releases follow Filament. Release Please keeps a release PR open from the Conventional Commits on `main` (`release-please-config.json`). Merging it tags `vX.Y.Z`, and the tag runs `.github/workflows/release.yaml`, which publishes the server image to `ghcr.io/galaxy-io/latchkey/server` (`images.yaml`, `cmd/server/Dockerfile`) and the `latchkey` CLI as release binaries and a Homebrew cask (`cli.yaml`, `.goreleaser.yaml`). The version is stamped into `version.Version` at build time and shows in `latchkey version`, the server's `/version` and its metrics. `just image` builds the same image locally.
+
 ## Runtime configuration
 
 Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. The exception is a variable the Galaxy products already share, which keeps its shared name. `GALAXY_<PRODUCT>_URL` says where each product's UI is served and is read through `ui.ProductURLsFromEnv`, as in Alchemy and Filament. Where those two already agree on a convention, match it exactly rather than inventing a Latchkey one. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them, apart from the standard `OTEL_*` variables, which `cmd/internal/otel` reads: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`. `LATCHKEY_DOMAINS` is the only source of domain owners.

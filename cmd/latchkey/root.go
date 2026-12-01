@@ -10,14 +10,15 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/galaxy-io/latchkey/cmd/internal/cli/style"
+	"github.com/galaxy-io/latchkey/version"
 )
 
 func init() {
 	cobra.EnableCommandSorting = false
 }
 
-// needsNoContext annotates a command that works on a database itself, so
-// it runs without contexts.yaml.
+// needsNoContext annotates a command that calls no server, such as one
+// that works on a database itself, so it runs without contexts.yaml.
 const needsNoContext = "needs-no-context"
 
 // needsContext reports whether cmd reads contexts.yaml. Commands marked
@@ -38,6 +39,7 @@ func (a *cliApp) rootCommand() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "latchkey",
 		Long:          "Latchkey manages a Latchkey server's tenants and access, and runs operator tasks.",
+		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		// --layout wins over LATCHKEY_LAYOUT, so only the one in effect is
@@ -58,6 +60,7 @@ func (a *cliApp) rootCommand() *cobra.Command {
 			return nil
 		},
 	}
+	root.SetVersionTemplate("latchkey {{.Version}}\n")
 	root.SetIn(a.input())
 	root.SetOut(a.stdout)
 	root.SetErr(a.statusWriter())
@@ -77,6 +80,7 @@ func (a *cliApp) rootCommand() *cobra.Command {
 		a.exportCommand(),
 		a.contextCommand(),
 		a.authCommand(),
+		a.versionCommand(),
 	)
 	return root
 }

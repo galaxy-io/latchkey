@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  attestations: write
+  contents: write
+  id-token: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Release Please creates the tag and the GitHub release; this builds
+  # what the release ships.
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
+    outputs:
+      tag: ${{ github.ref_name }}
+    steps:
+      - run: echo "Releasing ${GITHUB_REF_NAME}"
+
+  images:
+    needs: release
+    uses: ./.github/workflows/images.yaml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+      tag: ${{ needs.release.outputs.tag }}
+      publish: true
+
+  cli:
+    needs: release
+    uses: ./.github/workflows/cli.yaml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+      tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit
