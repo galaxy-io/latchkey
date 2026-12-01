@@ -4,7 +4,7 @@
 # Podman machine.
 #
 #   CONTAINER_ENGINE=podman just infra
-#   bash scripts/container.sh exec go test -tags integration ./...
+#   bash scripts/container.sh exec env GOWORK=off go -C tests test -tags integration ./...
 #   bash scripts/container.sh doctor
 set -euo pipefail
 

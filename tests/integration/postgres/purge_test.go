@@ -1,6 +1,6 @@
 //go:build integration
 
-package postgres
+package postgres_test
 
 import (
 	"bytes"
@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/galaxy-io/latchkey/datastore"
-	"github.com/galaxy-io/latchkey/datastore/internal/policy"
 	"github.com/galaxy-io/latchkey/engine"
 )
 
@@ -86,7 +85,7 @@ func TestPurgeResourceFunction(t *testing.T) {
 	if err := conn.QueryRow(ctx, purge, tenant, pipeline.Name, "p1").Scan(&rev); err != nil {
 		t.Fatal(err)
 	}
-	if rev == nil || policy.Revision(*rev) != revs.Tenants[tenant]+1 {
+	if rev == nil || revision(*rev) != revs.Tenants[tenant]+1 {
 		t.Errorf("purge_resource = %v, want revision %d", rev, revs.Tenants[tenant]+1)
 	}
 	if err := conn.QueryRow(ctx, purge, tenant, pipeline.Name, "p1").Scan(&rev); err != nil || rev != nil {
@@ -106,7 +105,7 @@ func TestPurgeResourceFunction(t *testing.T) {
 		Kind       string `json:"kind"`
 		ResourceID string `json:"resource_id"`
 	}
-	rows, err := s.pool.Query(ctx, "SELECT after FROM audit_log WHERE tenant_id = $1 AND operation = 'resource.purge' ORDER BY id", tenant)
+	rows, err := pool(t, appDSN(db)).Query(ctx, "SELECT after FROM audit_log WHERE tenant_id = $1 AND operation = 'resource.purge' ORDER BY id", tenant)
 	if err != nil {
 		t.Fatal(err)
 	}
