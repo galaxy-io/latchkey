@@ -108,7 +108,8 @@ jobs:
       - name: Embed
         env:
           CGO_ENABLED: "0"
-        run: go build -tags embedui -o bin/server ./cmd/server
+          GOWORK: "off"
+        run: go build -C cmd -tags embedui -o ../bin/server ./server
 
   migrations:
     needs: changes

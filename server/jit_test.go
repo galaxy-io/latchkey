@@ -5,8 +5,12 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/galaxy-io/latchkey/engine"
 )
@@ -40,6 +44,14 @@ func (c *countingStore) setFail(fail bool) {
 	defer c.mu.Unlock()
 	c.fail = fail
 }
+
+// savedCounter is a counter that keeps its total.
+type savedCounter struct {
+	noop.Int64Counter
+	n atomic.Int64
+}
+
+func (c *savedCounter) Add(_ context.Context, n int64, _ ...metric.AddOption) { c.n.Add(n) }
 
 // drain saves everything queued so far.
 func drain(j *jitSaver) {
@@ -110,13 +122,21 @@ func TestJITSaver(t *testing.T) {
 	t.Run("a failed save is tried again", func(t *testing.T) {
 		store := &countingStore{saves: map[jitUser]int{}, fail: true}
 		j := newJITSaver(store, 10, time.Hour)
+		saved := &savedCounter{}
+		j.saved = saved
 		j.add(carol)
 		drain(j)
+		if n := saved.n.Load(); n != 0 {
+			t.Errorf("counted %d saves while every save failed, want none", n)
+		}
 		store.setFail(false)
 		j.add(carol)
 		drain(j)
 		if n := store.count(carol); n != 1 {
 			t.Errorf("saved %d times after the database came back, want once", n)
+		}
+		if n := saved.n.Load(); n != 1 {
+			t.Errorf("counted %d saves, want the one that succeeded", n)
 		}
 	})
 }

@@ -99,24 +99,21 @@ format mode="fix": (go-format mode) (ui-format mode) (proto-format mode)
 lint mode="fix": (go-lint mode) (ui-lint mode) proto-lint
 
 # gofumpt + goimports (settings in .golangci.yaml)
-go-format mode="fix":
-    golangci-lint fmt {{ if mode == "check" { "--diff " } else { "" } }}./...
+go-format mode="fix": (_each ("GOWORK=off golangci-lint fmt " + if mode == "check" { "--diff ./..." } else { "./..." }))
 
 # Go linters
-go-lint mode="fix":
-    golangci-lint run {{ if mode == "check" { "" } else { "--fix " } }}./...
+go-lint mode="fix": (_each ("GOWORK=off golangci-lint run " + if mode == "check" { "./..." } else { "--fix ./..." }))
 
 # Go unit tests
-test:
-    go test ./...
+test: (_each "GOWORK=off go test ./...")
 
 # run the integration tests; Testcontainers starts what they need, such as Postgres
 test-integration:
     bash scripts/container.sh exec go test -count=1 -tags integration ./...
 
-# tidy go.mod and go.sum
-tidy:
-    go mod tidy
+# tidy every module's go.mod and go.sum
+tidy: && (_each "GOWORK=off go mod tidy")
+    go work sync
 
 # run the admin UI on :5175 against `just serve`, signing in through the issuer `just infra` starts
 ui:
@@ -141,7 +138,7 @@ ui-build:
 
 # build the server with the admin UI embedded into bin/server
 build: ui-build
-    go build -tags embedui -o bin/server ./cmd/server
+    GOWORK=off go build -C cmd -tags embedui -o ../bin/server ./server
 
 # run every UI gate: types, lint, format, both builds, the package checks, and the committed generated code
 ui-check:
@@ -165,3 +162,7 @@ ui-lint mode="fix":
 # serve the docs site locally
 docs:
     cd docs && pnpm install && pnpm dev
+
+# run a command in every Go module: the root, which products import, and cmd, which holds the binaries
+_each cmd:
+    for dir in $(find . -name go.mod -not -path "*/node_modules/*" -exec dirname {} \;); do (cd "$dir" && {{ cmd }}) || exit 1; done

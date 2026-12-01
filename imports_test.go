@@ -30,8 +30,9 @@ var sdkPackages = []string{"."}
 // SDK. Every package in the module is under one of these or in sdkPackages,
 // so a new SDK package cannot be left out of the checks. embedded and
 // latchkeytest run Latchkey itself, so only a product that embeds it, or
-// tests against it, takes on what they import.
-var otherPackages = []string{"api", "cmd", "datastore", "embedded", "engine", "examples", "identity", "latchkeytest", "server", "snapshot", "ui"}
+// tests against it, takes on what they import. cmd is a module of its own,
+// which nothing here can import.
+var otherPackages = []string{"api", "datastore", "embedded", "engine", "examples", "identity", "latchkeytest", "server", "snapshot", "ui"}
 
 // allowedImports is everything outside the standard library the SDK may
 // depend on, as import paths and the packages under them. Change it

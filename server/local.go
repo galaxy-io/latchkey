@@ -30,9 +30,12 @@ func local[Req, Res any](
 	req *connect.Request[Req],
 ) (*connect.Response[Res], error) {
 	if err := l.s.admit(procedure, call{caller: l.caller, msg: req.Any()}); err != nil {
+		l.s.metrics.failed(ctx, procedure, l.caller, err)
 		return nil, err
 	}
-	return handler(context.WithValue(ctx, callerKey{}, l.caller), req)
+	resp, err := handler(context.WithValue(ctx, callerKey{}, l.caller), req)
+	l.s.metrics.failed(ctx, procedure, l.caller, err)
+	return resp, err
 }
 
 // CheckBatch is AuthorizationService.CheckBatch.

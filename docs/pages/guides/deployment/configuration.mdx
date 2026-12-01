@@ -42,6 +42,24 @@ with the same id.
 | `LATCHKEY_POSTGRES_DSN` | Postgres connection string. Use `latchkey_owner` credentials for `server -migrate` and `latchkey_app` credentials at runtime. |
 | `LATCHKEY_SQLITE_PATH` | Path to `latchkey.db` when the datastore is `sqlite` |
 
+## Metrics
+
+The server reads the standard OpenTelemetry variables. With no endpoint set
+it exports nothing.
+
+| Variable | Purpose |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send metrics over OTLP. `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` does the same for metrics alone. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc`, the default, or `http/protobuf`. `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` overrides it. |
+| `OTEL_METRICS_EXPORTER` | Set to `none` to turn metrics off |
+| `OTEL_SDK_DISABLED` | Set to `true` to turn metrics off |
+| `OTEL_SERVICE_NAME` | The service name metrics carry. `latchkey` by default. |
+
+Headers, timeout, compression and resource attributes come from their
+standard variables too. See
+[Observability](/pages/guides/deployment/observability#metrics-and-traces)
+for what is exported.
+
 ## Admin UI
 
 | Variable | Purpose |

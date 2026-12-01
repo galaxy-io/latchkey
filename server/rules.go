@@ -278,7 +278,9 @@ func (s *Server) authenticate(ctx context.Context, spec connect.Spec, _ connect.
 	if err != nil {
 		// The reason stays in the log: it can name the issuer expected.
 		slog.InfoContext(ctx, "request unauthenticated", "procedure", spec.Procedure, "error", err)
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
+		err = connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
+		s.metrics.failed(ctx, spec.Procedure, identity.Caller{}, err)
+		return nil, err
 	}
 	return context.WithValue(ctx, callerKey{}, caller), nil
 }
@@ -294,10 +296,14 @@ func (g guard) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if !ok {
 			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("unauthenticated"))
 		}
-		if err := g.s.admit(req.Spec().Procedure, call{caller: caller, msg: req.Any()}); err != nil {
+		procedure := req.Spec().Procedure
+		if err := g.s.admit(procedure, call{caller: caller, msg: req.Any()}); err != nil {
+			g.s.metrics.failed(ctx, procedure, caller, err)
 			return nil, err
 		}
-		return next(ctx, req)
+		resp, err := next(ctx, req)
+		g.s.metrics.failed(ctx, procedure, caller, err)
+		return resp, err
 	}
 }
 

@@ -77,7 +77,7 @@ func (n *notifying) reads() [3]int64 {
 // a change can move its snapshot. It returns the server, its store, what
 // delivers a change and waits until the server has handled it, and what
 // stops Run and waits for it.
-func listening(t *testing.T) (*Server, *notifying, func(datastore.Notification), func()) {
+func listening(t *testing.T, opts ...Option) (*Server, *notifying, func(datastore.Notification), func()) {
 	t.Helper()
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
 	if err != nil {
@@ -96,7 +96,7 @@ func listening(t *testing.T) (*Server, *notifying, func(datastore.Notification),
 		handled: make(chan struct{}, 1),
 		hung:    make(chan struct{}, 1),
 	}
-	s, err := New(t.Context(), n, noCallers{}, Authority{})
+	s, err := New(t.Context(), n, noCallers{}, Authority{}, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
