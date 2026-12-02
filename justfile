@@ -146,6 +146,14 @@ image tag="latest": ui-build
     GOWORK=off CGO_ENABLED=0 GOOS=linux go build -C cmd/server -tags embedui -trimpath -ldflags="-s -w" -o "../../bin/latchkey/server-$(go env GOARCH)" .
     "${CONTAINER_ENGINE:-docker}" build --platform "linux/$(go env GOARCH)" --build-arg "TARGETARCH=$(go env GOARCH)" -f cmd/server/Dockerfile -t galaxy-io/latchkey/server:{{ tag }} .
 
+# lint the Helm chart and check the rendered manifests against its security notes (needs helm and yq)
+chart-check:
+    bash scripts/chart-check.sh
+
+# regenerate the Helm chart's README from its values (needs helm-docs)
+chart-docs:
+    helm-docs --chart-search-root charts/latchkey
+
 # run every UI gate: types, lint, format, both builds, the package checks, and the committed generated code
 ui-check:
     #!/usr/bin/env bash

@@ -1,0 +1,173 @@
+# Default values for the Latchkey Helm chart.
+#
+# Production-safe by default: database credentials must come from the
+# installer or from an existing Secret.
+
+# -- Provide a name in place of `latchkey`.
+nameOverride: ""
+
+# -- String to fully override the generated release name.
+fullnameOverride: ""
+
+# -- Override the namespace used in rendered manifests.
+namespaceOverride: ""
+
+# -- Labels added to all Latchkey resources.
+commonLabels: {}
+
+# -- Labels added to the server and migration pods.
+podLabels: {}
+
+# -- Existing Secret with `postgres-dsn`, the `latchkey_app` connection string
+# the server reads, and `postgres-owner-dsn`, the `latchkey_owner` connection
+# string only the migration Job reads. Empty creates the Secrets from
+# `database.dsn` and `database.ownerDsn`.
+existingSecret: ""
+
+database:
+  # -- `latchkey_app` connection string, stored in the chart-created Secret.
+  # Required unless `existingSecret` is set.
+  dsn: ""
+  # -- `latchkey_owner` connection string for migrations. The chart stores it
+  # in a Secret it deletes once the migration succeeds, but Helm's release
+  # history keeps the value, so use `existingSecret` in production. Required
+  # when `database.migrate` is true, unless `existingSecret` is set.
+  ownerDsn: ""
+  # -- Run `server -migrate` as a pre-install and pre-upgrade hook Job.
+  # Create the schema and roles once with `install.sql` before the first install.
+  migrate: true
+  # -- Resource requests and limits for the migration Job.
+  migrateResources: {}
+
+identity:
+  oidc:
+    # -- The users' identity provider (`LATCHKEY_OIDC_ISSUER`).
+    issuer: ""
+    # -- Audience every token must carry, such as `latchkey` (`LATCHKEY_OIDC_AUDIENCE`). Required.
+    audience: ""
+    # -- Claim that names the subject (`LATCHKEY_OIDC_SUBJECT_CLAIM`). Empty uses `sub`.
+    subjectClaim: ""
+    # -- Claim that names the caller's tenant, such as `org_id` (`LATCHKEY_OIDC_TENANT_CLAIM`).
+    tenantClaim: ""
+    # -- A `claim=value` pair that marks an app token from this issuer (`LATCHKEY_OIDC_SERVICE_RULE`).
+    serviceRule: ""
+  # -- Issuer of product and Management tokens, the cluster's OIDC issuer in
+  # Kubernetes (`LATCHKEY_SERVICE_ISSUER`). Set it, `identity.oidc.issuer` or
+  # both, and they must differ. The server reads its keys without
+  # credentials, so it must be publicly reachable, as EKS's issuer is.
+  serviceIssuer: ""
+
+# -- Domain name to owner identity, rendered as `LATCHKEY_DOMAINS`, such as
+# `filament: service:system:serviceaccount:t-123:filament`.
+domains: {}
+
+# -- Instance operators, such as `service:management` (`LATCHKEY_OPERATORS`).
+operators: []
+
+bootstrap:
+  # -- Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it with `bootstrap.admin`.
+  tenant: ""
+  # -- The bootstrap tenant's first Admin, such as `user:derek` (`LATCHKEY_BOOTSTRAP_ADMIN`).
+  admin: ""
+
+# -- How long a replica may go without confirming a tenant's policy before
+# checks in that tenant answer `UNAVAILABLE`, as a Go duration
+# (`LATCHKEY_MAX_STALENESS`). Empty uses `5m`.
+maxStaleness: ""
+
+ui:
+  # -- The admin UI's public client at the users' identity provider
+  # (`LATCHKEY_UI_OIDC_CLIENT_ID`). Empty leaves the UI's sign-in off.
+  oidcClientId: ""
+
+galaxy:
+  # -- Where each Galaxy product's UI is served, such as `filament: https://filament.example.com`
+  # (`GALAXY_<PRODUCT>_URL`). Set the same block on every product.
+  productUrls:
+    alchemy: ""
+    filament: ""
+    latchkey: ""
+
+observability:
+  otel:
+    # -- OTLP endpoint metrics are exported to (`OTEL_EXPORTER_OTLP_ENDPOINT`).
+    # Use an `http://` scheme for plaintext in-cluster collectors. Empty exports nothing.
+    endpoint: ""
+    # -- OTLP transport (`OTEL_EXPORTER_OTLP_PROTOCOL`), `grpc` (port 4317) or
+    # `http/protobuf` (port 4318). Empty uses `grpc`.
+    protocol: ""
+    # -- Resource attributes added to every metric (`OTEL_RESOURCE_ATTRIBUTES`),
+    # such as `io.getgalaxy.tenant.id: acme`. Only used when `endpoint` is set.
+    resourceAttributes: {}
+
+server:
+  image:
+    # -- Server image repository.
+    repository: ghcr.io/galaxy-io/latchkey/server
+    # -- Server image tag.
+    # @default -- `""` (defaults to chart appVersion)
+    tag: ""
+    # -- Server image pull policy.
+    pullPolicy: IfNotPresent
+    # -- Image pull secrets for the server and the migration Job.
+    pullSecrets: []
+
+  serviceAccount:
+    # -- Existing ServiceAccount name for the server. When set, the chart does not create one.
+    name: ""
+    # -- Annotations for the chart-created ServiceAccount.
+    annotations: {}
+
+  # -- Number of server replicas. Above 1 the chart adds a PodDisruptionBudget.
+  replicas: 1
+
+  service:
+    # -- Service type.
+    type: ClusterIP
+    # -- Service and container port.
+    port: 8080
+    # -- Annotations for the Service.
+    annotations: {}
+
+  ingress:
+    # -- Enable an Ingress for the API and the admin UI.
+    enabled: false
+    # -- IngressClass name, such as `nginx` or `alb`. Empty uses the cluster default.
+    className: ""
+    # -- Annotations for the Ingress.
+    annotations: {}
+    # -- Path served by the Ingress.
+    path: /
+    # -- PathType for the path.
+    pathType: Prefix
+    # -- Hostnames served by the Ingress.
+    hosts:
+      - latchkey.example.com
+    # -- Ingress TLS configuration, passed through verbatim.
+    tls: []
+
+  networkPolicy:
+    # -- Admit traffic to the server only from `server.networkPolicy.from`.
+    # The cluster's network plugin must enforce NetworkPolicy.
+    enabled: false
+    # -- NetworkPolicyPeer entries allowed to reach the server port, such as
+    # the products, Management and the ingress controller. Required when enabled.
+    from: []
+
+  # -- Server resource requests and limits.
+  resources: {}
+
+  # -- Node selector for the server and migration pods.
+  nodeSelector: {}
+
+  # -- Tolerations for the server and migration pods.
+  tolerations: []
+
+  # -- Affinity for the server and migration pods.
+  affinity: {}
+
+  # -- Extra environment variables for the server container, as EnvVar entries.
+  extraEnv: []
+
+  # -- Extra `envFrom` sources for the server container.
+  extraEnvFrom: []

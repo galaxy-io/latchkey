@@ -9,6 +9,18 @@
       "include-component-in-tag": false,
       "exclude-paths": [
         "docs"
+      ],
+      "extra-files": [
+        {
+          "type": "yaml",
+          "path": "charts/latchkey/Chart.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "yaml",
+          "path": "charts/latchkey/Chart.yaml",
+          "jsonpath": "$.appVersion"
+        }
       ]
     }
   }

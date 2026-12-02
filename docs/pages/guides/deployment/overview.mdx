@@ -66,10 +66,28 @@ volume for a SQLite database must be writable by that user. Run it with
 `GET /version` on the server answers with its version, commit and build
 date, without a token.
 
+## Kubernetes
+
+Each release also publishes a Helm chart for service mode.
+
+```sh
+helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
+  --set existingSecret=latchkey-db \
+  --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
+  --set identity.oidc.audience=latchkey
+```
+
+It runs the server and a migration Job that runs before every install and
+upgrade. The Job connects as `latchkey_owner` and the server as
+`latchkey_app`, so the Secret holds both connection strings, as
+`postgres-owner-dsn` and `postgres-dsn`. Only the Job reads the owner one.
+Run `install.sql` once before the first install. The chart's README lists
+every value.
+
 ## Galaxy Cloud
 
 - Each tenant namespace runs one instance in service mode. It has two
-  replicas with a PodDisruptionBudget of `minAvailable: 1`, and its database
+  replicas with a PodDisruptionBudget of `maxUnavailable: 1`, and its database
   lives on the tenant's existing RDS. Filament and Alchemy call the instance
   in their own namespace.
 - The edge validates the session and calls the Management Service's
@@ -85,7 +103,7 @@ date, without a token.
 - Identity, tenants and provisioning are specified in the Management Service
   proposal. Latchkey replaces that proposal's Permissions section, so
   Management stores no roles or grants and its Caller carries no grants.
-- The chart sets resource requests for each instance, and a fleet upgrade
+- Galaxy Cloud sets resource requests for each instance, and a fleet upgrade
   rolls tenant by tenant. Migrations stay compatible with the previous
   release, so tenants can run mixed versions during the rollout.
 
