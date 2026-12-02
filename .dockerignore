@@ -1,7 +1,3 @@
-.git
-.github
-
-**/.DS_Store
-**/*.md
-**/node_modules
-.pnpm-store
+# The image holds only the server binary, built before the image is.
+*
+!bin/latchkey/
