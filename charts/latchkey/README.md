@@ -47,6 +47,13 @@ succeeds. Helm keeps the values you pass in its release history, which anyone
 who can read Secrets in the namespace can see, so use `existingSecret` in
 production.
 
+The server reads `postgres-dsn` when it starts. After rotating it in an
+existing Secret, restart the server before revoking the old credential.
+
+```sh
+kubectl rollout restart deployment/latchkey-server
+```
+
 ## Network access
 
 `server.networkPolicy` admits traffic to the server only from the peers in
@@ -95,7 +102,7 @@ enforce NetworkPolicy.
 | server.ingress.className | string | `""` | IngressClass name, such as `nginx` or `alb`. Empty uses the cluster default. |
 | server.ingress.enabled | bool | `false` | Enable an Ingress for the API and the admin UI. |
 | server.ingress.hosts | list | `["latchkey.example.com"]` | Hostnames served by the Ingress. |
-| server.ingress.path | string | `"/"` | Path served by the Ingress. |
+| server.ingress.path | string | `"/"` | Path served by the Ingress. The server serves its API at the root, so a path other than `/` needs a rewrite annotation for your controller. |
 | server.ingress.pathType | string | `"Prefix"` | PathType for the path. |
 | server.ingress.tls | list | `[]` | Ingress TLS configuration, passed through verbatim. |
 | server.networkPolicy.enabled | bool | `false` | Admit traffic to the server only from `server.networkPolicy.from`. The cluster's network plugin must enforce NetworkPolicy. |

@@ -136,7 +136,8 @@ server:
     className: ""
     # -- Annotations for the Ingress.
     annotations: {}
-    # -- Path served by the Ingress.
+    # -- Path served by the Ingress. The server serves its API at the root, so
+    # a path other than `/` needs a rewrite annotation for your controller.
     path: /
     # -- PathType for the path.
     pathType: Prefix
