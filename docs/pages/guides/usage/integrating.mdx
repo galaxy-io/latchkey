@@ -29,8 +29,9 @@ deps:
 ```
 
 <Note>
-While Latchkey is private, the module is not on the Buf Schema Registry.
-Until it is, vendor `protos/latchkey/v1` or point buf at a local checkout.
+Each release publishes the module to the Buf Schema Registry, starting
+with the first one after Latchkey's repository is public. Until then,
+vendor `protos/latchkey/v1` or point buf at a local checkout.
 </Note>
 
 Products do not generate Go code for the Latchkey protos. They import the

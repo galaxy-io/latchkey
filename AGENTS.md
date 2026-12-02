@@ -38,7 +38,7 @@ The SDK is the module's root package, `latchkey`, so products write `latchkey.Ne
 
 ## Releases
 
-Releases follow Filament. Release Please keeps a release PR open from the Conventional Commits on `main` (`release-please-config.json`). Merging it tags `vX.Y.Z`, and the tag runs `.github/workflows/release.yaml`, which publishes the server image to `ghcr.io/galaxy-io/latchkey/server` (`images.yaml`, `cmd/server/Dockerfile`) and the `latchkey` CLI as release binaries and a Homebrew cask (`cli.yaml`, `.goreleaser.yaml`). The version is stamped into `version.Version` at build time and shows in `latchkey version`, the server's `/version` and its metrics. `just image` builds the same image locally.
+Releases follow Filament. Release Please keeps a release PR open from the Conventional Commits on `main` (`release-please-config.json`). Merging it tags `vX.Y.Z`, and the tag runs `.github/workflows/release.yaml`, which publishes the server image to `ghcr.io/galaxy-io/latchkey/server` (`images.yaml`, `cmd/server/Dockerfile`) and the `latchkey` CLI as release binaries and a Homebrew cask (`cli.yaml`, `.goreleaser.yaml`). The version is stamped into `version.Version` at build time and shows in `latchkey version`, the server's `/version` and its metrics. `just image` builds the same image locally. Once the repository is public, each release also pushes the protos to `buf.build/galaxy-io/latchkey` (the `protos` job in `release.yaml`), which is where products get `latchkey/v1/options.proto`.
 
 ## Runtime configuration
 
