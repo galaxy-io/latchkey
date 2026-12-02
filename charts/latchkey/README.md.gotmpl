@@ -48,10 +48,13 @@ who can read Secrets in the namespace can see, so use `existingSecret` in
 production.
 
 The server reads `postgres-dsn` when it starts. After rotating it in an
-existing Secret, restart the server before revoking the old credential.
+existing Secret, restart the server and wait for the rollout to finish before
+revoking the old credential. The Deployment is the one the install notes
+name, `latchkey-server` for a release named `latchkey`.
 
 ```sh
 kubectl rollout restart deployment/latchkey-server
+kubectl rollout status deployment/latchkey-server
 ```
 
 ## Network access

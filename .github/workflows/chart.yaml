@@ -128,11 +128,11 @@ jobs:
           Helm chart ${VERSION} for Latchkey ${APP_VERSION}.
 
           \`\`\`sh
+          gh attestation verify --owner ${OWNER} oci://${REPOSITORY}:${VERSION}
           helm install latchkey oci://${REPOSITORY} --version ${VERSION} \\
             --set existingSecret=latchkey-db \\
             --set identity.serviceIssuer=https://issuer.example.com \\
             --set identity.oidc.audience=latchkey
-          gh attestation verify --owner ${OWNER} oci://${REPOSITORY}:${VERSION}
           \`\`\`
 
           The chart README lists every value, and the Secret holds postgres-dsn and postgres-owner-dsn.

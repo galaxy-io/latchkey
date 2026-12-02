@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ printf "%s-migrate" (include "latchkey.fullname" .) }}
+  name: {{ printf "%s-migrate" (include "latchkey.fullname" .) | trunc 63 | trimSuffix "-" }}
   namespace: {{ include "latchkey.namespace" . }}
   labels:
     {{- include "latchkey.labels" . | nindent 4 }}
