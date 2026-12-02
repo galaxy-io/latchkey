@@ -141,6 +141,11 @@ ui-build:
 build: ui-build
     GOWORK=off go build -C cmd -tags embedui -o ../bin/server ./server
 
+# build the server image as galaxy-io/latchkey/server for this machine's architecture, from the Dockerfile a release uses
+image tag="latest": ui-build
+    GOWORK=off CGO_ENABLED=0 GOOS=linux go build -C cmd/server -tags embedui -trimpath -ldflags="-s -w" -o "../../bin/latchkey/server-$(go env GOARCH)" .
+    "${CONTAINER_ENGINE:-docker}" build --platform "linux/$(go env GOARCH)" --build-arg "TARGETARCH=$(go env GOARCH)" -f cmd/server/Dockerfile -t galaxy-io/latchkey/server:{{ tag }} .
+
 # run every UI gate: types, lint, format, both builds, the package checks, and the committed generated code
 ui-check:
     #!/usr/bin/env bash

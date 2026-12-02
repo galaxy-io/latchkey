@@ -82,8 +82,8 @@ func TestNoContextPath(t *testing.T) {
 			wantErr(t, app.run(t.Context(), tc.args), tc.want)
 		})
 	}
-	// Help and shell completion need no context either.
-	for _, args := range [][]string{{"help", "export"}, {"completion", "bash"}, {"__complete", "ex"}} {
+	// Help, shell completion and the version need no context either.
+	for _, args := range [][]string{{"help", "export"}, {"completion", "bash"}, {"__complete", "ex"}, {"version"}, {"--version"}} {
 		var out bytes.Buffer
 		app := cliApp{stdout: &out, stderr: &out, contextPathErr: noHome}
 		if err := app.run(t.Context(), args); err != nil {

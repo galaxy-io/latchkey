@@ -54,6 +54,18 @@ schema to dump, so `latchkey export` copies it into the service's Postgres.
   </Step>
 </Steps>
 
+## Server image
+
+Each release publishes the server as `ghcr.io/galaxy-io/latchkey/server`,
+tagged with the version, such as `0.1.0`, with `latest` and with the commit,
+such as `sha-1a2b3c4`, for amd64 and arm64. The image holds one static
+binary with the admin UI embedded and listens on port 8080. It runs as user 65532, not root, so a
+volume for a SQLite database must be writable by that user. Run it with
+`-migrate` to apply migrations and exit.
+
+`GET /version` on the server answers with its version, commit and build
+date, without a token.
+
 ## Galaxy Cloud
 
 - Each tenant namespace runs one instance in service mode. It has two

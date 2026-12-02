@@ -15,6 +15,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
+
+	"github.com/galaxy-io/latchkey/version"
 )
 
 const (
@@ -94,11 +96,14 @@ func metricExporter(ctx context.Context) (sdkmetric.Exporter, error) {
 	return exporter, nil
 }
 
-// processResource names the service latchkey and the instance after the
-// hostname, so replicas export separate series. OTEL_SERVICE_NAME and
+// processResource names the service latchkey at the build's version, and
+// the instance after the hostname, so replicas export separate series. OTEL_SERVICE_NAME and
 // OTEL_RESOURCE_ATTRIBUTES win over both.
 func processResource(ctx context.Context) *resource.Resource {
-	attrs := []resource.Option{resource.WithTelemetrySDK(), resource.WithAttributes(semconv.ServiceName(serviceName))}
+	attrs := []resource.Option{
+		resource.WithTelemetrySDK(),
+		resource.WithAttributes(semconv.ServiceName(serviceName), semconv.ServiceVersion(version.Version)),
+	}
 	if hostname, err := os.Hostname(); err == nil {
 		attrs = append(attrs, resource.WithAttributes(semconv.ServiceInstanceID(hostname)))
 	}
