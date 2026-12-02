@@ -42,6 +42,11 @@ jobs:
       tag: ${{ needs.release.outputs.tag }}
     secrets: inherit
 
+  # After the image, so the chart never names a version that cannot be pulled.
+  chart:
+    needs: [release, images]
+    uses: ./.github/workflows/chart.yaml
+
   # The protos a product imports to annotate its RPCs. Held back while the
   # repository is private, so the API is not public before the code is.
   protos:

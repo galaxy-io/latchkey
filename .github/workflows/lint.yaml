@@ -22,6 +22,7 @@ jobs:
       go: ${{ steps.filter.outputs.go }}
       migrations: ${{ steps.filter.outputs.migrations }}
       ui: ${{ steps.filter.outputs.ui }}
+      chart: ${{ steps.filter.outputs.chart }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
  
@@ -47,6 +48,10 @@ jobs:
               - "protos/**"
               - "cmd/server/**"
               - "justfile"
+              - ".github/workflows/lint.yaml"
+            chart:
+              - "charts/**"
+              - "scripts/chart-check.sh"
               - ".github/workflows/lint.yaml"
  
   go:
@@ -151,8 +156,31 @@ jobs:
             exit 1
           fi
  
+  chart:
+    needs: changes
+    if: needs.changes.outputs.chart == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: v3.21.4
+
+      # Lint, render and check the rendered manifests against the chart's
+      # security notes.
+      - name: Check
+        run: bash scripts/chart-check.sh
+
+      - name: Docs
+        run: |
+          curl -fsSL https://github.com/norwoodj/helm-docs/releases/download/v1.14.2/helm-docs_1.14.2_Linux_x86_64.tar.gz | tar -xz -C "$RUNNER_TEMP" helm-docs
+          "$RUNNER_TEMP/helm-docs" --chart-search-root charts/latchkey
+          # Also fails on a README that was never committed.
+          test -z "$(git status --porcelain -- charts/latchkey)"
+
   lint-ok:
-    needs: [changes, go, migrations, ui]
+    needs: [changes, go, migrations, ui, chart]
     if: always()
     runs-on: ubuntu-latest
     steps:

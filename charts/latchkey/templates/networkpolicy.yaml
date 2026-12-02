@@ -1,0 +1,26 @@
+{{- if .Values.server.networkPolicy.enabled }}
+{{- /* A rule with no peers would admit every source, the opposite of what
+       turning this on asks for. */}}
+{{- if not .Values.server.networkPolicy.from }}
+{{- fail "server.networkPolicy.from needs at least one peer when server.networkPolicy.enabled is true" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "latchkey.server.fullname" . }}
+  namespace: {{ include "latchkey.namespace" . }}
+  labels:
+    {{- include "latchkey.server.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "latchkey.server.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- toYaml .Values.server.networkPolicy.from | nindent 8 }}
+      ports:
+        - port: http
+          protocol: TCP
+{{- end }}

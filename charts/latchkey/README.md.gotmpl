@@ -1,0 +1,68 @@
+# Latchkey Helm Chart
+
+![Chart](https://img.shields.io/github/v/tag/galaxy-io/latchkey?filter=helm-chart-*&label=chart)
+![App](https://img.shields.io/github/v/tag/galaxy-io/latchkey?filter=v*&sort=semver&label=app)
+
+{{ template "chart.description" . }}
+
+## Introduction
+
+This chart runs the Latchkey server in service mode: a Deployment that serves
+the API and the admin UI, a migration Job that runs before every install and
+upgrade, and the Service, ServiceAccount and optional Ingress, NetworkPolicy
+and PodDisruptionBudget around it. It needs an existing PostgreSQL database.
+
+## Before the first install
+
+Create the `latchkey` schema and its roles once, as a superuser, with
+`datastore/postgres/install.sql` from the release you install. It creates
+`latchkey_owner`, which runs migrations, and `latchkey_app`, which the server
+runs as.
+
+## Credentials
+
+The server and the migration Job connect as different roles:
+
+- `postgres-dsn` holds the `latchkey_app` connection string. Only the server
+  reads it.
+- `postgres-owner-dsn` holds the `latchkey_owner` connection string. Only the
+  migration Job reads it.
+
+To use an existing Secret:
+
+```sh
+kubectl create secret generic latchkey-db \
+  --from-literal=postgres-dsn='postgresql://latchkey_app:PASSWORD@HOST:5432/latchkey?sslmode=require' \
+  --from-literal=postgres-owner-dsn='postgresql://latchkey_owner:PASSWORD@HOST:5432/latchkey?sslmode=require'
+
+helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
+  --set existingSecret=latchkey-db \
+  --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
+  --set identity.oidc.audience=latchkey
+```
+
+Without `existingSecret`, the chart creates a Secret from `database.dsn`,
+and one for `database.ownerDsn` that it deletes once the migration Job
+succeeds. Helm keeps the values you pass in its release history, which anyone
+who can read Secrets in the namespace can see, so use `existingSecret` in
+production.
+
+The server reads `postgres-dsn` when it starts. After rotating it in an
+existing Secret, restart the server and wait for the rollout to finish before
+revoking the old credential. The Deployment is the one the install notes
+name, `latchkey-server` for a release named `latchkey`.
+
+```sh
+kubectl rollout restart deployment/latchkey-server
+kubectl rollout status deployment/latchkey-server
+```
+
+## Network access
+
+`server.networkPolicy` admits traffic to the server only from the peers in
+`server.networkPolicy.from`, such as the products that check access, the
+Management Service and the ingress controller. It is off by default, and the
+chart refuses to render it with no peers. The cluster's network plugin must
+enforce NetworkPolicy.
+
+{{ template "chart.valuesSection" . }}

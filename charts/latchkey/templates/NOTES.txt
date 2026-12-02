@@ -1,0 +1,8 @@
+Latchkey {{ .Chart.AppVersion }} is deployed as {{ include "latchkey.server.fullname" . }} on port {{ .Values.server.service.port }}.
+
+Products reach it at http://{{ include "latchkey.server.fullname" . }}.{{ include "latchkey.namespace" . }}.svc:{{ .Values.server.service.port }}
+and set LATCHKEY_ADDR to that address.
+
+Check the running version:
+  kubectl -n {{ include "latchkey.namespace" . }} port-forward svc/{{ include "latchkey.server.fullname" . }} {{ .Values.server.service.port }}
+  curl http://localhost:{{ .Values.server.service.port }}/version
