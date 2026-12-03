@@ -6,7 +6,9 @@ description: "Latchkey's minimal admin UI, how Admins sign in, and what each scr
 
 Latchkey ships its own minimal admin UI. It is a thin client of the
 management API, so all validation stays on the server, and nothing
-Latchkey-specific is built into a product's own UI. Only Admins can open it.
+Latchkey-specific is built into a product's own UI. Anyone who signs in can
+open it, but only an Admin of the tenant can read or change its roles,
+bindings, groups, subjects and audit log.
 
 The UI is a React app in `ui/`, scaffolded with
 `pnpm create @galaxy-io/galaxy-app`. It uses Vite with the DLS Linaria
@@ -51,5 +53,5 @@ then runs the UI against that server. Sign in as `admin`.
 | Roles | Built-in roles and what each allows, plus creating and editing custom roles | Wildcard previews |
 | Members | A card for every user and service account with its name, email and status. Add a subject by IdP id, see its effective access and check a decision, and deactivate a subject that was added by hand. | An org chart, bulk actions and filters beyond search |
 | Groups | A wide card for every group with a stack of the people in it. Create and delete manual groups and edit their members. Directory groups are shown read only. | Nested groups |
-| Bindings | Every binding in one table, filtered by member, role or resource. A Grant access form takes a member, a role and then either the whole tenant or a kind plus a pasted resource id. Selecting a binding opens what it grants on each kind, every scope where the member holds that role, the group's members and who granted it. From there you add the same role on another resource or remove the binding. Removing the Everyone → Viewer binding first lists who would lose read. | Resource search |
+| Bindings | Every binding in one table, filtered by member, role or resource. A Grant access form takes a member, a role and then either the whole tenant or a kind plus a pasted resource id. Selecting a binding opens what it grants on each kind, every scope where the member holds that role, the group's members and who granted it. From there you add the same role on another resource or remove the binding. Removing the Everyone → Viewer binding first warns that users then read only what another binding grants. | Resource search |
 | Audit | Every change, newest first. Each row leads with its revision and time, then says what changed in one sentence, such as 1 member added to platform by Alice Park. Filter by actor, by type and by timeframe, which starts at the last 24 hours. Open an entry to see what changed as a diff. | A volume chart, which needs the server to count entries |
