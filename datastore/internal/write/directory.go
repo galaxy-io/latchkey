@@ -395,6 +395,11 @@ func (t *directoryTx) UpsertGroup(ctx context.Context, externalID, name string, 
 		t.record("group.create", nil, groupAudit(e.Group))
 		return applied, nil
 	}
+	// A group stored deleted at this version was deleted by this same call,
+	// so this is a resend and must not undo it.
+	if e.Deleted && e.KeepDeletedAt && version == e.Version {
+		return unchanged, nil
+	}
 	before := e.DirectoryGroup
 	e.Name, e.Version, e.Deleted, e.KeepDeletedAt, e.dirty = name, version, false, false, true
 	switch {

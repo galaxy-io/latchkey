@@ -324,7 +324,8 @@ func TestDirectoryBatchCallsAreFixed(t *testing.T) {
 }
 
 // A group restored and deleted again in one write gets a new deletion time.
-// One deleted again without a restore keeps the time it was first deleted.
+// One deleted again without a restore keeps the time it was first deleted,
+// and so does one whose creating and deleting call is sent again.
 func TestDirectoryDeletedAt(t *testing.T) {
 	ctx := t.Context()
 	s, err := Open(filepath.Join(t.TempDir(), "latchkey.db"))
@@ -351,24 +352,32 @@ func TestDirectoryDeletedAt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	deletedAt := func() string {
+	deletedAt := func(externalID string) string {
 		t.Helper()
 		var at string
-		if err := s.db.QueryRowContext(ctx, `SELECT deleted_at FROM groups WHERE tenant_id = 'acme' AND external_id = 'g1'`).Scan(&at); err != nil {
+		if err := s.db.QueryRowContext(ctx, `SELECT deleted_at FROM groups WHERE tenant_id = 'acme' AND external_id = ?`, externalID).Scan(&at); err != nil {
 			t.Fatal(err)
 		}
 		return at
 	}
 	sync(dirOp{kind: "group", group: "g1", name: "G", version: 1}, dirOp{kind: "delete", group: "g1", version: 2})
-	first := deletedAt()
+	first := deletedAt("g1")
 	time.Sleep(5 * time.Millisecond)
 	sync(dirOp{kind: "delete", group: "g1", version: 3})
-	if again := deletedAt(); again != first {
+	if again := deletedAt("g1"); again != first {
 		t.Errorf("deleted again, deleted_at moved from %s to %s", first, again)
 	}
 	sync(dirOp{kind: "group", group: "g1", name: "G", version: 4}, dirOp{kind: "delete", group: "g1", version: 4})
-	if again := deletedAt(); again == first {
+	if again := deletedAt("g1"); again == first {
 		t.Errorf("restored and deleted again, deleted_at stayed %s", first)
+	}
+	call := []dirOp{{kind: "group", group: "g2", name: "G", version: 5}, {kind: "delete", group: "g2", version: 5}}
+	sync(call...)
+	created := deletedAt("g2")
+	time.Sleep(5 * time.Millisecond)
+	sync(call...)
+	if again := deletedAt("g2"); again != created {
+		t.Errorf("a call that creates and deletes a group, sent again, moved deleted_at from %s to %s", created, again)
 	}
 }
 

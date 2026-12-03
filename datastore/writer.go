@@ -154,9 +154,10 @@ type DirectoryTx interface {
 	// for UpsertSubject.
 	DeactivateSubject(ctx context.Context, s engine.Subject, version int64) (DirectoryOutcome, error)
 	// UpsertGroup creates the group with a new id, renames it, or restores
-	// a deleted one with no members. The name is stored as sent, and two
-	// directory groups may share one. ErrInvalid for an empty external id
-	// or name.
+	// a deleted one with no members. A group stored deleted at this very
+	// version is unchanged instead, so a call that creates and then deletes
+	// it can be sent again. The name is stored as sent, and two directory
+	// groups may share one. ErrInvalid for an empty external id or name.
 	UpsertGroup(ctx context.Context, externalID, name string, version int64) (DirectoryOutcome, error)
 	// DeleteGroup soft-deletes the group and removes its members. It grants
 	// nothing but keeps its bindings. An unknown group is unchanged.

@@ -23,6 +23,7 @@ export const createGrantAccessMemberOptions = (groups: Group[], subjects: Subjec
   ...groups.map((group) => ({
     id: formatMemberKey(createGroupMember(group.id)),
     label: group.name,
+    description: group.externalId || undefined,
     group: GRANT_ACCESS_GROUP_OPTION_GROUP,
   })),
   ...subjects.map((record) => ({

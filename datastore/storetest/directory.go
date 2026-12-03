@@ -621,6 +621,7 @@ func testDirectoryResend(t *testing.T, f *fixture) {
 		{removeMember(t, "g", u1, 3), deactivate(t, u2, 3), replace(t, "h", []engine.Subject{u2}, 3, &got)},
 		{addMember(t, "h", u1, 4), replace(t, "h", []engine.Subject{u1, u2}, 4, &got), deleteGroup(t, "h", 4), upsertGroup(t, "g", "Engineering", 4)},
 		{upsertUser(t, "u2", true, 5), addMember(t, "g", u1, 5)},
+		{upsertGroup(t, "k", "Temp", 6), addMember(t, "k", u1, 6), deleteGroup(t, "k", 6)},
 	}
 	for i, c := range calls {
 		f.sync(t, 1, c...)
@@ -1029,6 +1030,13 @@ func (w workingSet) flushCases() map[string]func(*testing.T) {
 			w.run(t, g, outcomes(applied, unchanged, unchanged), []string{"group.create", "group.members"},
 				upsertGroup(t, "x3", "New", 1), replace(t, "x3", []engine.Subject{derek}, 1, &got), addMember(t, "x3", derek, 1))
 			wantMembers(t, g, "x3", derek)
+		},
+		"delete and restore at one version": func(t *testing.T) {
+			g := w.seed(t)
+			w.run(t, g, outcomes(applied, applied), []string{"group.delete", "group.restore"},
+				deleteGroup(t, "x1", 2), upsertGroup(t, "x1", "Eng", 2))
+			wantMembers(t, g, "x1")
+			g.syncOne(t, unchanged, upsertGroup(t, "x1", "Eng", 2))
 		},
 		"load after a change": func(t *testing.T) {
 			g := w.seed(t)
