@@ -22,6 +22,7 @@ const (
 )
 
 // A group as the directory knows it. Keyed by external_id, never by name.
+// Names are stored as sent and two directory groups may share one.
 type DirectoryGroup struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ExternalId    string                 `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
@@ -126,11 +127,21 @@ func (x *GroupMemberChange) GetSubject() *Subject {
 	return nil
 }
 
-// One directory change. A change older than the stored source_version is
-// ignored, so late or reordered events converge.
+// One directory change.
+//
+// Every user and every group stores the source_version of the newest change
+// applied to it, and a group's version covers its name, its deletion and its
+// members. A change older than the stored version is dropped and counted as
+// stale. A change with the same or a newer version is applied.
+//
+// So the caller numbers its calls and gives every change in a call that
+// call's number. It never reuses a number for another call, and it does not
+// send a later change for an object until the call carrying the earlier one
+// has succeeded. Sending the same call again is always safe.
 type DirectoryChange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SourceVersion int64                  `protobuf:"varint,1,opt,name=source_version,json=sourceVersion,proto3" json:"source_version,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 1 or more.
+	SourceVersion int64 `protobuf:"varint,1,opt,name=source_version,json=sourceVersion,proto3" json:"source_version,omitempty"`
 	// Types that are valid to be assigned to Change:
 	//
 	//	*DirectoryChange_UpsertSubject
@@ -247,27 +258,39 @@ type isDirectoryChange_Change interface {
 }
 
 type DirectoryChange_UpsertSubject struct {
+	// Creates the user or sets its active, display_name and email. An empty
+	// display_name or email clears the stored one, and active left unset
+	// deactivates. A user saved by a check or added by an Admin becomes a
+	// directory user. Users only. source is ignored.
 	UpsertSubject *SubjectRecord `protobuf:"bytes,2,opt,name=upsert_subject,json=upsertSubject,proto3,oneof"`
 }
 
 type DirectoryChange_DeactivateSubject struct {
+	// Makes the user a directory user too. Bindings and memberships stay,
+	// so a later upsert restores access. An unknown user is stored inactive,
+	// so a check cannot create it. Users only.
 	DeactivateSubject *Subject `protobuf:"bytes,3,opt,name=deactivate_subject,json=deactivateSubject,proto3,oneof"`
 }
 
 type DirectoryChange_UpsertGroup struct {
+	// Creates the group, renames it, or restores a deleted one with no
+	// members.
 	UpsertGroup *DirectoryGroup `protobuf:"bytes,4,opt,name=upsert_group,json=upsertGroup,proto3,oneof"`
 }
 
 type DirectoryChange_DeleteGroup struct {
-	// external_id
+	// The group's external_id. Removes its members. Its bindings stay and
+	// grant nothing. An unknown group is skipped.
 	DeleteGroup string `protobuf:"bytes,5,opt,name=delete_group,json=deleteGroup,proto3,oneof"`
 }
 
 type DirectoryChange_AddMember struct {
+	// The group and the subject must exist.
 	AddMember *GroupMemberChange `protobuf:"bytes,6,opt,name=add_member,json=addMember,proto3,oneof"`
 }
 
 type DirectoryChange_RemoveMember struct {
+	// A missing group or subject is skipped.
 	RemoveMember *GroupMemberChange `protobuf:"bytes,7,opt,name=remove_member,json=removeMember,proto3,oneof"`
 }
 
@@ -284,9 +307,10 @@ func (*DirectoryChange_AddMember) isDirectoryChange_Change() {}
 func (*DirectoryChange_RemoveMember) isDirectoryChange_Change() {}
 
 type ApplyDirectoryChangesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	Changes       []*DirectoryChange     `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Tenant string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// 1 to 1,000, applied in order.
+	Changes       []*DirectoryChange `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -335,12 +359,19 @@ func (x *ApplyDirectoryChangesRequest) GetChanges() []*DirectoryChange {
 	return nil
 }
 
+// applied, skipped and stale add up to the number of changes sent.
 type ApplyDirectoryChangesResponse struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Applied uint32                 `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
-	// Changes that altered nothing or were older than the stored version.
-	Skipped       uint32 `protobuf:"varint,2,opt,name=skipped,proto3" json:"skipped,omitempty"`
-	Revision      uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Changes that altered something.
+	Applied uint32 `protobuf:"varint,1,opt,name=applied,proto3" json:"applied,omitempty"`
+	// Changes that altered nothing, such as a repeat.
+	Skipped  uint32 `protobuf:"varint,2,opt,name=skipped,proto3" json:"skipped,omitempty"`
+	Revision uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	// Changes older than the stored version, which were dropped. Zero for a
+	// caller that sends in order. Otherwise a change was lost, and the repair
+	// is ReplaceDirectoryGroupMembers for that group or a new upsert for that
+	// user.
+	Stale         uint32 `protobuf:"varint,4,opt,name=stale,proto3" json:"stale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -396,14 +427,25 @@ func (x *ApplyDirectoryChangesResponse) GetRevision() uint64 {
 	return 0
 }
 
+func (x *ApplyDirectoryChangesResponse) GetStale() uint32 {
+	if x != nil {
+		return x.Stale
+	}
+	return 0
+}
+
 type ReplaceDirectoryGroupMembersRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Tenant          string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	GroupExternalId string                 `protobuf:"bytes,2,opt,name=group_external_id,json=groupExternalId,proto3" json:"group_external_id,omitempty"`
-	SourceVersion   int64                  `protobuf:"varint,3,opt,name=source_version,json=sourceVersion,proto3" json:"source_version,omitempty"`
-	Subjects        []*Subject             `protobuf:"bytes,4,rep,name=subjects,proto3" json:"subjects,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Taken before reading the member list from the directory, so a removal
+	// that lands in between is newer than this call.
+	SourceVersion int64 `protobuf:"varint,3,opt,name=source_version,json=sourceVersion,proto3" json:"source_version,omitempty"`
+	// At most 10,000. Every subject must exist. Every member not listed is
+	// removed.
+	Subjects      []*Subject `protobuf:"bytes,4,rep,name=subjects,proto3" json:"subjects,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReplaceDirectoryGroupMembersRequest) Reset() {
@@ -465,10 +507,12 @@ func (x *ReplaceDirectoryGroupMembersRequest) GetSubjects() []*Subject {
 }
 
 type ReplaceDirectoryGroupMembersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Added         uint32                 `protobuf:"varint,1,opt,name=added,proto3" json:"added,omitempty"`
-	Removed       uint32                 `protobuf:"varint,2,opt,name=removed,proto3" json:"removed,omitempty"`
-	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Added    uint32                 `protobuf:"varint,1,opt,name=added,proto3" json:"added,omitempty"`
+	Removed  uint32                 `protobuf:"varint,2,opt,name=removed,proto3" json:"removed,omitempty"`
+	Revision uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	// The group has a newer version, so nothing changed.
+	Stale         bool `protobuf:"varint,4,opt,name=stale,proto3" json:"stale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -524,6 +568,13 @@ func (x *ReplaceDirectoryGroupMembersResponse) GetRevision() uint64 {
 	return 0
 }
 
+func (x *ReplaceDirectoryGroupMembersResponse) GetStale() bool {
+	if x != nil {
+		return x.Stale
+	}
+	return false
+}
+
 var File_latchkey_v1_directory_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_directory_proto_rawDesc = "" +
@@ -548,20 +599,22 @@ const file_latchkey_v1_directory_proto_rawDesc = "" +
 	"\x06change\"n\n" +
 	"\x1cApplyDirectoryChangesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x126\n" +
-	"\achanges\x18\x02 \x03(\v2\x1c.latchkey.v1.DirectoryChangeR\achanges\"o\n" +
+	"\achanges\x18\x02 \x03(\v2\x1c.latchkey.v1.DirectoryChangeR\achanges\"\x85\x01\n" +
 	"\x1dApplyDirectoryChangesResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\rR\aapplied\x12\x18\n" +
 	"\askipped\x18\x02 \x01(\rR\askipped\x12\x1a\n" +
-	"\brevision\x18\x03 \x01(\x04R\brevision\"\xc2\x01\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x14\n" +
+	"\x05stale\x18\x04 \x01(\rR\x05stale\"\xc2\x01\n" +
 	"#ReplaceDirectoryGroupMembersRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12*\n" +
 	"\x11group_external_id\x18\x02 \x01(\tR\x0fgroupExternalId\x12%\n" +
 	"\x0esource_version\x18\x03 \x01(\x03R\rsourceVersion\x120\n" +
-	"\bsubjects\x18\x04 \x03(\v2\x14.latchkey.v1.SubjectR\bsubjects\"r\n" +
+	"\bsubjects\x18\x04 \x03(\v2\x14.latchkey.v1.SubjectR\bsubjects\"\x88\x01\n" +
 	"$ReplaceDirectoryGroupMembersResponse\x12\x14\n" +
 	"\x05added\x18\x01 \x01(\rR\x05added\x12\x18\n" +
 	"\aremoved\x18\x02 \x01(\rR\aremoved\x12\x1a\n" +
-	"\brevision\x18\x03 \x01(\x04R\brevisionB\xa8\x01\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x14\n" +
+	"\x05stale\x18\x04 \x01(\bR\x05staleB\xa8\x01\n" +
 	"\x0fcom.latchkey.v1B\x0eDirectoryProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var (

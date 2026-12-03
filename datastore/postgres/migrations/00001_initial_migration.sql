@@ -106,9 +106,11 @@ CREATE TABLE groups (
   source_version bigint,                      -- newest directory change applied
   deleted_at     timestamptz,                 -- directory groups are soft-deleted; a recreated group keeps its bindings
   UNIQUE (tenant_id, id),
-  UNIQUE (tenant_id, source, name),
   UNIQUE (tenant_id, external_id)
 );
+-- Manual group names are unique. Directory groups are keyed by external_id,
+-- so two may share a name, and a deleted one keeps its name.
+CREATE UNIQUE INDEX groups_name ON groups (tenant_id, source, name) WHERE source <> 'directory';
 
 -- Flat: members are subjects only. The composite keys keep a member in its
 -- group's tenant.

@@ -47,6 +47,7 @@ var (
 	eve      = engine.Subject{Type: engine.User, ID: "eve"}
 	ivan     = engine.Subject{Type: engine.User, ID: "ivan"}
 	robot    = engine.Subject{Type: engine.Service, ID: "robot"}
+	mgmt     = engine.Subject{Type: engine.Service, ID: "management"}
 
 	known = callers{
 		"filament": {Subject: filament},
@@ -71,10 +72,24 @@ var (
 		"nora": {Subject: engine.Subject{Type: engine.User, ID: "nora"}, Tenant: "acme"},
 		// Staff acting as filament, the owner of the filament domain.
 		"filament-as-staff": {Subject: filament, Impersonator: "staff:sam"},
+		// Staff acting as ops, the operator.
+		"ops-as-staff": {Subject: ops, Impersonator: "staff:sam"},
+
+		// management is the directory owner. The others carry its id from
+		// inside a tenant, as a user, or with staff acting as it.
+		"management":          {Subject: mgmt},
+		"tenant-management":   {Subject: mgmt, Tenant: "acme"},
+		"user-management":     {Subject: engine.Subject{Type: engine.User, ID: mgmt.ID}},
+		"management-as-staff": {Subject: mgmt, Impersonator: "staff:sam"},
+		// A caller the authenticator names no one.
+		"nobody": {},
+		// A user acme has never stored, for the directory to deactivate.
+		"ghost": {Subject: engine.Subject{Type: engine.User, ID: "ghost"}, Tenant: "acme"},
 	}
 	authority = server.Authority{
-		Owners:    map[string]engine.Subject{"filament": filament, "alchemy": alchemy},
-		Operators: []engine.Subject{ops},
+		Owners:         map[string]engine.Subject{"filament": filament, "alchemy": alchemy},
+		Operators:      []engine.Subject{ops},
+		DirectoryOwner: mgmt,
 	}
 )
 
@@ -88,6 +103,7 @@ type api struct {
 	groups   latchkeyv1connect.GroupServiceClient
 	subjects latchkeyv1connect.SubjectServiceClient
 	audit    latchkeyv1connect.AuditServiceClient
+	dir      latchkeyv1connect.DirectoryServiceClient
 	store    *sqlite.Store
 	srv      *server.Server
 }
@@ -95,6 +111,12 @@ type api struct {
 // start serves the API over HTTP from a fresh SQLite store, with the
 // server's background work running.
 func start(t *testing.T, opts ...server.Option) api {
+	t.Helper()
+	return startWith(t, authority, opts...)
+}
+
+// startWith is start with another authority.
+func startWith(t *testing.T, authority server.Authority, opts ...server.Option) api {
 	t.Helper()
 	store, err := sqlite.Open(filepath.Join(t.TempDir(), "latchkey.db"))
 	if err != nil {
@@ -129,6 +151,7 @@ func start(t *testing.T, opts ...server.Option) api {
 		groups:   latchkeyv1connect.NewGroupServiceClient(ts.Client(), ts.URL),
 		subjects: latchkeyv1connect.NewSubjectServiceClient(ts.Client(), ts.URL),
 		audit:    latchkeyv1connect.NewAuditServiceClient(ts.Client(), ts.URL),
+		dir:      latchkeyv1connect.NewDirectoryServiceClient(ts.Client(), ts.URL),
 		store:    store,
 		srv:      srv,
 	}
@@ -564,8 +587,8 @@ func TestEnsureTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !first.Msg.GetCreated() || first.Msg.GetRevision() == 0 {
-		t.Fatalf("first call = %v, want created with a revision", first.Msg)
+	if !first.Msg.GetCreated() || first.Msg.GetRevision() == 0 || !first.Msg.GetAdminBound() {
+		t.Fatalf("first call = %v, want created with a revision and its Admin bound", first.Msg)
 	}
 
 	// The first Admin is bound to admin at tenant scope.
@@ -585,8 +608,15 @@ func TestEnsureTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Msg.GetCreated() || again.Msg.GetRevision() != first.Msg.GetRevision() {
+	if again.Msg.GetCreated() || again.Msg.GetAdminBound() || again.Msg.GetRevision() != first.Msg.GetRevision() {
 		t.Errorf("second call = %v, want not created at revision %d", again.Msg, first.Msg.GetRevision())
+	}
+
+	// Sentence 8: a created tenant reports admin_bound exactly when
+	// first_admin was sent.
+	bare, err := a.tenants.EnsureTenant(t.Context(), as("filament", &latchkeyv1.EnsureTenantRequest{Tenant: "org_01HBARE"}))
+	if err != nil || !bare.Msg.GetCreated() || bare.Msg.GetAdminBound() {
+		t.Errorf("creating with no first Admin = %v, %v, want created with nothing bound", bare.Msg, err)
 	}
 }
 
@@ -683,9 +713,10 @@ func TestNewRefusesBadConfig(t *testing.T) {
 	}
 	for name, bad := range map[string]server.Authority{
 		// latchkey is reserved, so nobody can own it.
-		"owner of latchkey": {Owners: map[string]engine.Subject{"latchkey": filament}},
-		"user owner":        {Owners: map[string]engine.Subject{"filament": alice}},
-		"user operator":     {Operators: []engine.Subject{alice}},
+		"owner of latchkey":    {Owners: map[string]engine.Subject{"latchkey": filament}},
+		"user owner":           {Owners: map[string]engine.Subject{"filament": alice}},
+		"user operator":        {Operators: []engine.Subject{alice}},
+		"user directory owner": {DirectoryOwner: alice},
 	} {
 		if _, err := server.New(t.Context(), store, known, bad); err == nil {
 			t.Errorf("New with %s: want an error", name)

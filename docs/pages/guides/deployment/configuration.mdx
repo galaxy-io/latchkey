@@ -23,16 +23,16 @@ matching Filament and Alchemy.
 | `LATCHKEY_BOOTSTRAP_TENANT` | Tenant to provision at startup. Set it with `LATCHKEY_BOOTSTRAP_ADMIN`. |
 | `LATCHKEY_BOOTSTRAP_ADMIN` | The bootstrap tenant's first Admin, such as `user:derek`. It is bound only when the tenant is created, so an Admin's later changes survive every restart. |
 | `LATCHKEY_MAX_STALENESS` | How long a replica may go without confirming a tenant's policy against the database before checks in that tenant answer `UNAVAILABLE`, as a Go duration such as `90s`. `5m` by default. |
-| `LATCHKEY_DIRECTORY_OWNER` | The only caller `DirectoryService` accepts, such as `service:management` |
+| `LATCHKEY_DIRECTORY_OWNER` | The only caller `DirectoryService` accepts, such as `service:management`. Unset, nobody may call it. See [Directory sync](/pages/guides/usage/directory-sync). |
 | `LATCHKEY_MTLS_CA_FILE` | CA for client certificates, after V1 |
 | `LATCHKEY_MTLS_SUBJECT_FROM` | Where a client certificate's subject comes from, such as `spiffe_id`, after V1 |
 
 `server -migrate` applies datastore migrations and exits.
 
-Owners and operators must be service identities with no tenant, as the
-security model describes. The server refuses to start with a `user:` owner or
-operator, and a caller from inside a tenant never holds their rights, even
-with the same id.
+Owners, operators and the directory owner must be service identities with no
+tenant, as the security model describes. The server refuses to start with a
+`user:` owner, operator or directory owner, and a caller from inside a tenant
+never holds their rights, even with the same id.
 
 ## Datastore
 

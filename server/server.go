@@ -39,16 +39,20 @@ type Authority struct {
 	// from it has its role cleared, so removing a role from configuration
 	// takes the right away.
 	DBRoles map[string]string
+	// DirectoryOwner is the one caller DirectoryService accepts. The zero
+	// value means none, and then nobody may call it.
+	DirectoryOwner engine.Subject
 }
 
 // Store is what the server needs from a datastore: the policy reads behind
 // the snapshot, the management API's reads, the instance's audit log, and
-// the write path.
+// the write paths.
 type Store interface {
 	datastore.Reader
 	datastore.TenantReader
 	datastore.InstanceAuditReader
 	datastore.Writer
+	datastore.DirectoryWriter
 	datastore.DomainReader
 }
 
@@ -111,7 +115,7 @@ const (
 // New records the configured domain owners and database roles in the
 // datastore, loads the policy snapshot and returns the server. A changed
 // owner or role is audited with the actor "config". Every owner and
-// operator must be a service.
+// operator, and the directory owner, must be a service.
 func New(ctx context.Context, store Store, auth identity.Authenticator, authority Authority, opts ...Option) (*Server, error) {
 	if auth == nil {
 		return nil, errors.New("server: an authenticator is required")
@@ -131,13 +135,17 @@ func New(ctx context.Context, store Store, auth identity.Authenticator, authorit
 			return nil, fmt.Errorf("server: operator %s is not a service", operator)
 		}
 	}
+	if owner := authority.DirectoryOwner; owner != (engine.Subject{}) && owner.Type != engine.Service {
+		return nil, fmt.Errorf("server: directory owner %s is not a service", owner)
+	}
 	s := &Server{
 		store: store,
 		auth:  auth,
 		authority: Authority{
-			Owners:    maps.Clone(authority.Owners),
-			Operators: slices.Clone(authority.Operators),
-			DBRoles:   maps.Clone(authority.DBRoles),
+			Owners:         maps.Clone(authority.Owners),
+			Operators:      slices.Clone(authority.Operators),
+			DBRoles:        maps.Clone(authority.DBRoles),
+			DirectoryOwner: authority.DirectoryOwner,
 		},
 		jit:            newJITSaver(store, jitRemembered, jitForget),
 		pollInterval:   pollInterval,
@@ -302,6 +310,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(latchkeyv1connect.NewGroupServiceHandler(groupService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewSubjectServiceHandler(subjectService{s}, opts))
 	mux.Handle(latchkeyv1connect.NewAuditServiceHandler(auditService{s}, opts))
+	mux.Handle(latchkeyv1connect.NewDirectoryServiceHandler(directoryService{s}, opts))
 }
 
 // reloadKinds reloads the snapshot's kinds when it is behind rev, the

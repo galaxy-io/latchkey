@@ -64,6 +64,10 @@ domains: {}
 # -- Instance operators, such as `service:management` (`LATCHKEY_OPERATORS`).
 operators: []
 
+# -- The only caller `DirectoryService` accepts, such as `service:management`
+# (`LATCHKEY_DIRECTORY_OWNER`). Empty leaves directory sync closed.
+directoryOwner: ""
+
 bootstrap:
   # -- Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it with `bootstrap.admin`.
   tenant: ""

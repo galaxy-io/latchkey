@@ -89,4 +89,17 @@ func TestWriteNotifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	next(fmt.Sprintf("%s:%d", tenant, rev))
+
+	// Directory sync notifies the same way, and its no-op sends nothing.
+	if _, err := s.WriteDirectory(ctx, tenant, actor, func(datastore.DirectoryTx) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	rev, err = s.WriteDirectory(ctx, tenant, actor, func(tx datastore.DirectoryTx) error {
+		_, err := tx.UpsertGroup(ctx, "x1", "Eng", 1)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next(fmt.Sprintf("%s:%d", tenant, rev))
 }

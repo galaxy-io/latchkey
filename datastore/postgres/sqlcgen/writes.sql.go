@@ -53,6 +53,31 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const addMembers = `-- name: AddMembers :exec
+INSERT INTO group_members (tenant_id, group_id, subject_type, subject_id)
+SELECT $1::text, t.group_id::uuid, t.subject_type, t.subject_id
+  FROM (SELECT unnest($2::text[]) AS group_id, unnest($3::text[]) AS subject_type,
+               unnest($4::text[]) AS subject_id) AS t
+ON CONFLICT DO NOTHING
+`
+
+type AddMembersParams struct {
+	TenantID     string
+	GroupIds     []string
+	SubjectTypes []string
+	SubjectIds   []string
+}
+
+func (q *Queries) AddMembers(ctx context.Context, arg AddMembersParams) error {
+	_, err := q.db.Exec(ctx, addMembers,
+		arg.TenantID,
+		arg.GroupIds,
+		arg.SubjectTypes,
+		arg.SubjectIds,
+	)
+	return err
+}
+
 const bumpInstance = `-- name: BumpInstance :one
 UPDATE instance_revision SET revision = revision + 1 RETURNING revision
 `
@@ -73,6 +98,22 @@ func (q *Queries) BumpTenant(ctx context.Context, tenantID string) (int64, error
 	var revision int64
 	err := row.Scan(&revision)
 	return revision, err
+}
+
+const clearGroupMembers = `-- name: ClearGroupMembers :exec
+DELETE FROM group_members
+ WHERE tenant_id = $1::text
+   AND group_id IN (SELECT t.id::uuid FROM (SELECT unnest($2::text[]) AS id) AS t)
+`
+
+type ClearGroupMembersParams struct {
+	TenantID string
+	GroupIds []string
+}
+
+func (q *Queries) ClearGroupMembers(ctx context.Context, arg ClearGroupMembersParams) error {
+	_, err := q.db.Exec(ctx, clearGroupMembers, arg.TenantID, arg.GroupIds)
+	return err
 }
 
 const deleteBinding = `-- name: DeleteBinding :one
@@ -140,6 +181,87 @@ DELETE FROM role_permissions WHERE role_id = $1::uuid
 func (q *Queries) DeleteRolePermissions(ctx context.Context, roleID string) error {
 	_, err := q.db.Exec(ctx, deleteRolePermissions, roleID)
 	return err
+}
+
+const directoryGroups = `-- name: DirectoryGroups :many
+SELECT tenant_id, id, name, source, external_id, source_version, deleted_at FROM groups
+ WHERE tenant_id = $1::text AND source = 'directory' AND external_id = ANY($2::text[])
+`
+
+type DirectoryGroupsParams struct {
+	TenantID    string
+	ExternalIds []string
+}
+
+func (q *Queries) DirectoryGroups(ctx context.Context, arg DirectoryGroupsParams) ([]*Group, error) {
+	rows, err := q.db.Query(ctx, directoryGroups, arg.TenantID, arg.ExternalIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Group
+	for rows.Next() {
+		var i Group
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Source,
+			&i.ExternalID,
+			&i.SourceVersion,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const directorySubjects = `-- name: DirectorySubjects :many
+SELECT tenant_id, type, id, source, active, source_version, display_name, email FROM subjects
+ WHERE tenant_id = $1::text
+   AND (type, id) IN (SELECT unnest($2::text[]), unnest($3::text[]))
+`
+
+type DirectorySubjectsParams struct {
+	TenantID     string
+	SubjectTypes []string
+	SubjectIds   []string
+}
+
+// Directory sync. Each statement takes any number of rows as arrays. A
+// directory group is found by external_id, deleted or not.
+func (q *Queries) DirectorySubjects(ctx context.Context, arg DirectorySubjectsParams) ([]*Subject, error) {
+	rows, err := q.db.Query(ctx, directorySubjects, arg.TenantID, arg.SubjectTypes, arg.SubjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Subject
+	for rows.Next() {
+		var i Subject
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.Type,
+			&i.ID,
+			&i.Source,
+			&i.Active,
+			&i.SourceVersion,
+			&i.DisplayName,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const domainWithDBRole = `-- name: DomainWithDBRole :one
@@ -351,31 +473,73 @@ func (q *Queries) GroupHasBindings(ctx context.Context, arg GroupHasBindingsPara
 	return column_1, err
 }
 
-const insertAudit = `-- name: InsertAudit :exec
-INSERT INTO audit_log (tenant_id, revision, actor, impersonator, operation, before, after)
-VALUES ($1::text, $2, $3, $4::text, $5,
-        $6::jsonb, $7::jsonb)
+const groupMembers = `-- name: GroupMembers :many
+SELECT subject_type, subject_id FROM group_members
+ WHERE tenant_id = $1::text AND group_id = $2::uuid
+ ORDER BY subject_type, subject_id
 `
 
-type InsertAuditParams struct {
-	TenantID     pgtype.Text
-	Revision     int64
-	Actor        string
-	Impersonator pgtype.Text
-	Operation    string
-	Before       []byte
-	After        []byte
+type GroupMembersParams struct {
+	TenantID string
+	GroupID  string
 }
 
-func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
-	_, err := q.db.Exec(ctx, insertAudit,
-		arg.TenantID,
-		arg.Revision,
-		arg.Actor,
-		arg.Impersonator,
-		arg.Operation,
-		arg.Before,
-		arg.After,
+type GroupMembersRow struct {
+	SubjectType string
+	SubjectID   string
+}
+
+func (q *Queries) GroupMembers(ctx context.Context, arg GroupMembersParams) ([]*GroupMembersRow, error) {
+	rows, err := q.db.Query(ctx, groupMembers, arg.TenantID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*GroupMembersRow
+	for rows.Next() {
+		var i GroupMembersRow
+		if err := rows.Scan(&i.SubjectType, &i.SubjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertAudits = `-- name: InsertAudits :exec
+INSERT INTO audit_log (tenant_id, revision, actor, impersonator, operation, before, after)
+SELECT NULLIF(t.tenant_id, ''), t.revision, t.actor, NULLIF(t.impersonator, ''), t.operation,
+       NULLIF(t.before, '')::jsonb, NULLIF(t.after, '')::jsonb
+  FROM (SELECT unnest($1::text[]) AS tenant_id, unnest($2::bigint[]) AS revision,
+               unnest($3::text[]) AS actor, unnest($4::text[]) AS impersonator,
+               unnest($5::text[]) AS operation, unnest($6::text[]) AS before,
+               unnest($7::text[]) AS after) AS t
+`
+
+type InsertAuditsParams struct {
+	TenantIds     []string
+	Revisions     []int64
+	Actors        []string
+	Impersonators []string
+	Operations    []string
+	Befores       []string
+	Afters        []string
+}
+
+// Appends entries in array order. An empty tenant id, impersonator, before
+// or after stores NULL.
+func (q *Queries) InsertAudits(ctx context.Context, arg InsertAuditsParams) error {
+	_, err := q.db.Exec(ctx, insertAudits,
+		arg.TenantIds,
+		arg.Revisions,
+		arg.Actors,
+		arg.Impersonators,
+		arg.Operations,
+		arg.Befores,
+		arg.Afters,
 	)
 	return err
 }
@@ -594,6 +758,53 @@ func (q *Queries) ManualGroupNamed(ctx context.Context, arg ManualGroupNamedPara
 	return column_1, err
 }
 
+const memberships = `-- name: Memberships :many
+SELECT group_id, subject_type, subject_id FROM group_members
+ WHERE tenant_id = $1::text
+   AND (group_id, subject_type, subject_id) IN
+       (SELECT t.group_id::uuid, t.subject_type, t.subject_id
+          FROM (SELECT unnest($2::text[]) AS group_id, unnest($3::text[]) AS subject_type,
+                       unnest($4::text[]) AS subject_id) AS t)
+`
+
+type MembershipsParams struct {
+	TenantID     string
+	GroupIds     []string
+	SubjectTypes []string
+	SubjectIds   []string
+}
+
+type MembershipsRow struct {
+	GroupID     string
+	SubjectType string
+	SubjectID   string
+}
+
+func (q *Queries) Memberships(ctx context.Context, arg MembershipsParams) ([]*MembershipsRow, error) {
+	rows, err := q.db.Query(ctx, memberships,
+		arg.TenantID,
+		arg.GroupIds,
+		arg.SubjectTypes,
+		arg.SubjectIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*MembershipsRow
+	for rows.Next() {
+		var i MembershipsRow
+		if err := rows.Scan(&i.GroupID, &i.SubjectType, &i.SubjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const notify = `-- name: Notify :exec
 SELECT pg_notify('latchkey', $1::text)
 `
@@ -622,6 +833,80 @@ func (q *Queries) PurgeResource(ctx context.Context, arg PurgeResourceParams) (i
 	return result.RowsAffected(), nil
 }
 
+const putDirectoryGroups = `-- name: PutDirectoryGroups :exec
+INSERT INTO groups (tenant_id, id, name, source, external_id, source_version, deleted_at)
+SELECT $1::text, t.id::uuid, t.name, 'directory', t.external_id, t.source_version,
+       CASE WHEN t.deleted THEN now() END
+  FROM (SELECT unnest($2::text[]) AS id, unnest($3::text[]) AS name,
+               unnest($4::text[]) AS external_id, unnest($5::bigint[]) AS source_version,
+               unnest($6::bool[]) AS deleted) AS t
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, source_version = excluded.source_version,
+  deleted_at = CASE WHEN excluded.deleted_at IS NOT NULL AND groups.id::text = ANY($7::text[])
+                    THEN groups.deleted_at ELSE excluded.deleted_at END
+ WHERE groups.tenant_id = excluded.tenant_id AND groups.source = 'directory'
+`
+
+type PutDirectoryGroupsParams struct {
+	TenantID       string
+	Ids            []string
+	Names          []string
+	ExternalIds    []string
+	SourceVersions []int64
+	Deleted        []bool
+	KeepIds        []string
+}
+
+// A restored group clears deleted_at. A deleted group gets the time of the
+// write, unless its id is in keep_ids, which keeps the stored time.
+func (q *Queries) PutDirectoryGroups(ctx context.Context, arg PutDirectoryGroupsParams) error {
+	_, err := q.db.Exec(ctx, putDirectoryGroups,
+		arg.TenantID,
+		arg.Ids,
+		arg.Names,
+		arg.ExternalIds,
+		arg.SourceVersions,
+		arg.Deleted,
+		arg.KeepIds,
+	)
+	return err
+}
+
+const putDirectorySubjects = `-- name: PutDirectorySubjects :exec
+INSERT INTO subjects (tenant_id, type, id, source, active, source_version, display_name, email)
+SELECT $1::text, t.type, t.id, 'directory', t.active, t.source_version,
+       NULLIF(t.display_name, ''), NULLIF(t.email, '')
+  FROM (SELECT unnest($2::text[]) AS type, unnest($3::text[]) AS id, unnest($4::bool[]) AS active,
+               unnest($5::bigint[]) AS source_version,
+               unnest($6::text[]) AS display_name, unnest($7::text[]) AS email) AS t
+ON CONFLICT (tenant_id, type, id) DO UPDATE SET source = excluded.source, active = excluded.active,
+  source_version = excluded.source_version, display_name = excluded.display_name, email = excluded.email
+`
+
+type PutDirectorySubjectsParams struct {
+	TenantID       string
+	Types          []string
+	Ids            []string
+	Actives        []bool
+	SourceVersions []int64
+	DisplayNames   []string
+	Emails         []string
+}
+
+// Sets source to 'directory' whatever it was. An empty name or email stores
+// NULL.
+func (q *Queries) PutDirectorySubjects(ctx context.Context, arg PutDirectorySubjectsParams) error {
+	_, err := q.db.Exec(ctx, putDirectorySubjects,
+		arg.TenantID,
+		arg.Types,
+		arg.Ids,
+		arg.Actives,
+		arg.SourceVersions,
+		arg.DisplayNames,
+		arg.Emails,
+	)
+	return err
+}
+
 const removeMember = `-- name: RemoveMember :execrows
 DELETE FROM group_members
  WHERE tenant_id = $1::text AND group_id = $2::uuid
@@ -646,6 +931,32 @@ func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const removeMembers = `-- name: RemoveMembers :exec
+DELETE FROM group_members
+ WHERE tenant_id = $1::text
+   AND (group_id, subject_type, subject_id) IN
+       (SELECT t.group_id::uuid, t.subject_type, t.subject_id
+          FROM (SELECT unnest($2::text[]) AS group_id, unnest($3::text[]) AS subject_type,
+                       unnest($4::text[]) AS subject_id) AS t)
+`
+
+type RemoveMembersParams struct {
+	TenantID     string
+	GroupIds     []string
+	SubjectTypes []string
+	SubjectIds   []string
+}
+
+func (q *Queries) RemoveMembers(ctx context.Context, arg RemoveMembersParams) error {
+	_, err := q.db.Exec(ctx, removeMembers,
+		arg.TenantID,
+		arg.GroupIds,
+		arg.SubjectTypes,
+		arg.SubjectIds,
+	)
+	return err
 }
 
 const renameGroup = `-- name: RenameGroup :exec

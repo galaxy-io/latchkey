@@ -16,10 +16,16 @@ SELECT revision FROM instance_revision FOR UPDATE;
 -- name: BumpInstance :one
 UPDATE instance_revision SET revision = revision + 1 RETURNING revision;
 
--- name: InsertAudit :exec
+-- Appends entries in array order. An empty tenant id, impersonator, before
+-- or after stores NULL.
+-- name: InsertAudits :exec
 INSERT INTO audit_log (tenant_id, revision, actor, impersonator, operation, before, after)
-VALUES (sqlc.narg('tenant_id')::text, @revision, @actor, sqlc.narg('impersonator')::text, @operation,
-        sqlc.narg('before')::jsonb, sqlc.narg('after')::jsonb);
+SELECT NULLIF(t.tenant_id, ''), t.revision, t.actor, NULLIF(t.impersonator, ''), t.operation,
+       NULLIF(t.before, '')::jsonb, NULLIF(t.after, '')::jsonb
+  FROM (SELECT unnest(@tenant_ids::text[]) AS tenant_id, unnest(@revisions::bigint[]) AS revision,
+               unnest(@actors::text[]) AS actor, unnest(@impersonators::text[]) AS impersonator,
+               unnest(@operations::text[]) AS operation, unnest(@befores::text[]) AS before,
+               unnest(@afters::text[]) AS after) AS t;
 
 -- NOTIFY is delivered only when the transaction commits.
 -- name: Notify :exec
@@ -160,3 +166,73 @@ ON CONFLICT DO NOTHING;
 
 -- name: SetSubjectActive :exec
 UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id::text AND type = @type AND id = @id;
+
+-- Directory sync. Each statement takes any number of rows as arrays. A
+-- directory group is found by external_id, deleted or not.
+-- name: DirectorySubjects :many
+SELECT * FROM subjects
+ WHERE tenant_id = @tenant_id::text
+   AND (type, id) IN (SELECT unnest(@subject_types::text[]), unnest(@subject_ids::text[]));
+
+-- name: DirectoryGroups :many
+SELECT * FROM groups
+ WHERE tenant_id = @tenant_id::text AND source = 'directory' AND external_id = ANY(@external_ids::text[]);
+
+-- name: Memberships :many
+SELECT group_id, subject_type, subject_id FROM group_members
+ WHERE tenant_id = @tenant_id::text
+   AND (group_id, subject_type, subject_id) IN
+       (SELECT t.group_id::uuid, t.subject_type, t.subject_id
+          FROM (SELECT unnest(@group_ids::text[]) AS group_id, unnest(@subject_types::text[]) AS subject_type,
+                       unnest(@subject_ids::text[]) AS subject_id) AS t);
+
+-- Sets source to 'directory' whatever it was. An empty name or email stores
+-- NULL.
+-- name: PutDirectorySubjects :exec
+INSERT INTO subjects (tenant_id, type, id, source, active, source_version, display_name, email)
+SELECT @tenant_id::text, t.type, t.id, 'directory', t.active, t.source_version,
+       NULLIF(t.display_name, ''), NULLIF(t.email, '')
+  FROM (SELECT unnest(@types::text[]) AS type, unnest(@ids::text[]) AS id, unnest(@actives::bool[]) AS active,
+               unnest(@source_versions::bigint[]) AS source_version,
+               unnest(@display_names::text[]) AS display_name, unnest(@emails::text[]) AS email) AS t
+ON CONFLICT (tenant_id, type, id) DO UPDATE SET source = excluded.source, active = excluded.active,
+  source_version = excluded.source_version, display_name = excluded.display_name, email = excluded.email;
+
+-- A restored group clears deleted_at. A deleted group gets the time of the
+-- write, unless its id is in keep_ids, which keeps the stored time.
+-- name: PutDirectoryGroups :exec
+INSERT INTO groups (tenant_id, id, name, source, external_id, source_version, deleted_at)
+SELECT @tenant_id::text, t.id::uuid, t.name, 'directory', t.external_id, t.source_version,
+       CASE WHEN t.deleted THEN now() END
+  FROM (SELECT unnest(@ids::text[]) AS id, unnest(@names::text[]) AS name,
+               unnest(@external_ids::text[]) AS external_id, unnest(@source_versions::bigint[]) AS source_version,
+               unnest(@deleted::bool[]) AS deleted) AS t
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, source_version = excluded.source_version,
+  deleted_at = CASE WHEN excluded.deleted_at IS NOT NULL AND groups.id::text = ANY(@keep_ids::text[])
+                    THEN groups.deleted_at ELSE excluded.deleted_at END
+ WHERE groups.tenant_id = excluded.tenant_id AND groups.source = 'directory';
+
+-- name: ClearGroupMembers :exec
+DELETE FROM group_members
+ WHERE tenant_id = @tenant_id::text
+   AND group_id IN (SELECT t.id::uuid FROM (SELECT unnest(@group_ids::text[]) AS id) AS t);
+
+-- name: GroupMembers :many
+SELECT subject_type, subject_id FROM group_members
+ WHERE tenant_id = @tenant_id::text AND group_id = @group_id::uuid
+ ORDER BY subject_type, subject_id;
+
+-- name: AddMembers :exec
+INSERT INTO group_members (tenant_id, group_id, subject_type, subject_id)
+SELECT @tenant_id::text, t.group_id::uuid, t.subject_type, t.subject_id
+  FROM (SELECT unnest(@group_ids::text[]) AS group_id, unnest(@subject_types::text[]) AS subject_type,
+               unnest(@subject_ids::text[]) AS subject_id) AS t
+ON CONFLICT DO NOTHING;
+
+-- name: RemoveMembers :exec
+DELETE FROM group_members
+ WHERE tenant_id = @tenant_id::text
+   AND (group_id, subject_type, subject_id) IN
+       (SELECT t.group_id::uuid, t.subject_type, t.subject_id
+          FROM (SELECT unnest(@group_ids::text[]) AS group_id, unnest(@subject_types::text[]) AS subject_type,
+                       unnest(@subject_ids::text[]) AS subject_id) AS t);

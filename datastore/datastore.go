@@ -29,6 +29,7 @@ type Store interface {
 	TenantReader
 	InstanceAuditReader
 	Writer
+	DirectoryWriter
 	DomainReader
 }
 

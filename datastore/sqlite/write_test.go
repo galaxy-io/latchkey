@@ -19,6 +19,18 @@ func TestWrites(t *testing.T) {
 	storetest.Writes(t, s, audits(s))
 }
 
+func TestDirectory(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "latchkey.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if err := s.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Directory(t, s, audits(s))
+}
+
 func audits(s *Store) storetest.AuditFunc {
 	return func(t *testing.T, tenant string) []storetest.Audit {
 		t.Helper()

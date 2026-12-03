@@ -62,16 +62,17 @@ func (q queries) LockInstance(ctx context.Context) (int64, error) { return q.q.L
 
 func (q queries) BumpInstance(ctx context.Context) (int64, error) { return q.q.BumpInstance(ctx) }
 
-func (q queries) InsertAudit(ctx context.Context, a write.Audit) error {
-	return q.q.InsertAudit(ctx, sqlcgen.InsertAuditParams{
-		TenantID:     text(a.TenantID),
-		Revision:     a.Revision,
-		Actor:        a.Actor,
-		Impersonator: text(a.Impersonator),
-		Operation:    a.Operation,
-		Before:       a.Before,
-		After:        a.After,
-	})
+func (q queries) InsertAudits(ctx context.Context, entries []write.Audit) error {
+	arg := sqlcgen.InsertAuditsParams{
+		TenantIds: make([]string, len(entries)), Revisions: make([]int64, len(entries)), Actors: make([]string, len(entries)),
+		Impersonators: make([]string, len(entries)), Operations: make([]string, len(entries)),
+		Befores: make([]string, len(entries)), Afters: make([]string, len(entries)),
+	}
+	for i, a := range entries {
+		arg.TenantIds[i], arg.Revisions[i], arg.Actors[i], arg.Impersonators[i] = a.TenantID, a.Revision, a.Actor, a.Impersonator
+		arg.Operations[i], arg.Befores[i], arg.Afters[i] = a.Operation, string(a.Before), string(a.After)
+	}
+	return q.q.InsertAudits(ctx, arg)
 }
 
 func (q queries) Notify(ctx context.Context, payload string) error { return q.q.Notify(ctx, payload) }
@@ -334,4 +335,133 @@ func (q queries) InsertSubject(ctx context.Context, tenant string, s datastore.S
 
 func (q queries) SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error {
 	return q.q.SetSubjectActive(ctx, sqlcgen.SetSubjectActiveParams{TenantID: tenant, Type: string(s.Type), ID: s.ID, Active: active})
+}
+
+func (q queries) DirectorySubjects(ctx context.Context, tenant string, subjects []engine.Subject) ([]write.DirectorySubject, error) {
+	types, ids := columns(subjects)
+	rows, err := q.q.DirectorySubjects(ctx, sqlcgen.DirectorySubjectsParams{TenantID: tenant, SubjectTypes: types, SubjectIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]write.DirectorySubject, len(rows))
+	for i, row := range rows {
+		out[i] = write.DirectorySubject{
+			Subject: datastore.Subject{
+				SubjectRecord: engine.SubjectRecord{Subject: engine.Subject{Type: engine.SubjectType(row.Type), ID: row.ID}, Active: row.Active},
+				Source:        datastore.SubjectSource(row.Source),
+				DisplayName:   row.DisplayName.String,
+				Email:         row.Email.String,
+			},
+			Version: row.SourceVersion.Int64,
+		}
+	}
+	return out, nil
+}
+
+func (q queries) DirectoryGroups(ctx context.Context, tenant string, externalIDs []string) ([]write.DirectoryGroup, error) {
+	rows, err := q.q.DirectoryGroups(ctx, sqlcgen.DirectoryGroupsParams{TenantID: tenant, ExternalIds: externalIDs})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]write.DirectoryGroup, len(rows))
+	for i, g := range rows {
+		out[i] = write.DirectoryGroup{
+			Group: datastore.Group{
+				Group:      engine.Group{ID: g.ID, Name: g.Name},
+				Source:     datastore.GroupDirectory,
+				ExternalID: g.ExternalID.String,
+			},
+			Version: g.SourceVersion.Int64,
+			Deleted: g.DeletedAt.Valid,
+		}
+	}
+	return out, nil
+}
+
+func (q queries) Memberships(ctx context.Context, tenant string, members []write.Membership) ([]write.Membership, error) {
+	groups, types, ids := memberColumns(members)
+	rows, err := q.q.Memberships(ctx, sqlcgen.MembershipsParams{TenantID: tenant, GroupIds: groups, SubjectTypes: types, SubjectIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]write.Membership, len(rows))
+	for i, r := range rows {
+		out[i] = write.Membership{GroupID: r.GroupID, Subject: engine.Subject{Type: engine.SubjectType(r.SubjectType), ID: r.SubjectID}}
+	}
+	return out, nil
+}
+
+func (q queries) PutDirectorySubjects(ctx context.Context, tenant string, subjects []write.DirectorySubject) error {
+	n := len(subjects)
+	arg := sqlcgen.PutDirectorySubjectsParams{
+		TenantID: tenant, Types: make([]string, n), Ids: make([]string, n), Actives: make([]bool, n),
+		SourceVersions: make([]int64, n), DisplayNames: make([]string, n), Emails: make([]string, n),
+	}
+	for i, s := range subjects {
+		arg.Types[i], arg.Ids[i], arg.Actives[i] = string(s.Subject.Subject.Type), s.Subject.Subject.ID, s.Active
+		arg.SourceVersions[i], arg.DisplayNames[i], arg.Emails[i] = s.Version, s.DisplayName, s.Email
+	}
+	return q.q.PutDirectorySubjects(ctx, arg)
+}
+
+func (q queries) PutDirectoryGroups(ctx context.Context, tenant string, groups []write.DirectoryGroup) error {
+	n := len(groups)
+	arg := sqlcgen.PutDirectoryGroupsParams{
+		TenantID: tenant, Ids: make([]string, n), Names: make([]string, n), ExternalIds: make([]string, n),
+		SourceVersions: make([]int64, n), Deleted: make([]bool, n), KeepIds: []string{},
+	}
+	for i, g := range groups {
+		arg.Ids[i], arg.Names[i], arg.ExternalIds[i] = g.ID, g.Name, g.ExternalID
+		arg.SourceVersions[i], arg.Deleted[i] = g.Version, g.Deleted
+		if g.KeepDeletedAt {
+			arg.KeepIds = append(arg.KeepIds, g.ID)
+		}
+	}
+	return q.q.PutDirectoryGroups(ctx, arg)
+}
+
+func (q queries) ClearGroupMembers(ctx context.Context, tenant string, groupIDs []string) error {
+	return q.q.ClearGroupMembers(ctx, sqlcgen.ClearGroupMembersParams{TenantID: tenant, GroupIds: groupIDs})
+}
+
+func (q queries) GroupMembers(ctx context.Context, tenant, groupID string) ([]engine.Subject, error) {
+	rows, err := q.q.GroupMembers(ctx, sqlcgen.GroupMembersParams{TenantID: tenant, GroupID: groupID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]engine.Subject, len(rows))
+	for i, r := range rows {
+		out[i] = engine.Subject{Type: engine.SubjectType(r.SubjectType), ID: r.SubjectID}
+	}
+	return out, nil
+}
+
+func (q queries) AddMembers(ctx context.Context, tenant string, members []write.Membership) error {
+	groups, types, ids := memberColumns(members)
+	return q.q.AddMembers(ctx, sqlcgen.AddMembersParams{TenantID: tenant, GroupIds: groups, SubjectTypes: types, SubjectIds: ids})
+}
+
+func (q queries) RemoveMembers(ctx context.Context, tenant string, members []write.Membership) error {
+	groups, types, ids := memberColumns(members)
+	return q.q.RemoveMembers(ctx, sqlcgen.RemoveMembersParams{TenantID: tenant, GroupIds: groups, SubjectTypes: types, SubjectIds: ids})
+}
+
+// columns splits subjects into the type and id arrays the set statements
+// unnest. Neither is ever nil, so an empty list sends empty arrays.
+func columns(subjects []engine.Subject) (types, ids []string) {
+	types, ids = make([]string, len(subjects)), make([]string, len(subjects))
+	for i, s := range subjects {
+		types[i], ids[i] = string(s.Type), s.ID
+	}
+	return types, ids
+}
+
+// memberColumns splits memberships into group id, type and id arrays, as
+// columns does.
+func memberColumns(members []write.Membership) (groups, types, ids []string) {
+	groups, types, ids = make([]string, len(members)), make([]string, len(members)), make([]string, len(members))
+	for i, m := range members {
+		groups[i], types[i], ids[i] = m.GroupID, string(m.Subject.Type), m.Subject.ID
+	}
+	return groups, types, ids
 }

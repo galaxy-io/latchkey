@@ -106,5 +106,8 @@ cm=$(doc "$out" ConfigMap)
 [[ $(yq '.data.LATCHKEY_DOMAINS' <<<"$cm") == alchemy=service:alchemy,filament=service:filament ]] || fail "LATCHKEY_DOMAINS is wrong"
 [[ $(yq '.data.LATCHKEY_OPERATORS' <<<"$cm") == service:management,service:ops ]] || fail "LATCHKEY_OPERATORS is wrong"
 [[ -n $(doc "$out" PodDisruptionBudget) ]] || fail "two replicas need a PodDisruptionBudget"
+[[ $(yq '.data | has("LATCHKEY_DIRECTORY_OWNER")' <<<"$cm") == false ]] || fail "an unset directoryOwner must render nothing"
+cm=$(doc "$(render "${base[@]}" --set directoryOwner=service:management)" ConfigMap)
+[[ $(yq '.data.LATCHKEY_DIRECTORY_OWNER' <<<"$cm") == service:management ]] || fail "LATCHKEY_DIRECTORY_OWNER is wrong"
 
 echo "chart-check: ok"

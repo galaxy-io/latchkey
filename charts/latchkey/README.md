@@ -76,6 +76,7 @@ enforce NetworkPolicy.
 | database.migrate | bool | `true` | Run `server -migrate` as a pre-install and pre-upgrade hook Job. Create the schema and roles once with `install.sql` before the first install. |
 | database.migrateResources | object | `{}` | Resource requests and limits for the migration Job. |
 | database.ownerDsn | string | `""` | `latchkey_owner` connection string for migrations. The chart stores it in a Secret it deletes once the migration succeeds, but Helm's release history keeps the value, so use `existingSecret` in production. Required when `database.migrate` is true, unless `existingSecret` is set. |
+| directoryOwner | string | `""` | The only caller `DirectoryService` accepts, such as `service:management` (`LATCHKEY_DIRECTORY_OWNER`). Empty leaves directory sync closed. |
 | domains | object | `{}` | Domain name to owner identity, rendered as `LATCHKEY_DOMAINS`, such as `filament: service:system:serviceaccount:t-123:filament`. |
 | existingSecret | string | `""` | Existing Secret with `postgres-dsn`, the `latchkey_app` connection string the server reads, and `postgres-owner-dsn`, the `latchkey_owner` connection string only the migration Job reads. Empty creates the Secrets from `database.dsn` and `database.ownerDsn`. |
 | fullnameOverride | string | `""` | String to fully override the generated release name. |

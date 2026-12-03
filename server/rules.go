@@ -108,6 +108,9 @@ var rules = map[string]access{
 	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: writes(inTenant),
 
 	latchkeyv1connect.AuditServiceListAuditEntriesProcedure: reads(auditReader),
+
+	latchkeyv1connect.DirectoryServiceApplyDirectoryChangesProcedure:        writes(directoryOwner),
+	latchkeyv1connect.DirectoryServiceReplaceDirectoryGroupMembersProcedure: writes(directoryOwner),
 }
 
 // auditReader allows a tenant's log to a caller inside that tenant, whom
@@ -166,6 +169,13 @@ func ownsRequestedDomain(s *Server, c call) bool {
 	}
 	owner, claimed := s.authority.Owners[req.GetDomain()]
 	return claimed && owner == c.caller.Subject
+}
+
+// directoryOwner allows the one service in LATCHKEY_DIRECTORY_OWNER. With
+// none configured, nobody may call DirectoryService.
+func directoryOwner(s *Server, c call) bool {
+	owner := s.authority.DirectoryOwner
+	return c.caller.Tenant == "" && owner != (engine.Subject{}) && c.caller.Subject == owner
 }
 
 // operatorOrOwner allows an operator or the owner of any domain.

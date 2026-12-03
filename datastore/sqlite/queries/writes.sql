@@ -156,3 +156,41 @@ ON CONFLICT DO NOTHING;
 
 -- name: SetSubjectActive :exec
 UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id AND type = @type AND id = @id;
+
+-- Directory sync. A directory group is found by external_id, deleted or not.
+-- name: GetDirectoryGroup :one
+SELECT * FROM groups
+ WHERE tenant_id = @tenant_id AND source = 'directory' AND external_id = CAST(@external_id AS TEXT);
+
+-- Inserts or updates a group by id. A restored group clears deleted_at. A
+-- deleted group gets the time of the write, unless keep is set, which keeps
+-- the stored time.
+-- name: PutDirectoryGroup :exec
+INSERT INTO groups (tenant_id, id, name, source, external_id, source_version, deleted_at)
+VALUES (@tenant_id, @id, @name, 'directory', CAST(@external_id AS TEXT), CAST(@source_version AS INTEGER),
+        CASE WHEN CAST(@deleted AS INTEGER) THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, source_version = excluded.source_version,
+  deleted_at = CASE WHEN excluded.deleted_at IS NOT NULL AND CAST(@keep AS INTEGER) THEN groups.deleted_at
+                    ELSE excluded.deleted_at END
+ WHERE groups.tenant_id = excluded.tenant_id AND groups.source = 'directory';
+
+-- name: MemberExists :one
+SELECT CAST(EXISTS (SELECT 1 FROM group_members
+                     WHERE tenant_id = @tenant_id AND group_id = @group_id
+                       AND subject_type = @subject_type AND subject_id = @subject_id) AS INTEGER);
+
+-- name: DeleteGroupMembers :exec
+DELETE FROM group_members WHERE tenant_id = @tenant_id AND group_id = @group_id;
+
+-- name: GroupMembers :many
+SELECT subject_type, subject_id FROM group_members
+ WHERE tenant_id = @tenant_id AND group_id = @group_id
+ ORDER BY subject_type, subject_id;
+
+-- Sets source to 'directory' whatever it was.
+-- name: UpsertDirectorySubject :exec
+INSERT INTO subjects (tenant_id, type, id, source, active, source_version, display_name, email)
+VALUES (@tenant_id, @type, @id, 'directory', @active, CAST(@source_version AS INTEGER),
+        sqlc.narg('display_name'), sqlc.narg('email'))
+ON CONFLICT (tenant_id, type, id) DO UPDATE SET source = excluded.source, active = excluded.active,
+  source_version = excluded.source_version, display_name = excluded.display_name, email = excluded.email;

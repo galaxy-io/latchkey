@@ -21,7 +21,7 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_SERVER_ADDR", "LATCHKEY_DATASTORE", "LATCHKEY_POSTGRES_DSN", "LATCHKEY_SQLITE_PATH",
 		"LATCHKEY_OIDC_ISSUER", "LATCHKEY_OIDC_AUDIENCE", "LATCHKEY_OIDC_SUBJECT_CLAIM", "LATCHKEY_OIDC_TENANT_CLAIM",
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
-		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "LATCHKEY_MAX_STALENESS",
+		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "LATCHKEY_MAX_STALENESS", "LATCHKEY_DIRECTORY_OWNER",
 		"GALAXY_ALCHEMY_URL", "GALAXY_FILAMENT_URL", "GALAXY_LATCHKEY_URL", "LATCHKEY_UI_OIDC_CLIENT_ID",
 	} {
 		t.Setenv(v, env[v])
@@ -44,6 +44,7 @@ func TestLoad(t *testing.T) {
 		"LATCHKEY_BOOTSTRAP_TENANT":   "org_01HACME",
 		"LATCHKEY_BOOTSTRAP_ADMIN":    "user:derek",
 		"LATCHKEY_MAX_STALENESS":      "90s",
+		"LATCHKEY_DIRECTORY_OWNER":    "service:management",
 		"GALAXY_FILAMENT_URL":         "https://filament.example.com/",
 		"LATCHKEY_UI_OIDC_CLIENT_ID":  "latchkey-ui",
 	})
@@ -75,6 +76,9 @@ func TestLoad(t *testing.T) {
 	if !slices.Equal(cfg.Authority.Operators, wantOperators) {
 		t.Errorf("Operators = %v", cfg.Authority.Operators)
 	}
+	if want := (engine.Subject{Type: engine.Service, ID: "management"}); cfg.Authority.DirectoryOwner != want {
+		t.Errorf("DirectoryOwner = %v, want %v", cfg.Authority.DirectoryOwner, want)
+	}
 	if cfg.MaxStaleness != 90*time.Second {
 		t.Errorf("MaxStaleness = %v, want 90s", cfg.MaxStaleness)
 	}
@@ -92,7 +96,8 @@ func TestLoad(t *testing.T) {
 }
 
 // With only a database, as `server -migrate` runs, Load succeeds with the
-// defaults: Postgres, port 8080, no owners, operators or bootstrap.
+// defaults: Postgres, port 8080, no owners, operators, directory owner or
+// bootstrap.
 func TestLoadDefaults(t *testing.T) {
 	setEnv(t, map[string]string{"LATCHKEY_POSTGRES_DSN": "postgresql://localhost/latchkey"})
 	cfg, err := Load()
@@ -105,7 +110,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MaxStaleness != 5*time.Minute {
 		t.Errorf("MaxStaleness = %v, want 5m", cfg.MaxStaleness)
 	}
-	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Bootstrap != nil || len(cfg.UI.ProductURLs) != 0 {
+	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Authority.DirectoryOwner != (engine.Subject{}) ||
+		cfg.Bootstrap != nil || len(cfg.UI.ProductURLs) != 0 {
 		t.Errorf("Load() = %+v, want nobody configured", cfg)
 	}
 }
@@ -129,6 +135,8 @@ func TestLoadRefuses(t *testing.T) {
 		"owner with space":            {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
 		"domain twice":                {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
 		"operator a group":            {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
+		"directory owner not typed":   {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner with space":  {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": " service:management"}), "LATCHKEY_DIRECTORY_OWNER"},
 		"bootstrap admin alone":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
 		"bootstrap tenant alone":      {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
 		"staleness not a duration":    {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},

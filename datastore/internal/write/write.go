@@ -25,7 +25,8 @@ type Queries interface {
 	InsertTenant(ctx context.Context, tenant string) (inserted bool, err error)
 	LockInstance(ctx context.Context) (int64, error)
 	BumpInstance(ctx context.Context) (int64, error)
-	InsertAudit(ctx context.Context, a Audit) error
+	// InsertAudits appends entries in slice order.
+	InsertAudits(ctx context.Context, entries []Audit) error
 	Notify(ctx context.Context, payload string) error
 
 	// Domains and kinds. Only exact kind names count as in use; a wildcard
@@ -72,6 +73,30 @@ type Queries interface {
 	InsertSubject(ctx context.Context, tenant string, s datastore.Subject) (inserted bool, err error)
 	SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error
 
+	// Directory sync. Each set call takes any number of rows, and Postgres
+	// answers each in one statement. A directory group is found by external
+	// id among directory groups, deleted or not. No call is given the same
+	// row twice.
+	//
+	// DirectorySubjects returns those of subjects that exist, any source.
+	DirectorySubjects(ctx context.Context, tenant string, subjects []engine.Subject) ([]DirectorySubject, error)
+	// DirectoryGroups returns the directory groups with those external ids.
+	DirectoryGroups(ctx context.Context, tenant string, externalIDs []string) ([]DirectoryGroup, error)
+	// Memberships returns those of members that exist.
+	Memberships(ctx context.Context, tenant string, members []Membership) ([]Membership, error)
+	// PutDirectorySubjects inserts or updates users as directory subjects.
+	PutDirectorySubjects(ctx context.Context, tenant string, subjects []DirectorySubject) error
+	// PutDirectoryGroups inserts or updates directory groups by id: name,
+	// version and deletion. A group deleted again keeps when it was deleted,
+	// and a restored one is no longer deleted.
+	PutDirectoryGroups(ctx context.Context, tenant string, groups []DirectoryGroup) error
+	// ClearGroupMembers deletes every member of the groups.
+	ClearGroupMembers(ctx context.Context, tenant string, groupIDs []string) error
+	AddMembers(ctx context.Context, tenant string, members []Membership) error
+	RemoveMembers(ctx context.Context, tenant string, members []Membership) error
+	// GroupMembers lists every member, ordered by type and id.
+	GroupMembers(ctx context.Context, tenant, groupID string) ([]engine.Subject, error)
+
 	// Management reads. Each list returns one page and the total. Ids are
 	// canonical, and a lookup that finds nothing returns false.
 	TenantRevision(ctx context.Context, tenant string) (revision int64, found bool, err error)
@@ -108,6 +133,30 @@ type Domain struct {
 	DisplayName   string // empty shows the name as it is
 	LogoURL       string // empty shows no logo
 	DBRole        string // empty unless a product embeds Latchkey on Postgres
+}
+
+// DirectorySubject is a stored subject and its directory version, 0 when
+// none is stored.
+type DirectorySubject struct {
+	datastore.Subject
+	Version int64
+}
+
+// DirectoryGroup is a stored directory group and its version.
+type DirectoryGroup struct {
+	datastore.Group
+	Version int64
+	Deleted bool
+	// KeepDeletedAt keeps the stored deletion time of a group that was
+	// deleted when read and is still deleted. Any other deleted group is
+	// stamped with the time of the write.
+	KeepDeletedAt bool
+}
+
+// Membership is one subject's membership of a group, by group id.
+type Membership struct {
+	GroupID string
+	Subject engine.Subject
 }
 
 // change is one recorded change, audited when the write commits.
@@ -184,6 +233,23 @@ func (w Writer) EnsureTenant(ctx context.Context, tenantID string, firstAdmin *e
 		return false, 0, err
 	}
 	return created, rev, nil
+}
+
+// EnsureAdmin gives a tenant with no Admin one, as datastore.Writer says.
+func (w Writer) EnsureAdmin(ctx context.Context, tenantID string, admin engine.Subject, actor datastore.Actor) (bool, uint64, error) {
+	var (
+		bound bool
+		rev   uint64
+	)
+	err := w.run(ctx, func(q Queries) error {
+		var err error
+		bound, rev, err = ensureAdmin(ctx, q, tenantID, admin, actor)
+		return err
+	})
+	if err != nil {
+		return false, 0, err
+	}
+	return bound, rev, nil
 }
 
 // WriteTenant runs fn as one tenant write; see datastore.Writer.
@@ -324,6 +390,54 @@ func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *e
 	return true, rev, nil
 }
 
+// ensureAdmin binds admin as Admin when the tenant has none, and reports
+// whether it did. It checks for an Admin again after the bind, so a subject
+// that cannot be one, such as an inactive one, binds nothing.
+func ensureAdmin(ctx context.Context, q Queries, tenantID string, admin engine.Subject, actor datastore.Actor) (bool, uint64, error) {
+	if err := checkSubject(admin); err != nil {
+		return false, 0, err
+	}
+	rev, err := lockTenant(ctx, q, tenantID)
+	if err != nil {
+		return false, 0, err
+	}
+	if has, err := q.HasAdmin(ctx, tenantID); err != nil || has {
+		return false, policy.Revision(rev), err
+	}
+	tx := &tenantTx{readTx: readTx{q: q, tenant: tenantID}, actor: actor}
+	s := datastore.Subject{SubjectRecord: engine.SubjectRecord{Subject: admin, Active: true}, Source: datastore.SubjectManual}
+	inserted, err := q.InsertSubject(ctx, tenantID, s)
+	if err != nil {
+		return false, 0, err
+	}
+	if inserted {
+		tx.record("subject.create", nil, subjectAudit(s))
+	}
+	// An inactive subject may already hold the binding, which then stays.
+	b := engine.Binding{RoleID: engine.AdminRoleID, MemberType: engine.MemberType(admin.Type), MemberID: admin.ID}
+	_, found, err := q.FindBinding(ctx, tenantID, b)
+	if err != nil {
+		return false, 0, err
+	}
+	if !found {
+		if err := tx.bind(ctx, b.RoleID, b.MemberType, b.MemberID); err != nil {
+			return false, 0, err
+		}
+	}
+	has, err := q.HasAdmin(ctx, tenantID)
+	if err != nil {
+		return false, 0, err
+	}
+	if !has {
+		return false, 0, fmt.Errorf("%w: binding %v would leave tenant %s with no Admin, as it is inactive", datastore.ErrInvalid, admin, tenantID)
+	}
+	bumped, err := finish(ctx, q, tenantScope(q, tenantID), rev, actor, tx.changes)
+	if err != nil {
+		return false, 0, err
+	}
+	return true, bumped, nil
+}
+
 // lockTenant locks a provisioned tenant's revision row and returns the
 // revision. An id that could never be provisioned does not reach the
 // database.
@@ -351,7 +465,8 @@ func finish(ctx context.Context, q Queries, s scope, rev int64, actor datastore.
 	if err != nil {
 		return 0, err
 	}
-	for _, c := range cs {
+	entries := make([]Audit, len(cs))
+	for i, c := range cs {
 		a := Audit{TenantID: s.tenant, Revision: rev, Actor: actor.ID, Impersonator: actor.Impersonator, Operation: c.op}
 		if a.Before, err = marshal(c.before); err != nil {
 			return 0, err
@@ -359,9 +474,10 @@ func finish(ctx context.Context, q Queries, s scope, rev int64, actor datastore.
 		if a.After, err = marshal(c.after); err != nil {
 			return 0, err
 		}
-		if err := q.InsertAudit(ctx, a); err != nil {
-			return 0, err
-		}
+		entries[i] = a
+	}
+	if err := q.InsertAudits(ctx, entries); err != nil {
+		return 0, err
 	}
 	if err := q.Notify(ctx, fmt.Sprintf("%s:%d", s.channel, rev)); err != nil {
 		return 0, err
