@@ -86,7 +86,10 @@
     }
   },
   "seo": {
-    "indexing": "navigable"
+    "indexing": "navigable",
+    "metatags": {
+      "canonical": "https://latchkey.getgalaxy.io"
+    }
   },
   "thumbnails": {
     "appearance": "dark"
