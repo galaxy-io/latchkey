@@ -110,9 +110,9 @@ CREATE TABLE groups (
   source_version INTEGER,
   deleted_at     TEXT,
   UNIQUE (tenant_id, id),
-  UNIQUE (tenant_id, source, name),
   UNIQUE (tenant_id, external_id)
 );
+CREATE UNIQUE INDEX groups_name ON groups (tenant_id, source, name) WHERE source <> 'directory';
 
 CREATE TABLE group_members (
   tenant_id    TEXT NOT NULL,

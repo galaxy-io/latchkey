@@ -140,7 +140,8 @@ export const DomainService: GenService<{
 export const TenantService: GenService<{
   /**
    * Creates the tenant's revision row and binds Everyone to Viewer and
-   * the first Admin. A no-op when the tenant exists.
+   * the first Admin. A no-op when the tenant exists, unless it has no
+   * Admin and an operator is calling. Then first_admin is bound.
    *
    * @generated from rpc latchkey.v1.TenantService.EnsureTenant
    */
@@ -374,14 +375,18 @@ export const SubjectService: GenService<{
  * DirectoryService is directory sync from the tenant's directory owner
  * (Management in Galaxy Cloud), the service named by
  * LATCHKEY_DIRECTORY_OWNER, which is its only caller. Subjects and groups
- * written here are read only everywhere else.
+ * written here are read only everywhere else. With no owner configured,
+ * nobody may call it. It is not held to the last-Admin guard, since the
+ * directory is the source of truth. The tenant must be provisioned first.
  *
  * @generated from service latchkey.v1.DirectoryService
  */
 export const DirectoryService: GenService<{
   /**
-   * Many changes in one transaction and one revision bump. A change that
-   * alters nothing is skipped and bumps nothing.
+   * Many changes in one transaction and one revision bump, all or none. A
+   * change that alters nothing is skipped and bumps nothing, and one older
+   * than the stored version is dropped as stale. See DirectoryChange for
+   * the ordering rules a caller follows.
    *
    * @generated from rpc latchkey.v1.DirectoryService.ApplyDirectoryChanges
    */
@@ -392,8 +397,8 @@ export const DirectoryService: GenService<{
   },
   /**
    * A group's full membership, for the initial sync and periodic
-   * reconciles. Applied and audited as a diff against the current
-   * membership.
+   * reconciles, and the repair after a stale change. Applied and audited as
+   * a diff against the current membership.
    *
    * @generated from rpc latchkey.v1.DirectoryService.ReplaceDirectoryGroupMembers
    */

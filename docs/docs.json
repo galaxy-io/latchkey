@@ -69,7 +69,8 @@
         "pages": [
           "pages/guides/usage/integrating",
           "pages/guides/usage/web",
-          "pages/guides/usage/cli"
+          "pages/guides/usage/cli",
+          "pages/guides/usage/directory-sync"
         ]
       },
       {

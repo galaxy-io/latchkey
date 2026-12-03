@@ -22,9 +22,13 @@ const (
 )
 
 type EnsureTenantRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	FirstAdmin    *Subject               `protobuf:"bytes,2,opt,name=first_admin,json=firstAdmin,proto3" json:"first_admin,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Tenant string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// Bound as Admin when the tenant is created. For a tenant that exists it
+	// is bound only when the tenant has no Admin and an operator is calling,
+	// which is how a tenant whose last Admin the directory removed gets one
+	// again. It must be active.
+	FirstAdmin    *Subject `protobuf:"bytes,2,opt,name=first_admin,json=firstAdmin,proto3" json:"first_admin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -74,9 +78,11 @@ func (x *EnsureTenantRequest) GetFirstAdmin() *Subject {
 }
 
 type EnsureTenantResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Created       bool                   `protobuf:"varint,1,opt,name=created,proto3" json:"created,omitempty"`
-	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Created  bool                   `protobuf:"varint,1,opt,name=created,proto3" json:"created,omitempty"`
+	Revision uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	// first_admin was bound by this call.
+	AdminBound    bool `protobuf:"varint,3,opt,name=admin_bound,json=adminBound,proto3" json:"admin_bound,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -125,6 +131,13 @@ func (x *EnsureTenantResponse) GetRevision() uint64 {
 	return 0
 }
 
+func (x *EnsureTenantResponse) GetAdminBound() bool {
+	if x != nil {
+		return x.AdminBound
+	}
+	return false
+}
+
 var File_latchkey_v1_tenants_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_tenants_proto_rawDesc = "" +
@@ -133,10 +146,12 @@ const file_latchkey_v1_tenants_proto_rawDesc = "" +
 	"\x13EnsureTenantRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x125\n" +
 	"\vfirst_admin\x18\x02 \x01(\v2\x14.latchkey.v1.SubjectR\n" +
-	"firstAdmin\"L\n" +
+	"firstAdmin\"m\n" +
 	"\x14EnsureTenantResponse\x12\x18\n" +
 	"\acreated\x18\x01 \x01(\bR\acreated\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevisionB\xa6\x01\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x1f\n" +
+	"\vadmin_bound\x18\x03 \x01(\bR\n" +
+	"adminBoundB\xa6\x01\n" +
 	"\x0fcom.latchkey.v1B\fTenantsProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var (

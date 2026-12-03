@@ -110,8 +110,10 @@ LATCHKEY_TOKEN=$(just token filament) latchkey register -f latchkey.manifest.jso
 
 ## Operator commands
 
-`latchkey tenants ensure` creates a tenant and binds its first Admin, and
-leaves a tenant that exists alone.
+`latchkey tenants ensure` creates a tenant and binds its first Admin. For a
+tenant that exists, `--admin` is bound only when the tenant has no Admin,
+such as after the directory deactivated its last one, and only when an
+operator runs it. A tenant that has an Admin is left alone.
 
 `latchkey audit prune` works on the database directly, so it takes no
 context and needs no login. `--older-than` is a duration back from now, such

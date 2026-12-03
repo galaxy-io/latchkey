@@ -36,6 +36,7 @@ type AuditFunc func(t *testing.T, tenant string) []Audit
 func Writes(t *testing.T, s datastore.Store, audits AuditFunc) {
 	cases := map[string]func(*testing.T, *fixture){
 		"ensure tenant":         testEnsureTenant,
+		"ensure admin":          testEnsureAdmin,
 		"revision rule":         testRevisionRule,
 		"concurrent writes":     testConcurrentWrites,
 		"roles":                 testRoles,

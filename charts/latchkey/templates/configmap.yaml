@@ -44,6 +44,9 @@ data:
   {{- with .Values.operators }}
   LATCHKEY_OPERATORS: {{ join "," . | quote }}
   {{- end }}
+  {{- with .Values.directoryOwner }}
+  LATCHKEY_DIRECTORY_OWNER: {{ . | quote }}
+  {{- end }}
 
   # Bootstrap
   {{- with .Values.bootstrap.tenant }}

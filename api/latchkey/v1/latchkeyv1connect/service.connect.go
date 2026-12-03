@@ -454,7 +454,8 @@ func (UnimplementedDomainServiceHandler) RestoreKind(context.Context, *connect.R
 // TenantServiceClient is a client for the latchkey.v1.TenantService service.
 type TenantServiceClient interface {
 	// Creates the tenant's revision row and binds Everyone to Viewer and
-	// the first Admin. A no-op when the tenant exists.
+	// the first Admin. A no-op when the tenant exists, unless it has no
+	// Admin and an operator is calling. Then first_admin is bound.
 	EnsureTenant(context.Context, *connect.Request[v1.EnsureTenantRequest]) (*connect.Response[v1.EnsureTenantResponse], error)
 }
 
@@ -491,7 +492,8 @@ func (c *tenantServiceClient) EnsureTenant(ctx context.Context, req *connect.Req
 // TenantServiceHandler is an implementation of the latchkey.v1.TenantService service.
 type TenantServiceHandler interface {
 	// Creates the tenant's revision row and binds Everyone to Viewer and
-	// the first Admin. A no-op when the tenant exists.
+	// the first Admin. A no-op when the tenant exists, unless it has no
+	// Admin and an operator is calling. Then first_admin is bound.
 	EnsureTenant(context.Context, *connect.Request[v1.EnsureTenantRequest]) (*connect.Response[v1.EnsureTenantResponse], error)
 }
 
@@ -1241,12 +1243,14 @@ func (UnimplementedSubjectServiceHandler) SetSubjectActive(context.Context, *con
 
 // DirectoryServiceClient is a client for the latchkey.v1.DirectoryService service.
 type DirectoryServiceClient interface {
-	// Many changes in one transaction and one revision bump. A change that
-	// alters nothing is skipped and bumps nothing.
+	// Many changes in one transaction and one revision bump, all or none. A
+	// change that alters nothing is skipped and bumps nothing, and one older
+	// than the stored version is dropped as stale. See DirectoryChange for
+	// the ordering rules a caller follows.
 	ApplyDirectoryChanges(context.Context, *connect.Request[v1.ApplyDirectoryChangesRequest]) (*connect.Response[v1.ApplyDirectoryChangesResponse], error)
 	// A group's full membership, for the initial sync and periodic
-	// reconciles. Applied and audited as a diff against the current
-	// membership.
+	// reconciles, and the repair after a stale change. Applied and audited as
+	// a diff against the current membership.
 	ReplaceDirectoryGroupMembers(context.Context, *connect.Request[v1.ReplaceDirectoryGroupMembersRequest]) (*connect.Response[v1.ReplaceDirectoryGroupMembersResponse], error)
 }
 
@@ -1294,12 +1298,14 @@ func (c *directoryServiceClient) ReplaceDirectoryGroupMembers(ctx context.Contex
 
 // DirectoryServiceHandler is an implementation of the latchkey.v1.DirectoryService service.
 type DirectoryServiceHandler interface {
-	// Many changes in one transaction and one revision bump. A change that
-	// alters nothing is skipped and bumps nothing.
+	// Many changes in one transaction and one revision bump, all or none. A
+	// change that alters nothing is skipped and bumps nothing, and one older
+	// than the stored version is dropped as stale. See DirectoryChange for
+	// the ordering rules a caller follows.
 	ApplyDirectoryChanges(context.Context, *connect.Request[v1.ApplyDirectoryChangesRequest]) (*connect.Response[v1.ApplyDirectoryChangesResponse], error)
 	// A group's full membership, for the initial sync and periodic
-	// reconciles. Applied and audited as a diff against the current
-	// membership.
+	// reconciles, and the repair after a stale change. Applied and audited as
+	// a diff against the current membership.
 	ReplaceDirectoryGroupMembers(context.Context, *connect.Request[v1.ReplaceDirectoryGroupMembersRequest]) (*connect.Response[v1.ReplaceDirectoryGroupMembersResponse], error)
 }
 

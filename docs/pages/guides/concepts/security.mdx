@@ -42,7 +42,13 @@ Two ship built in, and a deployment can supply its own.
   is refused from the next request on, on every replica. Instance-level
   callers, which are domain owners, the directory owner and operators, are
   identified by their authenticated service identity and are not tenant
-  subjects.
+  subjects. Each must be a service, and a caller from inside a tenant never
+  holds their rights.
+- With `LATCHKEY_OIDC_SERVICE_RULE` set, an app token from the users'
+  identity provider that carries no tenant is an instance-level service. An
+  app registered there whose subject equals a configured owner, operator or
+  directory owner holds that identity's rights, so treat app registration in
+  that provider as privileged.
 - The subject id the authenticator produces must match the id directory sync
   stores. A mismatched IdP mapping shows up as surprising denies, and
   `ExplainAccess` reports the subject as unknown.
@@ -56,8 +62,8 @@ Two ship built in, and a deployment can supply its own.
 | Tenant Admin | Manage roles, bindings, manual groups and subjects in the tenant, explain access for any subject in it, and read its audit log |
 | Any tenant subject | Check and explain its own access |
 | Domain owner, from `LATCHKEY_DOMAINS`, or in embedded mode the product itself, in process only | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
-| Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller |
-| Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, create tenants by hand, and read the instance-level audit log. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |
+| Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller. Unset, nobody may call it. See [Directory sync](/pages/guides/usage/directory-sync). |
+| Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, create tenants by hand, bind an Admin to a tenant that has none with `EnsureTenant`, and read the instance-level audit log. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |
 
 **Domains are claimed by configuration, not by whoever registers first.**
 A domain is the namespace a product registers its kinds under, such as
@@ -158,7 +164,11 @@ tenant with no active Admin is refused with `FAILED_PRECONDITION`, whether it
 deletes a binding, deactivates a subject or removes one from a group. A
 tenant that never had an Admin can still be written, so a product can purge
 its bindings. Directory sync is not held to the guard, since the directory
-is the source of truth.
+is the source of truth. So the directory can leave a tenant with no Admin.
+Bind Admin to a directory group, so the directory can always name the next
+Admin. Otherwise only an operator can appoint one, by calling `EnsureTenant`
+with `first_admin` for a tenant that has no Admin. A domain owner's call never
+does, and a tenant that has an Admin is left alone.
 
 The UI signs in as a public client with PKCE, so it holds no client secret.
 It keeps its token in memory and sends it as a bearer header. The one-time

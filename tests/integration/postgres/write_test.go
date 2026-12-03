@@ -19,6 +19,13 @@ func TestWrites(t *testing.T) {
 	storetest.Writes(t, open(t, dsn), audits(pool(t, dsn)))
 }
 
+// Directory writes run as latchkey_app too.
+func TestDirectory(t *testing.T) {
+	t.Parallel()
+	dsn := appDSN(database(t, migratedTemplate))
+	storetest.Directory(t, open(t, dsn), audits(pool(t, dsn)))
+}
+
 func audits(db *pgxpool.Pool) storetest.AuditFunc {
 	return func(t *testing.T, tenant string) []storetest.Audit {
 		t.Helper()

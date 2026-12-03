@@ -39,6 +39,13 @@ type Writer interface {
 	// for firstAdmin when set. A no-op when the tenant exists. ErrInvalid for
 	// a tenant id ValidTenantID refuses or a firstAdmin that is not a subject.
 	EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor Actor) (created bool, revision uint64, err error)
+	// EnsureAdmin binds admin as Admin of a tenant that has none, adding it as
+	// a manual subject when it is new, and reports whether it bound. A tenant
+	// that has an Admin is left alone. It returns ErrTenantNotProvisioned as
+	// WriteTenant does, and ErrInvalid for anything but a user or service with
+	// an id, or for a subject that is inactive, since binding it would still
+	// leave no Admin.
+	EnsureAdmin(ctx context.Context, tenantID string, admin engine.Subject, actor Actor) (bound bool, revision uint64, err error)
 	// WriteTenant returns ErrTenantNotProvisioned for a tenant EnsureTenant
 	// has not provisioned. It returns ErrLastAdmin, and writes nothing, when
 	// the tenant had an Admin before fn and has none after it, as
@@ -54,7 +61,11 @@ type Writer interface {
 	SaveJITSubject(ctx context.Context, tenantID string, s engine.Subject) (saved bool, err error)
 }
 
-// DirectoryWriter runs directory sync writes, with Writer's revision rule.
+// DirectoryWriter runs directory sync writes, with Writer's revision rule:
+// one transaction, one bump, the audit entries for what changed, one NOTIFY,
+// and nothing at all for a no-op. It returns ErrTenantNotProvisioned as
+// WriteTenant does. It is not held to the last-Admin guard, since the
+// directory is the source of truth.
 type DirectoryWriter interface {
 	WriteDirectory(ctx context.Context, tenantID string, actor Actor, fn func(DirectoryTx) error) (uint64, error)
 }
@@ -112,19 +123,89 @@ type TenantTx interface {
 	SetSubjectActive(ctx context.Context, s engine.Subject, active bool) (Subject, error)
 }
 
-// DirectoryTx is a directory sync write, keyed by the directory's ids. A
-// change older than the stored version is skipped, so reordered events
-// converge. Each method reports whether it changed anything.
+// DirectoryTx is a directory sync write, keyed by the directory's ids.
+//
+// Every subject and every group stores one version, the version of the
+// newest change applied to it. A group's version covers its name, its
+// deletion and its members. A subject or group directory sync has not
+// written has no version, which is older than any. Every method:
+//   - returns ErrInvalid for a version below 1 or any other malformed
+//     argument, whatever is stored.
+//   - returns DirectoryStale, and changes nothing, for a version older than
+//     the stored one. That comes before any check on stored state, so a
+//     late copy of an old change never fails on what has changed since.
+//   - otherwise raises the stored version to version, even when nothing
+//     else changes.
+//   - returns DirectoryApplied only when it changed something a check or a
+//     reader can see, and DirectoryUnchanged otherwise.
+//
+// Groups are found by external id among directory groups, deleted ones
+// included, so no method reaches a manual group or Everyone. Directory
+// subjects are users. Members may be users or services.
 type DirectoryTx interface {
-	UpsertSubject(ctx context.Context, s SubjectSpec, active bool, version int64) (bool, error)
-	DeactivateSubject(ctx context.Context, s engine.Subject, version int64) (bool, error)
-	UpsertGroup(ctx context.Context, externalID, name string, version int64) (bool, error)
-	// DeleteGroup soft-deletes: the group grants nothing but keeps its bindings.
-	DeleteGroup(ctx context.Context, externalID string, version int64) (bool, error)
-	AddMember(ctx context.Context, groupExternalID string, s engine.Subject, version int64) (bool, error)
-	RemoveMember(ctx context.Context, groupExternalID string, s engine.Subject, version int64) (bool, error)
-	ReplaceMembers(ctx context.Context, groupExternalID string, subjects []engine.Subject, version int64) (added, removed int, err error)
+	// UpsertSubject creates the user, or sets its active flag, display name
+	// and email, and makes it a directory subject whatever its source was.
+	// An empty display name or email clears the stored one. Bindings and
+	// memberships stay. ErrInvalid for anything but a user with an id.
+	UpsertSubject(ctx context.Context, s SubjectSpec, active bool, version int64) (DirectoryOutcome, error)
+	// DeactivateSubject sets the user inactive and makes it a directory
+	// subject, keeping its bindings and memberships. A user never seen is
+	// stored inactive, so a check cannot create it active. ErrInvalid as
+	// for UpsertSubject.
+	DeactivateSubject(ctx context.Context, s engine.Subject, version int64) (DirectoryOutcome, error)
+	// UpsertGroup creates the group with a new id, renames it, or restores
+	// a deleted one with no members. A group stored deleted at this very
+	// version is unchanged instead, so a call that creates and then deletes
+	// it can be sent again. The name is stored as sent, and two directory
+	// groups may share one. ErrInvalid for an empty external id or name.
+	UpsertGroup(ctx context.Context, externalID, name string, version int64) (DirectoryOutcome, error)
+	// DeleteGroup soft-deletes the group and removes its members. It grants
+	// nothing but keeps its bindings. An unknown group is unchanged.
+	// ErrInvalid for an empty external id.
+	DeleteGroup(ctx context.Context, externalID string, version int64) (DirectoryOutcome, error)
+	// AddMember adds an existing subject, active or not. ErrNotFound for an
+	// unknown or deleted group, and for a subject that does not exist. A
+	// group deleted at this very version is unchanged instead, so a call
+	// that adds and then deletes can be sent again.
+	AddMember(ctx context.Context, groupExternalID string, s engine.Subject, version int64) (DirectoryOutcome, error)
+	// RemoveMember never returns ErrNotFound. An unknown group is unchanged.
+	// A deleted group, a subject that is not a member and one that does not
+	// exist are unchanged and still raise the group's version.
+	RemoveMember(ctx context.Context, groupExternalID string, s engine.Subject, version int64) (DirectoryOutcome, error)
+	// ReplaceMembers sets the group's whole membership and reports how many
+	// subjects it added and removed, or stale and nothing else. A subject
+	// listed twice counts once. ErrNotFound and the deleted group are as
+	// for AddMember, for the group and for every listed subject.
+	ReplaceMembers(ctx context.Context, groupExternalID string, subjects []engine.Subject, version int64) (added, removed int, stale bool, err error)
+	// Load reads the stored state of everything refs names in a few
+	// statements, whatever its size, so the changes that follow read nothing
+	// more. It is optional and changes no result: a change reads whatever was
+	// not loaded.
+	Load(ctx context.Context, refs DirectoryRefs) error
 }
+
+// DirectoryRefs names what a batch of changes will touch.
+type DirectoryRefs struct {
+	Subjects []engine.Subject
+	Groups   []string          // external ids
+	Members  []DirectoryMember // memberships to be added or removed
+}
+
+// DirectoryMember is one membership, by the directory's group id.
+type DirectoryMember struct {
+	Group   string // external id
+	Subject engine.Subject
+}
+
+// DirectoryOutcome is what one directory change did.
+type DirectoryOutcome int
+
+// Directory outcomes.
+const (
+	DirectoryUnchanged DirectoryOutcome = iota // applied, and nothing a reader can see changed
+	DirectoryApplied                           // changed something
+	DirectoryStale                             // older than the stored version, dropped
+)
 
 // Change is one change of a write, as its audit entry records it.
 type Change struct {

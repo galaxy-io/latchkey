@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file latchkey/v1/tenants.proto.
  */
 export const file_latchkey_v1_tenants: GenFile = /*@__PURE__*/
-  fileDesc("ChlsYXRjaGtleS92MS90ZW5hbnRzLnByb3RvEgtsYXRjaGtleS52MSJQChNFbnN1cmVUZW5hbnRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIpCgtmaXJzdF9hZG1pbhgCIAEoCzIULmxhdGNoa2V5LnYxLlN1YmplY3QiOQoURW5zdXJlVGVuYW50UmVzcG9uc2USDwoHY3JlYXRlZBgBIAEoCBIQCghyZXZpc2lvbhgCIAEoBGIGcHJvdG8z", [file_latchkey_v1_common]);
+  fileDesc("ChlsYXRjaGtleS92MS90ZW5hbnRzLnByb3RvEgtsYXRjaGtleS52MSJQChNFbnN1cmVUZW5hbnRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIpCgtmaXJzdF9hZG1pbhgCIAEoCzIULmxhdGNoa2V5LnYxLlN1YmplY3QiTgoURW5zdXJlVGVuYW50UmVzcG9uc2USDwoHY3JlYXRlZBgBIAEoCBIQCghyZXZpc2lvbhgCIAEoBBITCgthZG1pbl9ib3VuZBgDIAEoCGIGcHJvdG8z", [file_latchkey_v1_common]);
 
 /**
  * @generated from message latchkey.v1.EnsureTenantRequest
@@ -24,6 +24,11 @@ export type EnsureTenantRequest = Message<"latchkey.v1.EnsureTenantRequest"> & {
   tenant: string;
 
   /**
+   * Bound as Admin when the tenant is created. For a tenant that exists it
+   * is bound only when the tenant has no Admin and an operator is calling,
+   * which is how a tenant whose last Admin the directory removed gets one
+   * again. It must be active.
+   *
    * @generated from field: latchkey.v1.Subject first_admin = 2;
    */
   firstAdmin?: Subject | undefined;
@@ -49,6 +54,13 @@ export type EnsureTenantResponse = Message<"latchkey.v1.EnsureTenantResponse"> &
    * @generated from field: uint64 revision = 2;
    */
   revision: bigint;
+
+  /**
+   * first_admin was bound by this call.
+   *
+   * @generated from field: bool admin_bound = 3;
+   */
+  adminBound: boolean;
 };
 
 /**

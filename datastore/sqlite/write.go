@@ -75,16 +75,23 @@ func (q queries) LockInstance(ctx context.Context) (int64, error) { return q.q.L
 
 func (q queries) BumpInstance(ctx context.Context) (int64, error) { return q.q.BumpInstance(ctx) }
 
-func (q queries) InsertAudit(ctx context.Context, a write.Audit) error {
-	return q.q.InsertAudit(ctx, sqlcgen.InsertAuditParams{
-		TenantID:     text(a.TenantID),
-		Revision:     a.Revision,
-		Actor:        a.Actor,
-		Impersonator: text(a.Impersonator),
-		Operation:    a.Operation,
-		Before:       jsonText(a.Before),
-		After:        jsonText(a.After),
-	})
+// InsertAudits and the other set calls loop over one-row queries. SQLite
+// runs in process, so a statement per row costs no round trip.
+func (q queries) InsertAudits(ctx context.Context, entries []write.Audit) error {
+	for _, a := range entries {
+		if err := q.q.InsertAudit(ctx, sqlcgen.InsertAuditParams{
+			TenantID:     text(a.TenantID),
+			Revision:     a.Revision,
+			Actor:        a.Actor,
+			Impersonator: text(a.Impersonator),
+			Operation:    a.Operation,
+			Before:       jsonText(a.Before),
+			After:        jsonText(a.After),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Notify does nothing: one process owns the file and reloads after its own
@@ -367,4 +374,138 @@ func (q queries) InsertSubject(ctx context.Context, tenant string, s datastore.S
 
 func (q queries) SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error {
 	return q.q.SetSubjectActive(ctx, sqlcgen.SetSubjectActiveParams{TenantID: tenant, Type: string(s.Type), ID: s.ID, Active: flag(active)})
+}
+
+func (q queries) DirectorySubjects(ctx context.Context, tenant string, subjects []engine.Subject) ([]write.DirectorySubject, error) {
+	out := make([]write.DirectorySubject, 0, len(subjects))
+	for _, s := range subjects {
+		row, err := q.q.GetSubject(ctx, sqlcgen.GetSubjectParams{TenantID: tenant, Type: string(s.Type), ID: s.ID})
+		ok, err := found(err)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		out = append(out, write.DirectorySubject{
+			Subject: datastore.Subject{
+				SubjectRecord: engine.SubjectRecord{Subject: s, Active: row.Active != 0},
+				Source:        datastore.SubjectSource(row.Source),
+				DisplayName:   row.DisplayName.String,
+				Email:         row.Email.String,
+			},
+			Version: row.SourceVersion.Int64,
+		})
+	}
+	return out, nil
+}
+
+func (q queries) DirectoryGroups(ctx context.Context, tenant string, externalIDs []string) ([]write.DirectoryGroup, error) {
+	out := make([]write.DirectoryGroup, 0, len(externalIDs))
+	for _, id := range externalIDs {
+		g, err := q.q.GetDirectoryGroup(ctx, sqlcgen.GetDirectoryGroupParams{TenantID: tenant, ExternalID: id})
+		ok, err := found(err)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		out = append(out, write.DirectoryGroup{
+			Group: datastore.Group{
+				Group:      engine.Group{ID: g.ID, Name: g.Name},
+				Source:     datastore.GroupDirectory,
+				ExternalID: g.ExternalID.String,
+			},
+			Version: g.SourceVersion.Int64,
+			Deleted: g.DeletedAt.Valid,
+		})
+	}
+	return out, nil
+}
+
+func (q queries) Memberships(ctx context.Context, tenant string, members []write.Membership) ([]write.Membership, error) {
+	var out []write.Membership
+	for _, m := range members {
+		n, err := q.q.MemberExists(ctx, sqlcgen.MemberExistsParams{
+			TenantID: tenant, GroupID: m.GroupID, SubjectType: string(m.Subject.Type), SubjectID: m.Subject.ID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if n != 0 {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (q queries) PutDirectorySubjects(ctx context.Context, tenant string, subjects []write.DirectorySubject) error {
+	for _, s := range subjects {
+		if err := q.q.UpsertDirectorySubject(ctx, sqlcgen.UpsertDirectorySubjectParams{
+			TenantID: tenant, Type: string(s.Subject.Subject.Type), ID: s.Subject.Subject.ID, Active: flag(s.Active),
+			SourceVersion: s.Version, DisplayName: text(s.DisplayName), Email: text(s.Email),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q queries) PutDirectoryGroups(ctx context.Context, tenant string, groups []write.DirectoryGroup) error {
+	for _, g := range groups {
+		var err error
+		if g.Deleted && g.KeepDeletedAt {
+			err = q.q.UpdateDeletedGroup(ctx, sqlcgen.UpdateDeletedGroupParams{
+				Name: g.Name, SourceVersion: g.Version, TenantID: tenant, ID: g.ID,
+			})
+		} else {
+			err = q.q.PutDirectoryGroup(ctx, sqlcgen.PutDirectoryGroupParams{
+				TenantID: tenant, ID: g.ID, Name: g.Name, ExternalID: g.ExternalID, SourceVersion: g.Version, Deleted: flag(g.Deleted),
+			})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q queries) ClearGroupMembers(ctx context.Context, tenant string, groupIDs []string) error {
+	for _, id := range groupIDs {
+		if err := q.q.DeleteGroupMembers(ctx, sqlcgen.DeleteGroupMembersParams{TenantID: tenant, GroupID: id}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q queries) GroupMembers(ctx context.Context, tenant, groupID string) ([]engine.Subject, error) {
+	rows, err := q.q.GroupMembers(ctx, sqlcgen.GroupMembersParams{TenantID: tenant, GroupID: groupID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]engine.Subject, len(rows))
+	for i, r := range rows {
+		out[i] = engine.Subject{Type: engine.SubjectType(r.SubjectType), ID: r.SubjectID}
+	}
+	return out, nil
+}
+
+func (q queries) AddMembers(ctx context.Context, tenant string, members []write.Membership) error {
+	for _, m := range members {
+		if _, err := q.AddMember(ctx, tenant, m.GroupID, m.Subject); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (q queries) RemoveMembers(ctx context.Context, tenant string, members []write.Membership) error {
+	for _, m := range members {
+		if _, err := q.RemoveMember(ctx, tenant, m.GroupID, m.Subject); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -1,11 +1,16 @@
 package main
 
 import (
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
+	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
+	"github.com/galaxy-io/latchkey/api/latchkey/v1/latchkeyv1connect"
 	"github.com/galaxy-io/latchkey/cmd/internal/cli/auth"
 )
 
@@ -28,8 +33,26 @@ func TestTenantsEnsure(t *testing.T) {
 	wantErr(t, err, "may not call")
 }
 
-// A tenant made without an Admin could not be given one through the API,
-// so --admin is required.
+// An operator's ensure binds --admin to a tenant that exists with no Admin,
+// and says so.
+func TestTenantsEnsureBindsAnAdmin(t *testing.T) {
+	l := serve(t)
+	tenants := latchkeyv1connect.NewTenantServiceClient(http.DefaultClient, l.url)
+	bare := connect.NewRequest(&latchkeyv1.EnsureTenantRequest{Tenant: "initech"})
+	bare.Header().Set("Authorization", "Bearer ops")
+	if _, err := tenants.EnsureTenant(t.Context(), bare); err != nil {
+		t.Fatal(err)
+	}
+	l.login(t, "ops", "ops", "")
+	if _, status, err := l.run(t, "", "tenants", "ensure", "initech", "--admin", "user:derek"); err != nil || !strings.Contains(status, "Bound user:derek as Admin of tenant initech at revision 2") {
+		t.Fatalf("ensure: %v\n%s", err, status)
+	}
+	if _, status, err := l.run(t, "", "tenants", "ensure", "initech", "--admin", "user:someone-else"); err != nil || !strings.Contains(status, "Tenant initech already exists") {
+		t.Fatalf("a second ensure: %v\n%s", err, status)
+	}
+}
+
+// Every management call needs an Admin, so --admin is required.
 func TestTenantsEnsureRequiresAnAdmin(t *testing.T) {
 	l := serve(t)
 	l.login(t, "ops", "ops", "")

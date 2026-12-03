@@ -26,7 +26,7 @@ type Config struct {
 	Addr      string           // LATCHKEY_SERVER_ADDR, ":8080" by default
 	Datastore Datastore        // LATCHKEY_DATASTORE and the backend's own settings
 	Identity  oidc.Options     // LATCHKEY_OIDC_*, LATCHKEY_SERVICE_ISSUER
-	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS
+	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS, LATCHKEY_DIRECTORY_OWNER
 	Bootstrap *Bootstrap       // LATCHKEY_BOOTSTRAP_*; nil when neither is set
 	// MaxStaleness is how long the policy may go unconfirmed against the
 	// database before checks answer Unavailable. LATCHKEY_MAX_STALENESS, a
@@ -96,6 +96,15 @@ func Load() (Config, error) {
 	cfg.Authority.Operators, errs = loadSubjects(os.Getenv("LATCHKEY_OPERATORS"))
 	for _, err := range errs {
 		fail("LATCHKEY_OPERATORS", err)
+	}
+	if owner := os.Getenv("LATCHKEY_DIRECTORY_OWNER"); owner != "" {
+		cfg.Authority.DirectoryOwner, err = engine.ParseSubject(owner)
+		switch {
+		case err != nil:
+			fail("LATCHKEY_DIRECTORY_OWNER", err)
+		case cfg.Authority.DirectoryOwner.Type != engine.Service:
+			fail("LATCHKEY_DIRECTORY_OWNER", fmt.Errorf("%s is not a service", owner))
+		}
 	}
 	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
 		fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
