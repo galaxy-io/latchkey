@@ -413,8 +413,9 @@ func testDirectoryGroups(t *testing.T, f *fixture) {
 		t.Errorf("renamed group = %+v, want %s named as sent", got, g.ID)
 	}
 	ops := func() []string {
-		var out []string
-		for _, e := range f.newAudits(t, n) {
+		audits := f.newAudits(t, n)
+		out := make([]string, 0, len(audits))
+		for _, e := range audits {
 			out = append(out, e.Operation)
 		}
 		return out
@@ -579,7 +580,8 @@ func testDirectoryReplace(t *testing.T, f *fixture) {
 func testDirectoryReplaceAuditSplit(t *testing.T, f *fixture) {
 	const n = 1500
 	subjects := make([]engine.Subject, n)
-	changes := []dirChange{upsertGroup(t, "big", "Big", 1)}
+	changes := make([]dirChange, 0, 1+n)
+	changes = append(changes, upsertGroup(t, "big", "Big", 1))
 	for i := range subjects {
 		subjects[i] = user(fmt.Sprintf("u%04d", i))
 		changes = append(changes, upsertUser(t, subjects[i].ID, true, 1))
@@ -903,8 +905,9 @@ func (w workingSet) run(t *testing.T, f *fixture, outcomes []datastore.Directory
 	if got := f.sync(t, bump, changes...); !slices.Equal(got, outcomes) {
 		t.Errorf("outcomes = %v, want %v", got, outcomes)
 	}
-	got := []string{}
-	for _, e := range f.newAudits(t, n) {
+	audits := f.newAudits(t, n)
+	got := make([]string, 0, len(audits))
+	for _, e := range audits {
 		got = append(got, e.Operation)
 	}
 	if !slices.Equal(got, ops) {
