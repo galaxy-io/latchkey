@@ -137,6 +137,7 @@ func TestLoadRefuses(t *testing.T) {
 		"operator a group":            {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
 		"directory owner not typed":   {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
 		"directory owner with space":  {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": " service:management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner a user":      {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
 		"bootstrap admin alone":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
 		"bootstrap tenant alone":      {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
 		"staleness not a duration":    {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},

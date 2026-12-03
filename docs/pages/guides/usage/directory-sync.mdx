@@ -88,9 +88,16 @@ something, `skipped`, the changes that altered nothing such as a repeat, and
 `stale`. The three add up to the number of changes sent.
 `ReplaceDirectoryGroupMembers` returns `added`, `removed` and `stale`.
 
-A caller that follows the rules sees `stale` stay at zero, so alarm on
-anything else. A stale change was dropped. Repair a group with
-`ReplaceDirectoryGroupMembers` and a user with a fresh `upsert_subject`.
+A stale change was dropped because something newer was already stored. A
+late copy of a call that already landed reports its changes as stale and
+loses nothing. Any other stale change was lost, so alarm on it and repair
+what it touched with a new call at a new version.
+
+| Lost change | Repair |
+| --- | --- |
+| A user | `upsert_subject` or `deactivate_subject` |
+| A group's name, deletion or restore | `upsert_group` or `delete_group` |
+| A group's members | `ReplaceDirectoryGroupMembers` |
 
 ## Limits
 
@@ -107,8 +114,10 @@ its size.
 
 ## Errors
 
-Every error leaves the tenant unchanged. An error inside a batch names the
-change by position, such as `changes[12]`.
+Every error Latchkey returns leaves the tenant unchanged. A timeout or a
+dropped connection is different, since the call may have committed before
+the reply was lost, so send the same call again. An error inside a batch
+names the change by position, such as `changes[12]`.
 
 | Code | When | Retry |
 | --- | --- | --- |

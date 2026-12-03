@@ -204,10 +204,11 @@ export type ApplyDirectoryChangesResponse = Message<"latchkey.v1.ApplyDirectoryC
   revision: bigint;
 
   /**
-   * Changes older than the stored version, which were dropped. Zero for a
-   * caller that sends in order. Otherwise a change was lost, and the repair
-   * is ReplaceDirectoryGroupMembers for that group or a new upsert for that
-   * user.
+   * Changes older than the stored version, which were dropped. A late copy
+   * of a call that already landed shows up here and loses nothing. Any
+   * other stale change was lost. Repair a user with a new upsert_subject or
+   * deactivate_subject, a group's name or deletion with a new upsert_group
+   * or delete_group, and its members with ReplaceDirectoryGroupMembers.
    *
    * @generated from field: uint32 stale = 4;
    */

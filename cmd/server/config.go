@@ -98,8 +98,12 @@ func Load() (Config, error) {
 		fail("LATCHKEY_OPERATORS", err)
 	}
 	if owner := os.Getenv("LATCHKEY_DIRECTORY_OWNER"); owner != "" {
-		if cfg.Authority.DirectoryOwner, err = engine.ParseSubject(owner); err != nil {
+		cfg.Authority.DirectoryOwner, err = engine.ParseSubject(owner)
+		switch {
+		case err != nil:
 			fail("LATCHKEY_DIRECTORY_OWNER", err)
+		case cfg.Authority.DirectoryOwner.Type != engine.Service:
+			fail("LATCHKEY_DIRECTORY_OWNER", fmt.Errorf("%s is not a service", owner))
 		}
 	}
 	if cfg.Bootstrap, err = loadBootstrap(); err != nil {

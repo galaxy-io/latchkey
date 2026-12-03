@@ -367,10 +367,11 @@ type ApplyDirectoryChangesResponse struct {
 	// Changes that altered nothing, such as a repeat.
 	Skipped  uint32 `protobuf:"varint,2,opt,name=skipped,proto3" json:"skipped,omitempty"`
 	Revision uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
-	// Changes older than the stored version, which were dropped. Zero for a
-	// caller that sends in order. Otherwise a change was lost, and the repair
-	// is ReplaceDirectoryGroupMembers for that group or a new upsert for that
-	// user.
+	// Changes older than the stored version, which were dropped. A late copy
+	// of a call that already landed shows up here and loses nothing. Any
+	// other stale change was lost. Repair a user with a new upsert_subject or
+	// deactivate_subject, a group's name or deletion with a new upsert_group
+	// or delete_group, and its members with ReplaceDirectoryGroupMembers.
 	Stale         uint32 `protobuf:"varint,4,opt,name=stale,proto3" json:"stale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
