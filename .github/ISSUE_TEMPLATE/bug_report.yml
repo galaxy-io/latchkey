@@ -1,0 +1,93 @@
+name: Bug report
+description: Report reproducible behavior that is not working as expected.
+title: "[bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Latchkey. Please search existing issues before filing a new report and remove secrets from logs, tokens and configuration. Report security vulnerabilities privately as described in our [security policy](https://github.com/galaxy-io/latchkey/security/policy).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Server or API
+        - Checks and decisions
+        - Go SDK or interceptor
+        - Embedded mode
+        - Directory sync
+        - Admin UI
+        - CLI
+        - Helm chart or deployment
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Latchkey version
+      description: Provide a release version, image tag, or commit SHA.
+      placeholder: v0.1.0
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Service or embedded mode, the datastore (PostgreSQL or SQLite), and where it runs.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened, and what impact did it have?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest set of domains, roles, bindings and calls that reliably reproduces the problem.
+      placeholder: |
+        1. Register a domain with ...
+        2. Bind ...
+        3. Check ... and observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Include the request and the decision or error it returned. Remove credentials, tokens, connection strings, and customer data.
+      render: shell
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Include relevant configuration, chart values, screenshots, or links.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues for duplicates.
+          required: true
+        - label: I removed secrets and sensitive data from this report.
+          required: true

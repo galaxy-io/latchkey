@@ -1,14 +1,10 @@
 ---
 title: "Latchkey admin UI"
 sidebarTitle: "Web UI"
-description: "The minimal admin UI planned for Latchkey V1, how Admins will sign in, and what each screen does."
+description: "Latchkey's minimal admin UI, how Admins sign in, and what each screen does."
 ---
 
-<Note>
-The admin UI is planned for V1 and not built yet.
-</Note>
-
-Latchkey will ship its own minimal admin UI. It is a thin client of the
+Latchkey ships its own minimal admin UI. It is a thin client of the
 management API, so all validation stays on the server, and nothing
 Latchkey-specific is built into a product's own UI. Only Admins can open it.
 
@@ -20,7 +16,8 @@ tokens come from `@galaxy-io/dls`. Built with `-tags embedui`, the server
 embeds `ui/build` with `go:embed` and serves it at `/` beside the API, the
 same arrangement as Alchemy, so `go build ./...` needs no Node.
 
-`just dev` runs the server and the UI at `localhost:5175` together, and
+`just dev` runs the server and the UI together, with the UI at
+`localhost:5175`, and
 `just build` builds the UI and then a server that embeds it. A server built
 without the tag serves a placeholder page at `/`. The server tells the UI
 where the other Galaxy products are served through the
@@ -33,8 +30,8 @@ that is an OIDC login using the authorization code flow with PKCE, with the
 client in
 [`LATCHKEY_UI_OIDC_CLIENT_ID`](/pages/guides/deployment/configuration#admin-ui).
 Without it the standalone UI says sign-in is not configured and loads nothing,
-so it never guesses a tenant. The server writes the issuer and client into the page, and an expired token
-starts a new sign-in. In Galaxy Cloud the UI is reached through the edge and
+so it never guesses a tenant. The server writes the issuer and client into the
+page, and an expired token starts a new sign-in. In Galaxy Cloud the UI is reached through the edge and
 uses the caller assertion the edge signs. The UI has no account menu of its
 own. Standalone, Sign out is in the command palette. In Galaxy Cloud the cloud
 shell owns the account, sign-out and theme. See
@@ -47,7 +44,7 @@ then runs the UI against that server. Sign in as `admin`.
 
 ## Screens
 
-| Screen | In V1 | After V1 |
+| Screen | What it does | Planned |
 | --- | --- | --- |
 | Access | The page the UI opens to. A tree of who can do what that drills from each domain to its kinds, the roles that act on each kind and the members bound to them with where each binding applies. A second view starts from each member and drills to the domains, kinds and roles they hold. Beside it a Shape panel counts bindings by scope, by who holds them and by role, each section drawn as one bar split by share. Selecting one narrows the tree to those bindings. Below it the audit runs the full width of the page and loads more as you scroll, and selecting a change opens it. Selecting a binding opens it | None planned |
 | Kinds | The kinds each domain registered, with their actions, how a binding can scope them and whether they are admin only or retired | None planned |
