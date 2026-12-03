@@ -162,17 +162,22 @@ UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id AND type = @ty
 SELECT * FROM groups
  WHERE tenant_id = @tenant_id AND source = 'directory' AND external_id = CAST(@external_id AS TEXT);
 
--- Inserts or updates a group by id. A restored group clears deleted_at. A
--- deleted group gets the time of the write, unless keep is set, which keeps
--- the stored time.
+-- Inserts or updates a group by id. A restored group clears deleted_at, and
+-- a deleted one gets the time of the write. A group that stays deleted goes
+-- through UpdateDeletedGroup instead, which keeps it.
 -- name: PutDirectoryGroup :exec
 INSERT INTO groups (tenant_id, id, name, source, external_id, source_version, deleted_at)
 VALUES (@tenant_id, @id, @name, 'directory', CAST(@external_id AS TEXT), CAST(@source_version AS INTEGER),
         CASE WHEN CAST(@deleted AS INTEGER) THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)
 ON CONFLICT (id) DO UPDATE SET name = excluded.name, source_version = excluded.source_version,
-  deleted_at = CASE WHEN excluded.deleted_at IS NOT NULL AND CAST(@keep AS INTEGER) THEN groups.deleted_at
-                    ELSE excluded.deleted_at END
+  deleted_at = excluded.deleted_at
  WHERE groups.tenant_id = excluded.tenant_id AND groups.source = 'directory';
+
+-- Sets the name and version of a group that stays deleted, keeping when it
+-- was deleted.
+-- name: UpdateDeletedGroup :exec
+UPDATE groups SET name = @name, source_version = CAST(@source_version AS INTEGER)
+ WHERE tenant_id = @tenant_id AND id = @id AND source = 'directory';
 
 -- name: MemberExists :one
 SELECT CAST(EXISTS (SELECT 1 FROM group_members

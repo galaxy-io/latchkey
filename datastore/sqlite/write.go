@@ -454,9 +454,17 @@ func (q queries) PutDirectorySubjects(ctx context.Context, tenant string, subjec
 
 func (q queries) PutDirectoryGroups(ctx context.Context, tenant string, groups []write.DirectoryGroup) error {
 	for _, g := range groups {
-		if err := q.q.PutDirectoryGroup(ctx, sqlcgen.PutDirectoryGroupParams{
-			TenantID: tenant, ID: g.ID, Name: g.Name, ExternalID: g.ExternalID, SourceVersion: g.Version, Deleted: flag(g.Deleted), Keep: flag(g.KeepDeletedAt),
-		}); err != nil {
+		var err error
+		if g.Deleted && g.KeepDeletedAt {
+			err = q.q.UpdateDeletedGroup(ctx, sqlcgen.UpdateDeletedGroupParams{
+				Name: g.Name, SourceVersion: g.Version, TenantID: tenant, ID: g.ID,
+			})
+		} else {
+			err = q.q.PutDirectoryGroup(ctx, sqlcgen.PutDirectoryGroupParams{
+				TenantID: tenant, ID: g.ID, Name: g.Name, ExternalID: g.ExternalID, SourceVersion: g.Version, Deleted: flag(g.Deleted),
+			})
+		}
+		if err != nil {
 			return err
 		}
 	}

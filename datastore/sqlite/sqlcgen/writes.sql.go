@@ -723,8 +723,7 @@ INSERT INTO groups (tenant_id, id, name, source, external_id, source_version, de
 VALUES (?1, ?2, ?3, 'directory', CAST(?4 AS TEXT), CAST(?5 AS INTEGER),
         CASE WHEN CAST(?6 AS INTEGER) THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END)
 ON CONFLICT (id) DO UPDATE SET name = excluded.name, source_version = excluded.source_version,
-  deleted_at = CASE WHEN excluded.deleted_at IS NOT NULL AND CAST(?7 AS INTEGER) THEN groups.deleted_at
-                    ELSE excluded.deleted_at END
+  deleted_at = excluded.deleted_at
  WHERE groups.tenant_id = excluded.tenant_id AND groups.source = 'directory'
 `
 
@@ -735,12 +734,11 @@ type PutDirectoryGroupParams struct {
 	ExternalID    string
 	SourceVersion int64
 	Deleted       int64
-	Keep          int64
 }
 
-// Inserts or updates a group by id. A restored group clears deleted_at. A
-// deleted group gets the time of the write, unless keep is set, which keeps
-// the stored time.
+// Inserts or updates a group by id. A restored group clears deleted_at, and
+// a deleted one gets the time of the write. A group that stays deleted goes
+// through UpdateDeletedGroup instead, which keeps it.
 func (q *Queries) PutDirectoryGroup(ctx context.Context, arg PutDirectoryGroupParams) error {
 	_, err := q.db.ExecContext(ctx, putDirectoryGroup,
 		arg.TenantID,
@@ -749,7 +747,6 @@ func (q *Queries) PutDirectoryGroup(ctx context.Context, arg PutDirectoryGroupPa
 		arg.ExternalID,
 		arg.SourceVersion,
 		arg.Deleted,
-		arg.Keep,
 	)
 	return err
 }
@@ -888,6 +885,30 @@ func (q *Queries) SetSubjectActive(ctx context.Context, arg SetSubjectActivePara
 		arg.Active,
 		arg.TenantID,
 		arg.Type,
+		arg.ID,
+	)
+	return err
+}
+
+const updateDeletedGroup = `-- name: UpdateDeletedGroup :exec
+UPDATE groups SET name = ?1, source_version = CAST(?2 AS INTEGER)
+ WHERE tenant_id = ?3 AND id = ?4 AND source = 'directory'
+`
+
+type UpdateDeletedGroupParams struct {
+	Name          string
+	SourceVersion int64
+	TenantID      string
+	ID            string
+}
+
+// Sets the name and version of a group that stays deleted, keeping when it
+// was deleted.
+func (q *Queries) UpdateDeletedGroup(ctx context.Context, arg UpdateDeletedGroupParams) error {
+	_, err := q.db.ExecContext(ctx, updateDeletedGroup,
+		arg.Name,
+		arg.SourceVersion,
+		arg.TenantID,
 		arg.ID,
 	)
 	return err

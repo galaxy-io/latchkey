@@ -14,10 +14,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file latchkey/v1/directory.proto.
  */
 export const file_latchkey_v1_directory: GenFile = /*@__PURE__*/
-  fileDesc("ChtsYXRjaGtleS92MS9kaXJlY3RvcnkucHJvdG8SC2xhdGNoa2V5LnYxIjMKDkRpcmVjdG9yeUdyb3VwEhMKC2V4dGVybmFsX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiVQoRR3JvdXBNZW1iZXJDaGFuZ2USGQoRZ3JvdXBfZXh0ZXJuYWxfaWQYASABKAkSJQoHc3ViamVjdBgCIAEoCzIULmxhdGNoa2V5LnYxLlN1YmplY3Qi2QIKD0RpcmVjdG9yeUNoYW5nZRIWCg5zb3VyY2VfdmVyc2lvbhgBIAEoAxI0Cg51cHNlcnRfc3ViamVjdBgCIAEoCzIaLmxhdGNoa2V5LnYxLlN1YmplY3RSZWNvcmRIABIyChJkZWFjdGl2YXRlX3N1YmplY3QYAyABKAsyFC5sYXRjaGtleS52MS5TdWJqZWN0SAASMwoMdXBzZXJ0X2dyb3VwGAQgASgLMhsubGF0Y2hrZXkudjEuRGlyZWN0b3J5R3JvdXBIABIWCgxkZWxldGVfZ3JvdXAYBSABKAlIABI0CgphZGRfbWVtYmVyGAYgASgLMh4ubGF0Y2hrZXkudjEuR3JvdXBNZW1iZXJDaGFuZ2VIABI3Cg1yZW1vdmVfbWVtYmVyGAcgASgLMh4ubGF0Y2hrZXkudjEuR3JvdXBNZW1iZXJDaGFuZ2VIAEIICgZjaGFuZ2UiXQocQXBwbHlEaXJlY3RvcnlDaGFuZ2VzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSLQoHY2hhbmdlcxgCIAMoCzIcLmxhdGNoa2V5LnYxLkRpcmVjdG9yeUNoYW5nZSJTCh1BcHBseURpcmVjdG9yeUNoYW5nZXNSZXNwb25zZRIPCgdhcHBsaWVkGAEgASgNEg8KB3NraXBwZWQYAiABKA0SEAoIcmV2aXNpb24YAyABKAQikAEKI1JlcGxhY2VEaXJlY3RvcnlHcm91cE1lbWJlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIZChFncm91cF9leHRlcm5hbF9pZBgCIAEoCRIWCg5zb3VyY2VfdmVyc2lvbhgDIAEoAxImCghzdWJqZWN0cxgEIAMoCzIULmxhdGNoa2V5LnYxLlN1YmplY3QiWAokUmVwbGFjZURpcmVjdG9yeUdyb3VwTWVtYmVyc1Jlc3BvbnNlEg0KBWFkZGVkGAEgASgNEg8KB3JlbW92ZWQYAiABKA0SEAoIcmV2aXNpb24YAyABKARiBnByb3RvMw", [file_latchkey_v1_common, file_latchkey_v1_subjects]);
+  fileDesc("ChtsYXRjaGtleS92MS9kaXJlY3RvcnkucHJvdG8SC2xhdGNoa2V5LnYxIjMKDkRpcmVjdG9yeUdyb3VwEhMKC2V4dGVybmFsX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiVQoRR3JvdXBNZW1iZXJDaGFuZ2USGQoRZ3JvdXBfZXh0ZXJuYWxfaWQYASABKAkSJQoHc3ViamVjdBgCIAEoCzIULmxhdGNoa2V5LnYxLlN1YmplY3Qi2QIKD0RpcmVjdG9yeUNoYW5nZRIWCg5zb3VyY2VfdmVyc2lvbhgBIAEoAxI0Cg51cHNlcnRfc3ViamVjdBgCIAEoCzIaLmxhdGNoa2V5LnYxLlN1YmplY3RSZWNvcmRIABIyChJkZWFjdGl2YXRlX3N1YmplY3QYAyABKAsyFC5sYXRjaGtleS52MS5TdWJqZWN0SAASMwoMdXBzZXJ0X2dyb3VwGAQgASgLMhsubGF0Y2hrZXkudjEuRGlyZWN0b3J5R3JvdXBIABIWCgxkZWxldGVfZ3JvdXAYBSABKAlIABI0CgphZGRfbWVtYmVyGAYgASgLMh4ubGF0Y2hrZXkudjEuR3JvdXBNZW1iZXJDaGFuZ2VIABI3Cg1yZW1vdmVfbWVtYmVyGAcgASgLMh4ubGF0Y2hrZXkudjEuR3JvdXBNZW1iZXJDaGFuZ2VIAEIICgZjaGFuZ2UiXQocQXBwbHlEaXJlY3RvcnlDaGFuZ2VzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSLQoHY2hhbmdlcxgCIAMoCzIcLmxhdGNoa2V5LnYxLkRpcmVjdG9yeUNoYW5nZSJiCh1BcHBseURpcmVjdG9yeUNoYW5nZXNSZXNwb25zZRIPCgdhcHBsaWVkGAEgASgNEg8KB3NraXBwZWQYAiABKA0SEAoIcmV2aXNpb24YAyABKAQSDQoFc3RhbGUYBCABKA0ikAEKI1JlcGxhY2VEaXJlY3RvcnlHcm91cE1lbWJlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIZChFncm91cF9leHRlcm5hbF9pZBgCIAEoCRIWCg5zb3VyY2VfdmVyc2lvbhgDIAEoAxImCghzdWJqZWN0cxgEIAMoCzIULmxhdGNoa2V5LnYxLlN1YmplY3QiZwokUmVwbGFjZURpcmVjdG9yeUdyb3VwTWVtYmVyc1Jlc3BvbnNlEg0KBWFkZGVkGAEgASgNEg8KB3JlbW92ZWQYAiABKA0SEAoIcmV2aXNpb24YAyABKAQSDQoFc3RhbGUYBCABKAhiBnByb3RvMw", [file_latchkey_v1_common, file_latchkey_v1_subjects]);
 
 /**
  * A group as the directory knows it. Keyed by external_id, never by name.
+ * Names are stored as sent and two directory groups may share one.
  *
  * @generated from message latchkey.v1.DirectoryGroup
  */
@@ -63,13 +64,24 @@ export const GroupMemberChangeSchema: GenMessage<GroupMemberChange> = /*@__PURE_
   messageDesc(file_latchkey_v1_directory, 1);
 
 /**
- * One directory change. A change older than the stored source_version is
- * ignored, so late or reordered events converge.
+ * One directory change.
+ *
+ * Every user and every group stores the source_version of the newest change
+ * applied to it, and a group's version covers its name, its deletion and its
+ * members. A change older than the stored version is dropped and counted as
+ * stale. A change with the same or a newer version is applied.
+ *
+ * So the caller numbers its calls and gives every change in a call that
+ * call's number. It never reuses a number for another call, and it does not
+ * send a later change for an object until the call carrying the earlier one
+ * has succeeded. Sending the same call again is always safe.
  *
  * @generated from message latchkey.v1.DirectoryChange
  */
 export type DirectoryChange = Message<"latchkey.v1.DirectoryChange"> & {
   /**
+   * 1 or more.
+   *
    * @generated from field: int64 source_version = 1;
    */
   sourceVersion: bigint;
@@ -79,25 +91,38 @@ export type DirectoryChange = Message<"latchkey.v1.DirectoryChange"> & {
    */
   change: {
     /**
+     * Creates the user or sets its active, display_name and email. An empty
+     * display_name or email clears the stored one, and active left unset
+     * deactivates. A user saved by a check or added by an Admin becomes a
+     * directory user. Users only. source is ignored.
+     *
      * @generated from field: latchkey.v1.SubjectRecord upsert_subject = 2;
      */
     value: SubjectRecord;
     case: "upsertSubject";
   } | {
     /**
+     * Makes the user a directory user too. Bindings and memberships stay,
+     * so a later upsert restores access. An unknown user is stored inactive,
+     * so a check cannot create it. Users only.
+     *
      * @generated from field: latchkey.v1.Subject deactivate_subject = 3;
      */
     value: Subject;
     case: "deactivateSubject";
   } | {
     /**
+     * Creates the group, renames it, or restores a deleted one with no
+     * members.
+     *
      * @generated from field: latchkey.v1.DirectoryGroup upsert_group = 4;
      */
     value: DirectoryGroup;
     case: "upsertGroup";
   } | {
     /**
-     * external_id
+     * The group's external_id. Removes its members. Its bindings stay and
+     * grant nothing. An unknown group is skipped.
      *
      * @generated from field: string delete_group = 5;
      */
@@ -105,12 +130,16 @@ export type DirectoryChange = Message<"latchkey.v1.DirectoryChange"> & {
     case: "deleteGroup";
   } | {
     /**
+     * The group and the subject must exist.
+     *
      * @generated from field: latchkey.v1.GroupMemberChange add_member = 6;
      */
     value: GroupMemberChange;
     case: "addMember";
   } | {
     /**
+     * A missing group or subject is skipped.
+     *
      * @generated from field: latchkey.v1.GroupMemberChange remove_member = 7;
      */
     value: GroupMemberChange;
@@ -135,6 +164,8 @@ export type ApplyDirectoryChangesRequest = Message<"latchkey.v1.ApplyDirectoryCh
   tenant: string;
 
   /**
+   * 1 to 1,000, applied in order.
+   *
    * @generated from field: repeated latchkey.v1.DirectoryChange changes = 2;
    */
   changes: DirectoryChange[];
@@ -148,16 +179,20 @@ export const ApplyDirectoryChangesRequestSchema: GenMessage<ApplyDirectoryChange
   messageDesc(file_latchkey_v1_directory, 3);
 
 /**
+ * applied, skipped and stale add up to the number of changes sent.
+ *
  * @generated from message latchkey.v1.ApplyDirectoryChangesResponse
  */
 export type ApplyDirectoryChangesResponse = Message<"latchkey.v1.ApplyDirectoryChangesResponse"> & {
   /**
+   * Changes that altered something.
+   *
    * @generated from field: uint32 applied = 1;
    */
   applied: number;
 
   /**
-   * Changes that altered nothing or were older than the stored version.
+   * Changes that altered nothing, such as a repeat.
    *
    * @generated from field: uint32 skipped = 2;
    */
@@ -167,6 +202,16 @@ export type ApplyDirectoryChangesResponse = Message<"latchkey.v1.ApplyDirectoryC
    * @generated from field: uint64 revision = 3;
    */
   revision: bigint;
+
+  /**
+   * Changes older than the stored version, which were dropped. Zero for a
+   * caller that sends in order. Otherwise a change was lost, and the repair
+   * is ReplaceDirectoryGroupMembers for that group or a new upsert for that
+   * user.
+   *
+   * @generated from field: uint32 stale = 4;
+   */
+  stale: number;
 };
 
 /**
@@ -191,11 +236,17 @@ export type ReplaceDirectoryGroupMembersRequest = Message<"latchkey.v1.ReplaceDi
   groupExternalId: string;
 
   /**
+   * Taken before reading the member list from the directory, so a removal
+   * that lands in between is newer than this call.
+   *
    * @generated from field: int64 source_version = 3;
    */
   sourceVersion: bigint;
 
   /**
+   * At most 10,000. Every subject must exist. Every member not listed is
+   * removed.
+   *
    * @generated from field: repeated latchkey.v1.Subject subjects = 4;
    */
   subjects: Subject[];
@@ -226,6 +277,13 @@ export type ReplaceDirectoryGroupMembersResponse = Message<"latchkey.v1.ReplaceD
    * @generated from field: uint64 revision = 3;
    */
   revision: bigint;
+
+  /**
+   * The group has a newer version, so nothing changed.
+   *
+   * @generated from field: bool stale = 4;
+   */
+  stale: boolean;
 };
 
 /**
