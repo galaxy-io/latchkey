@@ -1,6 +1,7 @@
 {{- if .Values.database.migrate }}
-# Migrations run before the new server starts. Each stays compatible with the
-# previous release, so old replicas keep serving while they run.
+# Migrations run before the new server starts, or after the install with the
+# vendored PostgreSQL. Each stays compatible with the previous release, so old
+# replicas keep serving while they run.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -10,7 +11,7 @@ metadata:
     {{- include "latchkey.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrate
   annotations:
-    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook: {{ include "latchkey.migrateHook" . }}
     helm.sh/hook-weight: "0"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:

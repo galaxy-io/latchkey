@@ -9,6 +9,10 @@ base=("${identity[@]}" --set database.dsn=postgres://app --set database.ownerDsn
 
 fail() { echo "chart-check: $*" >&2; exit 1; }
 
+# The vendored PostgreSQL chart must be present to render at all, enabled or not.
+helm repo add bitnami https://charts.bitnami.com/bitnami --force-update > /dev/null
+helm dependency build "$chart" > /dev/null
+
 render() { helm template latchkey "$chart" "$@"; }
 
 # secretKeys lists the Secret keys a workload's first container reads, as
@@ -109,5 +113,35 @@ cm=$(doc "$out" ConfigMap)
 [[ $(yq '.data | has("LATCHKEY_DIRECTORY_OWNER")' <<<"$cm") == false ]] || fail "an unset directoryOwner must render nothing"
 cm=$(doc "$(render "${base[@]}" --set directoryOwner=service:management)" ConfigMap)
 [[ $(yq '.data.LATCHKEY_DIRECTORY_OWNER' <<<"$cm") == service:management ]] || fail "LATCHKEY_DIRECTORY_OWNER is wrong"
+
+# With the vendored PostgreSQL the chart builds both connection strings, runs
+# install.sql on the database's first boot, and migrates after the install,
+# since the database does not exist before it. The owner credentials still
+# reach only the migration hook.
+vendored=("${identity[@]}" --set postgresql.enabled=true --set postgresql.auth.postgresPassword=pg
+  --set database.vendored.ownerPassword=owner1 --set database.vendored.appPassword=app1)
+helm lint --quiet "$chart" "${vendored[@]}"
+out=$(render "${vendored[@]}")
+deploy=$(doc "$out" Deployment)
+[[ $(secretKeys <<<"$deploy") == latchkey/postgres-dsn ]] || fail "with the vendored PostgreSQL, the server must read only postgres-dsn"
+grep -q postgres-owner-dsn <<<"$deploy" && fail "with the vendored PostgreSQL, the server must never reference postgres-owner-dsn"
+[[ $(doc "$out" Secret '^latchkey' | yq '.data["postgres-dsn"] | @base64d') == \
+  "postgres://latchkey_app:app1@latchkey-postgresql:5432/latchkey?sslmode=disable" ]] || fail "the vendored app connection string is wrong"
+owner=$(doc "$out" Secret -migrate)
+[[ $(yq '.data["postgres-owner-dsn"] | @base64d' <<<"$owner") == \
+  "postgres://latchkey_owner:owner1@latchkey-postgresql:5432/latchkey?sslmode=disable" ]] || fail "the vendored owner connection string is wrong"
+[[ $(yq '.metadata.annotations."helm.sh/hook"' <<<"$owner") == post-install,post-upgrade ]] \
+  || fail "with the vendored PostgreSQL, the owner Secret must be a post-install hook"
+[[ $(doc "$out" Job | yq '.metadata.annotations."helm.sh/hook"') == post-install,post-upgrade ]] \
+  || fail "with the vendored PostgreSQL, migrations must run after the install"
+install=$(doc "$out" Secret -install | yq '.stringData."install.sql"')
+grep -qF "\set owner_pw 'owner1'" <<<"$install" || fail "install.sql must get latchkey_owner's password"
+grep -qF "\set app_pw 'app1'" <<<"$install" || fail "install.sql must get latchkey_app's password"
+grep -qF "CREATE SCHEMA latchkey AUTHORIZATION latchkey_owner" <<<"$install" || fail "the install Secret must hold install.sql itself"
+refuses "database.vendored.appPassword is required" "${vendored[@]}" --set database.vendored.appPassword=
+refuses "must be letters and digits only" "${vendored[@]}" --set "database.vendored.ownerPassword=a'b"
+refuses "postgresql.auth.postgresPassword is required" "${vendored[@]}" --set postgresql.auth.postgresPassword=
+refuses "namespaceOverride cannot be set" "${vendored[@]}" --set namespaceOverride=other
+refuses "existingSecret cannot be set" "${vendored[@]}" --set existingSecret=byo
 
 echo "chart-check: ok"

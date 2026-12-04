@@ -10,14 +10,28 @@
 This chart runs the Latchkey server in service mode: a Deployment that serves
 the API and the admin UI, a migration Job that runs before every install and
 upgrade, and the Service, ServiceAccount and optional Ingress, NetworkPolicy
-and PodDisruptionBudget around it. It needs an existing PostgreSQL database.
+and PodDisruptionBudget around it. It needs a PostgreSQL database, your own
+or, for local and test clusters, the vendored Bitnami chart.
+
+{{ if or .Dependencies .KubeVersion }}
+## Optional Requirements
+
+{{ if .KubeVersion }}{{ template "chart.kubeVersionLine" . }}
+
+{{ end }}{{ if .Dependencies }}{{ template "chart.requirementsTable" . }}{{ end }}
+
+The vendored PostgreSQL chart is disabled by default. See the [Bitnami PostgreSQL chart](https://artifacthub.io/packages/helm/bitnami/postgresql) documentation for its full configuration surface.
+{{ end }}
 
 ## Before the first install
 
-Create the `latchkey` schema and its roles once, as a superuser, with
-`datastore/postgres/install.sql` from the release you install. It creates
-`latchkey_owner`, which runs migrations, and `latchkey_app`, which the server
-runs as.
+Create Latchkey's three roles and its `latchkey` schema once, with
+`datastore/postgres/install.sql` from the release you install or with your
+own tooling. The
+[deployment guide](https://latchkey.getgalaxy.io/pages/guides/deployment/overview#database-boundary)
+lists exactly what each needs. The migration Job connects as
+`latchkey_owner`, and the server runs as `latchkey_app`. The vendored
+PostgreSQL does this for you.
 
 ## Credentials
 
@@ -56,6 +70,38 @@ name, `latchkey-server` for a release named `latchkey`.
 kubectl rollout restart deployment/latchkey-server
 kubectl rollout status deployment/latchkey-server
 ```
+
+## Vendored PostgreSQL
+
+For a local or test cluster, the chart can run PostgreSQL itself. It then
+runs `install.sql` on the database's first boot, builds both connection
+strings, and migrates after the install and after every upgrade, since the
+database does not exist before the release does. Until the first migration
+finishes, the server exits and restarts. Install without `--wait` or
+`--atomic`, which hold the migration back until the server is ready. Flux
+and Argo CD wait the same way by default.
+
+```sh
+PG_PASSWORD="$(openssl rand -hex 24)"
+OWNER_PASSWORD="$(openssl rand -hex 24)"
+APP_PASSWORD="$(openssl rand -hex 24)"
+
+helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
+  --set postgresql.enabled=true \
+  --set-string postgresql.auth.postgresPassword="$PG_PASSWORD" \
+  --set-string database.vendored.ownerPassword="$OWNER_PASSWORD" \
+  --set-string database.vendored.appPassword="$APP_PASSWORD" \
+  --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
+  --set identity.oidc.audience=latchkey \
+  --timeout 10m
+```
+
+Keep the three passwords. The database takes them only on its first boot, so
+every later upgrade must pass the same ones. The longer timeout covers the
+database's first boot, which the migration waits out. The owner's password
+stays in the `latchkey-postgresql-install` Secret, which the database mounts
+on every start, and the superuser's in Bitnami's own Secret. The server
+still sees neither.
 
 ## Network access
 

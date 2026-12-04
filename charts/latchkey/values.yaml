@@ -33,11 +33,21 @@ database:
   # history keeps the value, so use `existingSecret` in production. Required
   # when `database.migrate` is true, unless `existingSecret` is set.
   ownerDsn: ""
-  # -- Run `server -migrate` as a pre-install and pre-upgrade hook Job.
-  # Create the schema and roles once with `install.sql` before the first install.
+  # -- Run `server -migrate` as a pre-install and pre-upgrade hook Job, or a
+  # post-install and post-upgrade one with the vendored PostgreSQL.
+  # Create Latchkey's roles and schema once before the first install, with `install.sql` or your own tooling.
   migrate: true
   # -- Resource requests and limits for the migration Job.
   migrateResources: {}
+  vendored:
+    # -- `latchkey_owner`'s password in the vendored PostgreSQL. Letters and
+    # digits only, such as from `openssl rand -hex 24`.
+    # @default -- required when `postgresql.enabled=true`
+    ownerPassword: ""
+    # -- `latchkey_app`'s password in the vendored PostgreSQL. Letters and
+    # digits only.
+    # @default -- required when `postgresql.enabled=true`
+    appPassword: ""
 
 identity:
   oidc:
@@ -176,3 +186,50 @@ server:
 
   # -- Extra `envFrom` sources for the server container.
   extraEnvFrom: []
+
+# Vendored Bitnami PostgreSQL configuration.
+# It is strongly recommended to use an external PostgreSQL instance in production.
+postgresql:
+  # -- Enable the vendored Bitnami PostgreSQL chart for local or test clusters. The chart then builds both connection strings, creates Latchkey's roles and schema on the database's first boot, and migrates after install and upgrade. See the [Bitnami PostgreSQL chart](https://artifacthub.io/packages/helm/bitnami/postgresql) for additional configuration.
+  enabled: false
+  # -- Full name override for the vendored PostgreSQL release, which is also the host the connection strings name.
+  fullnameOverride: latchkey-postgresql
+  auth:
+    # -- Password for the vendored PostgreSQL's `postgres` superuser, which
+    # runs `install.sql` on first boot.
+    # @default -- required when `postgresql.enabled=true`
+    postgresPassword: ""
+    # -- Database created by the vendored PostgreSQL chart.
+    database: latchkey
+  primary:
+    initdb:
+      # -- Secret this chart creates with `install.sql` and the role passwords.
+      scriptsSecret: latchkey-postgresql-install
+    # -- Resources for the vendored PostgreSQL primary. Overrides the upstream
+    # `nano` preset (192Mi memory limit), which risks OOM kills and unclean
+    # shutdowns under real load.
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    persistence:
+      # -- PVC size for the vendored PostgreSQL primary.
+      size: 8Gi
+    # Protect cold starts and crash recovery from liveness restarts for up to
+    # five minutes. Readiness still removes an unhealthy primary promptly.
+    startupProbe:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 30
+      successThreshold: 1
+    readinessProbe:
+      failureThreshold: 2
+  backup:
+    # -- Enable daily logical dumps (`pg_dumpall`) of the vendored PostgreSQL
+    # to a dedicated PVC. See `backup.cronjob.*` in the upstream chart for
+    # schedule and storage options.
+    enabled: false

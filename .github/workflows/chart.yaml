@@ -49,6 +49,11 @@ jobs:
             echo "repository=ghcr.io/${owner}/charts/latchkey"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Build dependencies
+        run: |
+          helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm dependency build charts/latchkey
+
       - name: Package
         env:
           VERSION: ${{ steps.metadata.outputs.version }}

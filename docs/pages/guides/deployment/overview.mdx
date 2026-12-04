@@ -31,8 +31,8 @@ schema to dump, so `latchkey export` copies it into the service's Postgres.
     write to it.
   </Step>
   <Step title="Prepare the database">
-    Run `install.sql` and migrate with the same Latchkey version the product
-    embeds. The export refuses a database at another migration, or one that
+    Create Latchkey's roles and schema, then migrate with the same Latchkey
+    version the product embeds. The export refuses a database at another migration, or one that
     already holds a policy. A service may already run against it, with the
     owners it wrote from `LATCHKEY_DOMAINS`, which the export keeps. Start it
     without `LATCHKEY_BOOTSTRAP_TENANT`, since a tenant it creates makes the
@@ -81,8 +81,10 @@ It runs the server and a migration Job that runs before every install and
 upgrade. The Job connects as `latchkey_owner` and the server as
 `latchkey_app`, so the Secret holds both connection strings, as
 `postgres-owner-dsn` and `postgres-dsn`. Only the Job reads the owner one.
-Run `install.sql` once before the first install. The chart's README lists
-every value.
+Create the roles and schema once before the first install, as
+[Database boundary](#database-boundary) describes. For a local or test
+cluster, `postgresql.enabled` runs a vendored PostgreSQL that does this
+itself. The chart's README lists every value.
 
 ## Galaxy Cloud
 
@@ -131,7 +133,31 @@ crossing is `latchkey.purge_resource()`.
 | `latchkey_app` | Yes | The runtime role, with read and write on policy tables, read and insert on the audit log but never update or delete, and no DDL |
 | `latchkey_purger` | No | `EXECUTE` on `latchkey.purge_resource` only, granted to each product role that shares the database, such as `filament_app` |
 
-- Create the schema and roles once with `datastore/postgres/install.sql`.
+Create the roles and the schema once, before the first migration, with
+whatever manages your database roles. `datastore/postgres/install.sql` does
+it with `psql`, and Terraform or a DBA runbook works as well if it creates
+exactly this.
+
+| Object | Needs |
+| --- | --- |
+| `latchkey_owner` | `LOGIN` and `search_path` set to `latchkey` |
+| `latchkey_app` | `LOGIN` and `search_path` set to `latchkey` |
+| `latchkey_purger` | `NOLOGIN` |
+| Schema `latchkey` | Owned by `latchkey_owner` |
+
+The names are fixed, since the migrations grant to them by name. Run it as a
+superuser or as a role with `CREATEROLE` that owns the database. On Postgres
+16 and later such a role must hold `latchkey_owner` to create a schema that
+role owns, so `install.sql` grants it for that one statement and revokes it
+after. Latchkey's roles also need `CONNECT` on the database, which Postgres
+gives everyone unless you revoke it.
+
+Every migration run starts by checking that it connects as `latchkey_owner`
+and that `latchkey_owner` owns the schema, and refuses otherwise. It then
+grants the other two roles `USAGE` on the schema and sets the default
+privileges that give `latchkey_app` its access to every table the migrations
+create.
+
 - Migrations are goose files under `datastore/postgres/migrations`. The
   server applies them with `-migrate` and exits, run as a separate step such
   as a Helm pre-upgrade hook with owner credentials. A Postgres advisory

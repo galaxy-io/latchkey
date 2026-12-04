@@ -51,6 +51,7 @@ jobs:
               - ".github/workflows/lint.yaml"
             chart:
               - "charts/**"
+              - "datastore/postgres/install.sql"
               - "scripts/chart-check.sh"
               - ".github/workflows/lint.yaml"
  
