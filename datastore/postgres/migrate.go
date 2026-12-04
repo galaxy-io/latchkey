@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 
@@ -20,12 +21,17 @@ var migrations embed.FS
 // current one.
 const auditMonthsAhead = 2
 
-// Migrate applies pending migrations to ownerDB, then makes sure the audit
-// log has its partitions ahead. ownerDB must connect as latchkey_owner. A
-// session advisory lock serializes concurrent runners, and a database that
-// is already current takes no lock. Embedded products with their own
-// *sql.DB call it from their migration step, never at boot.
+// Migrate grants latchkey_app and latchkey_purger their access, applies
+// pending migrations to ownerDB, then makes sure the audit log has its
+// partitions ahead. ownerDB must connect as latchkey_owner, and install.sql's
+// roles and schema must exist, or it returns ErrBoundary. An advisory lock
+// serializes concurrent runners. Embedded products with their own *sql.DB
+// call it from their migration step, never at boot.
 func Migrate(ctx context.Context, ownerDB *sql.DB) error {
+	if err := prepare(ctx, ownerDB); err != nil {
+		return fmt.Errorf("datastore/postgres: prepare schema: %w", err)
+	}
+	// A locker of its own: a locker's retry budget is spent, never reset.
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return fmt.Errorf("datastore/postgres: migration lock: %w", err)
@@ -41,6 +47,70 @@ func Migrate(ctx context.Context, ownerDB *sql.DB) error {
 		return fmt.Errorf("datastore/postgres: audit partitions: %w", err)
 	}
 	return nil
+}
+
+// grants are what latchkey_owner sets up for itself before the migrations,
+// so latchkey_app can use every table they create and only the roles named
+// in a migration can run its functions. Each statement is idempotent.
+var grants = []string{
+	"REVOKE ALL ON SCHEMA latchkey FROM PUBLIC",
+	"GRANT USAGE ON SCHEMA latchkey TO latchkey_app, latchkey_purger",
+	"ALTER DEFAULT PRIVILEGES IN SCHEMA latchkey GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO latchkey_app",
+	"ALTER DEFAULT PRIVILEGES IN SCHEMA latchkey GRANT USAGE, SELECT ON SEQUENCES TO latchkey_app",
+	// Not IN SCHEMA: a per-schema default can only add to the global
+	// defaults, so it cannot take away PUBLIC's EXECUTE.
+	"ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC",
+}
+
+// ErrBoundary is returned by Migrate when it does not connect as
+// latchkey_owner, or schema latchkey is missing or owned by another role.
+// Granting from either would hand another role the boundary.
+var ErrBoundary = errors.New("datastore/postgres: migrate needs latchkey_owner and schema latchkey owned by it (install.sql)")
+
+// prepare applies grants on one connection under the migration lock, after
+// checking the caller and the schema's owner. It runs on every Migrate, so
+// a database installed by an older install.sql that did this itself is
+// unchanged.
+func prepare(ctx context.Context, ownerDB *sql.DB) (err error) {
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	conn, err := ownerDB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	// The locker retries a non-blocking lock, so a waiting runner never
+	// holds a snapshot that a CREATE INDEX CONCURRENTLY would wait on.
+	if err := locker.SessionLock(ctx, conn); err != nil {
+		return err
+	}
+	defer func() {
+		if uerr := locker.SessionUnlock(context.WithoutCancel(ctx), conn); err == nil {
+			err = uerr
+		}
+	}()
+	var user string
+	var owner sql.NullString
+	if err := conn.QueryRowContext(ctx, `
+		SELECT current_user, (SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'latchkey')`).Scan(&user, &owner); err != nil {
+		return err
+	}
+	if user != "latchkey_owner" || owner.String != "latchkey_owner" {
+		return fmt.Errorf("%w: connected as %s, schema latchkey owned by %q", ErrBoundary, user, owner.String)
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range grants {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // CheckSchema returns datastore.ErrSchemaBehind unless the database has

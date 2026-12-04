@@ -10,14 +10,26 @@ A Helm chart for the Latchkey authorization server
 This chart runs the Latchkey server in service mode: a Deployment that serves
 the API and the admin UI, a migration Job that runs before every install and
 upgrade, and the Service, ServiceAccount and optional Ingress, NetworkPolicy
-and PodDisruptionBudget around it. It needs an existing PostgreSQL database.
+and PodDisruptionBudget around it. It needs a PostgreSQL database, your own
+or, for local and test clusters, the vendored Bitnami chart.
+
+## Optional Requirements
+
+| Repository | Name | Version |
+|------------|------|---------|
+| https://charts.bitnami.com/bitnami | postgresql | 18.7.11 |
+
+The vendored PostgreSQL chart is disabled by default. See the [Bitnami PostgreSQL chart](https://artifacthub.io/packages/helm/bitnami/postgresql) documentation for its full configuration surface.
 
 ## Before the first install
 
-Create the `latchkey` schema and its roles once, as a superuser, with
-`datastore/postgres/install.sql` from the release you install. It creates
-`latchkey_owner`, which runs migrations, and `latchkey_app`, which the server
-runs as.
+Create Latchkey's three roles and its `latchkey` schema once, with
+`datastore/postgres/install.sql` from the release you install or with your
+own tooling. The
+[deployment guide](https://latchkey.getgalaxy.io/pages/guides/deployment/overview#database-boundary)
+lists exactly what each needs. The migration Job connects as
+`latchkey_owner`, and the server runs as `latchkey_app`. The vendored
+PostgreSQL does this for you.
 
 ## Credentials
 
@@ -57,6 +69,38 @@ kubectl rollout restart deployment/latchkey-server
 kubectl rollout status deployment/latchkey-server
 ```
 
+## Vendored PostgreSQL
+
+For a local or test cluster, the chart can run PostgreSQL itself. It then
+runs `install.sql` on the database's first boot, builds both connection
+strings, and migrates after the install and after every upgrade, since the
+database does not exist before the release does. Until the first migration
+finishes, the server exits and restarts. Install without `--wait` or
+`--atomic`, which hold the migration back until the server is ready. Flux
+and Argo CD wait the same way by default.
+
+```sh
+PG_PASSWORD="$(openssl rand -hex 24)"
+OWNER_PASSWORD="$(openssl rand -hex 24)"
+APP_PASSWORD="$(openssl rand -hex 24)"
+
+helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
+  --set postgresql.enabled=true \
+  --set-string postgresql.auth.postgresPassword="$PG_PASSWORD" \
+  --set-string database.vendored.ownerPassword="$OWNER_PASSWORD" \
+  --set-string database.vendored.appPassword="$APP_PASSWORD" \
+  --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
+  --set identity.oidc.audience=latchkey \
+  --timeout 10m
+```
+
+Keep the three passwords. The database takes them only on its first boot, so
+every later upgrade must pass the same ones. The longer timeout covers the
+database's first boot, which the migration waits out. The owner's password
+stays in the `latchkey-postgresql-install` Secret, which the database mounts
+on every start, and the superuser's in Bitnami's own Secret. The server
+still sees neither.
+
 ## Network access
 
 `server.networkPolicy` admits traffic to the server only from the peers in
@@ -73,9 +117,11 @@ enforce NetworkPolicy.
 | bootstrap.tenant | string | `""` | Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it with `bootstrap.admin`. |
 | commonLabels | object | `{}` | Labels added to all Latchkey resources. |
 | database.dsn | string | `""` | `latchkey_app` connection string, stored in the chart-created Secret. Required unless `existingSecret` is set. |
-| database.migrate | bool | `true` | Run `server -migrate` as a pre-install and pre-upgrade hook Job. Create the schema and roles once with `install.sql` before the first install. |
+| database.migrate | bool | `true` | Run `server -migrate` as a pre-install and pre-upgrade hook Job, or a post-install and post-upgrade one with the vendored PostgreSQL. Create Latchkey's roles and schema once before the first install, with `install.sql` or your own tooling. |
 | database.migrateResources | object | `{}` | Resource requests and limits for the migration Job. |
 | database.ownerDsn | string | `""` | `latchkey_owner` connection string for migrations. The chart stores it in a Secret it deletes once the migration succeeds, but Helm's release history keeps the value, so use `existingSecret` in production. Required when `database.migrate` is true, unless `existingSecret` is set. |
+| database.vendored.appPassword | string | required when `postgresql.enabled=true` | `latchkey_app`'s password in the vendored PostgreSQL. Letters and digits only. |
+| database.vendored.ownerPassword | string | required when `postgresql.enabled=true` | `latchkey_owner`'s password in the vendored PostgreSQL. Letters and digits only, such as from `openssl rand -hex 24`. |
 | directoryOwner | string | `""` | The only caller `DirectoryService` accepts, such as `service:management` (`LATCHKEY_DIRECTORY_OWNER`). Empty leaves directory sync closed. |
 | domains | object | `{}` | Domain name to owner identity, rendered as `LATCHKEY_DOMAINS`, such as `filament: service:system:serviceaccount:t-123:filament`. |
 | existingSecret | string | `""` | Existing Secret with `postgres-dsn`, the `latchkey_app` connection string the server reads, and `postgres-owner-dsn`, the `latchkey_owner` connection string only the migration Job reads. Empty creates the Secrets from `database.dsn` and `database.ownerDsn`. |
@@ -95,6 +141,22 @@ enforce NetworkPolicy.
 | observability.otel.resourceAttributes | object | `{}` | Resource attributes added to every metric (`OTEL_RESOURCE_ATTRIBUTES`), such as `io.getgalaxy.tenant.id: acme`. Only used when `endpoint` is set. |
 | operators | list | `[]` | Instance operators, such as `service:management` (`LATCHKEY_OPERATORS`). |
 | podLabels | object | `{}` | Labels added to the server and migration pods. |
+| postgresql.auth.database | string | `"latchkey"` | Database created by the vendored PostgreSQL chart. |
+| postgresql.auth.postgresPassword | string | required when `postgresql.enabled=true` | Password for the vendored PostgreSQL's `postgres` superuser, which runs `install.sql` on first boot. |
+| postgresql.backup.enabled | bool | `false` | Enable daily logical dumps (`pg_dumpall`) of the vendored PostgreSQL to a dedicated PVC. See `backup.cronjob.*` in the upstream chart for schedule and storage options. |
+| postgresql.enabled | bool | `false` | Enable the vendored Bitnami PostgreSQL chart for local or test clusters. The chart then builds both connection strings, creates Latchkey's roles and schema on the database's first boot, and migrates after install and upgrade. See the [Bitnami PostgreSQL chart](https://artifacthub.io/packages/helm/bitnami/postgresql) for additional configuration. |
+| postgresql.fullnameOverride | string | `"latchkey-postgresql"` | Full name override for the vendored PostgreSQL release, which is also the host the connection strings name. |
+| postgresql.image.digest | string | `"sha256:c5c2e2bddd4547517ad9c67eea9ac60066b259b56402ba40d162182ab552b442"` | The vendored PostgreSQL image, pinned by digest |
+| postgresql.primary.initdb.scriptsSecret | string | `"latchkey-postgresql-install"` | Secret this chart creates with `install.sql` and the role passwords. |
+| postgresql.primary.persistence.size | string | `"8Gi"` | PVC size for the vendored PostgreSQL primary. |
+| postgresql.primary.readinessProbe.failureThreshold | int | `2` |  |
+| postgresql.primary.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"512Mi"}}` | Resources for the vendored PostgreSQL primary. Overrides the upstream `nano` preset (192Mi memory limit), which risks OOM kills and unclean shutdowns under real load. |
+| postgresql.primary.startupProbe.enabled | bool | `true` |  |
+| postgresql.primary.startupProbe.failureThreshold | int | `30` |  |
+| postgresql.primary.startupProbe.initialDelaySeconds | int | `0` |  |
+| postgresql.primary.startupProbe.periodSeconds | int | `10` |  |
+| postgresql.primary.startupProbe.successThreshold | int | `1` |  |
+| postgresql.primary.startupProbe.timeoutSeconds | int | `5` |  |
 | server.affinity | object | `{}` | Affinity for the server and migration pods. |
 | server.extraEnv | list | `[]` | Extra environment variables for the server container, as EnvVar entries. |
 | server.extraEnvFrom | list | `[]` | Extra `envFrom` sources for the server container. |

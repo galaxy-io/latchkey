@@ -37,9 +37,9 @@ type Result struct {
 }
 
 // Copy moves an embedded install from its SQLite file at sqlitePath into the
-// Postgres database at postgresDSN, which has install.sql applied and which
-// postgresDSN reaches as latchkey_app. Both must
-// be at the migration this build ships. The file is opened read only, so
+// Postgres database at postgresDSN, which has Latchkey's roles and schema and
+// which postgresDSN reaches as latchkey_app. Both must be at the migration
+// this build ships. The file is opened read only, so
 // the product must be stopped. Copy runs in one transaction: it copies every
 // row but the built-in roles, keeps revisions and audit history, keeps a
 // domain owner the target already has, audits the export as policy.import by

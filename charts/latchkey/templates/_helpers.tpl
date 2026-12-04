@@ -68,6 +68,46 @@ app.kubernetes.io/component: server
 {{- printf "%s:%s" .Values.server.image.repository (.Values.server.image.tag | default .Chart.AppVersion) -}}
 {{- end -}}
 
+{{/* Migrations run before the server changes, except with the vendored
+     PostgreSQL, which does not exist until the release's resources do. */}}
+{{- define "latchkey.migrateHook" -}}
+{{- if .Values.postgresql.enabled -}}post-install,post-upgrade{{- else -}}pre-install,pre-upgrade{{- end -}}
+{{- end -}}
+
+{{/* A vendored PostgreSQL role's password, refused unless letters and digits,
+     so it needs no quoting in a connection string or psql. */}}
+{{- define "latchkey.vendoredPassword" -}}
+{{- $value := required (printf "database.vendored.%s is required when postgresql.enabled is true" .name) (toString (.value | default "")) -}}
+{{- if not (regexMatch "^[A-Za-z0-9]+$" $value) -}}
+{{- fail (printf "database.vendored.%s must be letters and digits only" .name) -}}
+{{- end -}}
+{{- $value -}}
+{{- end -}}
+
+{{/* A connection string to the vendored PostgreSQL as role, with password. */}}
+{{- define "latchkey.vendoredDsn" -}}
+{{- $port := dig "primary" "service" "ports" "postgresql" 5432 .root.Values.postgresql -}}
+{{- printf "postgres://%s:%s@%s:%v/%s?sslmode=disable" .role .password .root.Values.postgresql.fullnameOverride $port .root.Values.postgresql.auth.database -}}
+{{- end -}}
+
+{{/* latchkey_app's connection string: built for the vendored PostgreSQL, else database.dsn. */}}
+{{- define "latchkey.appDsn" -}}
+{{- if .Values.postgresql.enabled -}}
+{{- include "latchkey.vendoredDsn" (dict "root" . "role" "latchkey_app" "password" (include "latchkey.vendoredPassword" (dict "name" "appPassword" "value" .Values.database.vendored.appPassword))) -}}
+{{- else -}}
+{{- required "database.dsn is required unless existingSecret is set" .Values.database.dsn -}}
+{{- end -}}
+{{- end -}}
+
+{{/* latchkey_owner's connection string: built for the vendored PostgreSQL, else database.ownerDsn. */}}
+{{- define "latchkey.ownerDsn" -}}
+{{- if .Values.postgresql.enabled -}}
+{{- include "latchkey.vendoredDsn" (dict "root" . "role" "latchkey_owner" "password" (include "latchkey.vendoredPassword" (dict "name" "ownerPassword" "value" .Values.database.vendored.ownerPassword))) -}}
+{{- else -}}
+{{- required "database.ownerDsn is required when database.migrate is true, unless existingSecret is set" .Values.database.ownerDsn -}}
+{{- end -}}
+{{- end -}}
+
 {{/* The Secret the server reads postgres-dsn from: the user's, else the chart's. */}}
 {{- define "latchkey.secretName" -}}
 {{- .Values.existingSecret | default (include "latchkey.fullname" .) -}}

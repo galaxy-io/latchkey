@@ -74,17 +74,27 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, error) {
 		return nil, fmt.Errorf("start postgres: %w", err)
 	}
 
-	// install.sql uses psql variables, so run it with psql inside the container.
+	// install.sql uses psql variables, so run it with psql inside the
+	// container. It runs as a CREATEROLE role that owns the database, not a
+	// superuser, as a managed Postgres's admin user does.
 	if err := ctr.CopyFileToContainer(ctx, installSQL, "/tmp/install.sql", 0o644); err != nil {
 		return ctr, fmt.Errorf("copy install.sql: %w", err)
 	}
-	code, out, err := ctr.Exec(ctx, []string{
-		"psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", installedTemplate,
-		"-v", "owner_pw=owner", "-v", "app_pw=app", "-f", "/tmp/install.sql",
-	}, tcexec.Multiplexed())
-	if err != nil || code != 0 {
-		msg, _ := io.ReadAll(out)
-		return ctr, fmt.Errorf("install.sql (exit %d): %v %s", code, err, msg)
+	for _, cmd := range [][]string{
+		{
+			"psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", installedTemplate,
+			"-c", "CREATE ROLE installer LOGIN CREATEROLE", "-c", "ALTER DATABASE " + installedTemplate + " OWNER TO installer",
+		},
+		{
+			"psql", "-v", "ON_ERROR_STOP=1", "-U", "installer", "-d", installedTemplate,
+			"-v", "owner_pw=owner", "-v", "app_pw=app", "-f", "/tmp/install.sql",
+		},
+	} {
+		code, out, err := ctr.Exec(ctx, cmd, tcexec.Multiplexed())
+		if err != nil || code != 0 {
+			msg, _ := io.ReadAll(out)
+			return ctr, fmt.Errorf("install.sql (exit %d): %v %s", code, err, msg)
+		}
 	}
 	// Admin statements connect to the postgres database, since a database
 	// being copied as a template must have no connections.

@@ -37,3 +37,6 @@ design/
 # Local server state from `just serve`
 .local/
 /examples
+
+# Vendored charts
+charts/latchkey/charts/
