@@ -81,10 +81,14 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, error) {
 		return ctr, fmt.Errorf("copy install.sql: %w", err)
 	}
 	for _, cmd := range [][]string{
-		{"psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", installedTemplate,
-			"-c", "CREATE ROLE installer LOGIN CREATEROLE", "-c", "ALTER DATABASE " + installedTemplate + " OWNER TO installer"},
-		{"psql", "-v", "ON_ERROR_STOP=1", "-U", "installer", "-d", installedTemplate,
-			"-v", "owner_pw=owner", "-v", "app_pw=app", "-f", "/tmp/install.sql"},
+		{
+			"psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", installedTemplate,
+			"-c", "CREATE ROLE installer LOGIN CREATEROLE", "-c", "ALTER DATABASE " + installedTemplate + " OWNER TO installer",
+		},
+		{
+			"psql", "-v", "ON_ERROR_STOP=1", "-U", "installer", "-d", installedTemplate,
+			"-v", "owner_pw=owner", "-v", "app_pw=app", "-f", "/tmp/install.sql",
+		},
 	} {
 		code, out, err := ctr.Exec(ctx, cmd, tcexec.Multiplexed())
 		if err != nil || code != 0 {
