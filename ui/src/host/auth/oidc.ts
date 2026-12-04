@@ -2,6 +2,7 @@ import {
   HOST_AUTH_ATTEMPT_STORAGE_KEY,
   HOST_AUTH_CALLBACK_PATH,
   HOST_AUTH_OFFLINE_SCOPE,
+  HOST_AUTH_REDIRECT_PENDING,
   HOST_AUTH_REFRESH_GRANT,
   HOST_AUTH_SCOPES,
 } from "@/host/auth/constants";
@@ -40,6 +41,7 @@ const DEFAULT_TOKEN_LIFETIME_S = 300;
 let discovery: Promise<OidcDiscovery> | undefined;
 let pendingSignIn: Promise<void> | undefined;
 let pendingRefresh: Promise<HostSession | undefined> | undefined;
+let isSigningOut = false;
 
 const discover = (config: HostOidcConfig) => {
   discovery ??= fetch(`${config.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`)
@@ -59,12 +61,13 @@ const getRedirectUri = () => `${window.location.origin}${HOST_AUTH_CALLBACK_PATH
 const canRefresh = ({ scopes_supported }: OidcDiscovery) =>
   scopes_supported?.includes(HOST_AUTH_OFFLINE_SCOPE) ?? false;
 
-const redirectToSignIn = async (config: HostOidcConfig, returnTo: string) => {
+const redirectToSignIn = async (config: HostOidcConfig, returnTo: string, offline = true) => {
   const discovered = await discover(config);
   const attempt: HostSignInAttempt = {
     state: createRandomString(),
     verifier: createRandomString(48),
     returnTo: getReturnToPath(returnTo),
+    offline: offline && canRefresh(discovered),
   };
   sessionStorage.setItem(HOST_AUTH_ATTEMPT_STORAGE_KEY, JSON.stringify(attempt));
   const url = new URL(discovered.authorization_endpoint);
@@ -72,9 +75,7 @@ const redirectToSignIn = async (config: HostOidcConfig, returnTo: string) => {
     response_type: "code",
     client_id: config.clientId,
     redirect_uri: getRedirectUri(),
-    scope: canRefresh(discovered)
-      ? `${HOST_AUTH_SCOPES} ${HOST_AUTH_OFFLINE_SCOPE}`
-      : HOST_AUTH_SCOPES,
+    scope: attempt.offline ? `${HOST_AUTH_SCOPES} ${HOST_AUTH_OFFLINE_SCOPE}` : HOST_AUTH_SCOPES,
     state: attempt.state,
     code_challenge: await createCodeChallenge(attempt.verifier),
     code_challenge_method: "S256",
@@ -139,6 +140,10 @@ const createHostSession = (
 export const completeSignIn = async (config: HostOidcConfig, search: URLSearchParams) => {
   const attempt = takeSignInAttempt();
   const error = search.get("error");
+  if (error === "invalid_scope" && attempt?.offline && search.get("state") === attempt.state) {
+    await redirectToSignIn(config, attempt.returnTo, false);
+    return HOST_AUTH_REDIRECT_PENDING;
+  }
   if (error) throw new Error(search.get("error_description") ?? error);
   const code = search.get("code");
   if (!attempt || !code || search.get("state") !== attempt.state) {
@@ -160,6 +165,7 @@ const refreshHostSession = async (config: HostOidcConfig, refreshToken: string) 
       grant_type: HOST_AUTH_REFRESH_GRANT,
       refresh_token: refreshToken,
     });
+    if (isSigningOut) return HOST_AUTH_REDIRECT_PENDING;
     const session = createHostSession(config, tokens, refreshToken);
     setHostSession(session);
     return session;
@@ -193,6 +199,7 @@ const revokeRefreshToken = (config: HostOidcConfig, endpoint: string, token: str
   }).catch(() => undefined);
 
 export const signOut = async (config: HostOidcConfig) => {
+  isSigningOut = true;
   const refreshToken = getHostRefreshToken();
   clearHostSession();
   const { end_session_endpoint, revocation_endpoint } = await discover(config).catch(() => ({

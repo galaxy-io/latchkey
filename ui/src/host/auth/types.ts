@@ -20,4 +20,5 @@ export interface HostSignInAttempt {
   state: string;
   verifier: string;
   returnTo: string;
+  offline: boolean;
 }
