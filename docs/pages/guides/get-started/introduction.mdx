@@ -4,11 +4,6 @@ sidebarTitle: "Introduction"
 description: "Latchkey is a self-hosted authorization layer for ConnectRPC products, run as a service or embedded in a Go product."
 ---
 
-<Note>
-Latchkey is pre-V1. These docs describe the V1 design, and most of it is
-not built yet.
-</Note>
-
 Latchkey answers one question before a product RPC reaches its handler. May
 this subject perform this action on this kind of resource, and on this
 specific resource? Products describe their domain in proto annotations.
@@ -28,12 +23,12 @@ same in both.
   defines.
 - Roles bound to users, groups or services, across the tenant or on a
   single resource.
-- A stable ConnectRPC API that any team can run as its own service.
+- A ConnectRPC API that any team can run as its own service.
 
 ## What it leaves out
 
-- **Authentication.** Latchkey receives a subject that was already verified
-  upstream.
+- **Identity.** Users and services come from your identity provider. Latchkey
+  verifies their tokens and stores no passwords.
 - **Row-level security.** Read covers the whole tenant, and list results are
   never filtered.
 - **Project scope.** Filament and Alchemy have no projects yet. A project

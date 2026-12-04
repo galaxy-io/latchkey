@@ -109,13 +109,13 @@ every value.
 
 ## Where identities come from
 
-In V1, users and groups arrive through directory sync from the tenant's
+Users and groups arrive through directory sync from the tenant's
 directory owner, which calls `DirectoryService`. In Galaxy Cloud that owner is
 the Management Service, which takes SCIM from the IdP itself. A user can also
 be created just in time the first time it is checked, and Admins can add
 subjects by IdP id.
 
-After V1, standalone installs get a SCIM 2.0 endpoint at `/scim/v2/Users` and
+A planned SCIM 2.0 endpoint gives standalone installs `/scim/v2/Users` and
 `/scim/v2/Groups` on the same HTTP server. It is plain REST, not Connect, and
 it authenticates with its own bearer token, in embedded mode too.
 

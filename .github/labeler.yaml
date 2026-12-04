@@ -1,0 +1,55 @@
+server:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "cmd/server/**"
+          - "server/**"
+
+engine:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "engine/**"
+          - "snapshot/**"
+
+datastore:
+  - changed-files:
+      - any-glob-to-any-file: "datastore/**"
+
+sdk:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "*.go"
+          - "embedded/**"
+          - "latchkeytest/**"
+          - "sdk/**"
+
+api:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "protos/**"
+          - "api/**"
+
+ui:
+  - changed-files:
+      - any-glob-to-any-file: "ui/**"
+
+cli:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "cmd/latchkey/**"
+          - "cmd/internal/cli/**"
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file: "docs/**"
+
+migrations:
+  - changed-files:
+      - any-glob-to-any-file: "datastore/*/migrations/**"
+
+helm:
+  - changed-files:
+      - any-glob-to-any-file: "charts/**"
+
+skills:
+  - changed-files:
+      - any-glob-to-any-file: ".agents/skills/**"

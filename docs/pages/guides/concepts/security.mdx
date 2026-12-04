@@ -20,17 +20,17 @@ Two ship built in, and a deployment can supply its own.
 | --- | --- | --- | --- |
 | OIDC token | Bearer JWT signature, issuer, audience and expiry, against the configured issuer's JWKS | The configured subject claim, `sub` by default. A token is a service token only when its issuer's service rule says so, never because it carries `client_id`. | Admin UI and CLI standalone, users asking about themselves, product services, Management |
 | Edge assertion | The caller assertion the Galaxy Cloud edge signs, against the edge's published keys | The platform user id in the assertion | Admin UI and users in Galaxy Cloud |
-| Mutual TLS, after V1 | Client certificate against a configured CA | SPIFFE ID or certificate SAN, mapped to a service subject | Product services where a mesh issues certificates |
+| Mutual TLS (planned) | Client certificate against a configured CA | SPIFFE ID or certificate SAN, mapped to a service subject | Product services where a mesh issues certificates |
 | Custom | Whatever the deployer implements as `Authenticate(ctx, http.Header) (Caller, error)` | The deployer's choice | Galaxy Cloud, through `ResolveCaller` |
 
-- In V1, product services and Management authenticate with OIDC tokens from
+- Product services and Management authenticate with OIDC tokens from
   their platform, not mutual TLS. In Galaxy Cloud that is a projected
   Kubernetes service account token with audience `latchkey`, verified against
   the cluster's OIDC issuer. Each product pod proves its own identity, such as
   `service:system:serviceaccount:<namespace>:<name>`, so network policy is
   never the only check.
-- Unauthenticated calls are rejected, except health checks and the SCIM
-  endpoint that comes after V1 with its own bearer token.
+- Unauthenticated calls are rejected, except health checks and the planned
+  SCIM endpoint, which has its own bearer token.
 - A caller acting inside a tenant, such as an Admin or a user asking about
   itself, must be an active subject of that tenant. That is a known subject
   or a user signing in for the first time, whom checks treat as known. A
@@ -149,7 +149,7 @@ notification costs at most one revision read.
 
 When staff act as a subject, the check carries an `actor`. Until
 capabilities are designed, a check with an actor allows only `read`. A caller
-acting as someone else may make read calls only: every write is denied,
+acting as someone else may make read calls only. Every write is denied,
 whether it manages a tenant, registers a domain, provisions a tenant or
 purges a resource's bindings, and their checks never save a user seen for
 the first time. Management reads are allowed. The audit log records the

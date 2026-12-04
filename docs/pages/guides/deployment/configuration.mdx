@@ -24,8 +24,6 @@ matching Filament and Alchemy.
 | `LATCHKEY_BOOTSTRAP_ADMIN` | The bootstrap tenant's first Admin, such as `user:derek`. It is bound only when the tenant is created, so an Admin's later changes survive every restart. |
 | `LATCHKEY_MAX_STALENESS` | How long a replica may go without confirming a tenant's policy against the database before checks in that tenant answer `UNAVAILABLE`, as a Go duration such as `90s`. `5m` by default. |
 | `LATCHKEY_DIRECTORY_OWNER` | The only caller `DirectoryService` accepts, such as `service:management`. Unset, nobody may call it. See [Directory sync](/pages/guides/usage/directory-sync). |
-| `LATCHKEY_MTLS_CA_FILE` | CA for client certificates, after V1 |
-| `LATCHKEY_MTLS_SUBJECT_FROM` | Where a client certificate's subject comes from, such as `spiffe_id`, after V1 |
 
 `server -migrate` applies datastore migrations and exits.
 
