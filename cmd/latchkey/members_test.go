@@ -41,6 +41,14 @@ func TestMembers(t *testing.T) {
 	wantIn(t, "explain", l.must(t, "explain", "user:alice"), "known, deactivated")
 	wantIn(t, "activate", l.done(t, "members", "activate", "user:alice"), "Activated member user:alice at revision")
 	wantIn(t, "explain", l.must(t, "explain", "user:alice"), "known, active")
+
+	// update changes only the flags it is given, and an empty one clears.
+	wantIn(t, "update", l.done(t, "members", "update", "user:alice", "--name", "Alice P."), "Updated member user:alice at revision")
+	wantIn(t, "list", l.must(t, "members", "list", "--search", "alice"), "Alice P.", "alice@example.com")
+	l.done(t, "members", "update", "user:alice", "--email", "")
+	if out := l.must(t, "members", "list", "--search", "alice"); !strings.Contains(out, "Alice P.") || strings.Contains(out, "alice@example.com") {
+		t.Fatalf("after clearing the email =\n%s", out)
+	}
 }
 
 func TestMembersRefuseBadArguments(t *testing.T) {
@@ -50,10 +58,13 @@ func TestMembersRefuseBadArguments(t *testing.T) {
 		{"members", "add", "alice"},
 		{"members", "deactivate", "group:platform"},
 		{"members", "activate", "user:"},
+		{"members", "update", "alice", "--name", "Alice"},
 	} {
 		_, _, err := l.run(t, "", args...)
 		wantErr(t, err, "user:<id> or service:<id>")
 	}
+	_, _, err := l.run(t, "", "members", "update", "user:alice")
+	wantErr(t, err, "pass --name or --email")
 	if l.calls.Load() != before {
 		t.Error("a malformed subject reached the server")
 	}

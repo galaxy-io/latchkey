@@ -36,3 +36,4 @@ export const MEMBER_ACTIVE_STATUS: MemberStatusDisplay = { label: "Active", hue:
 export const MEMBER_INACTIVE_STATUS: MemberStatusDisplay = { label: "Inactive", hue: undefined };
 
 export const MEMBER_ADD_TITLE = "Add member";
+export const MEMBER_EDIT_TITLE = "Edit member";

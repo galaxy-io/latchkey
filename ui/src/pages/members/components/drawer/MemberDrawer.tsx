@@ -54,6 +54,7 @@ interface MemberDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onGrantAccess: () => void;
+  onEdit: () => void;
   onOpenGroup: (group: Group) => void;
 }
 
@@ -62,6 +63,7 @@ const MemberDrawer: FC<MemberDrawerProps> = ({
   isOpen,
   onClose,
   onGrantAccess,
+  onEdit,
   onOpenGroup,
 }) => {
   const { toast } = useToast();
@@ -201,6 +203,7 @@ const MemberDrawer: FC<MemberDrawerProps> = ({
               isEditable={!readOnlyReason}
               isActive={record.active}
               onGrantAccess={onGrantAccess}
+              onEdit={onEdit}
               onActivate={() => handleActivate(record)}
               onDeactivate={() => confirm.handleOpen(record)}
             />

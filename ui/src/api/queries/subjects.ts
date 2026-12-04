@@ -131,6 +131,22 @@ export const useAddSubjectMutation = (
   });
 };
 
+export const useUpdateSubjectMutation = (
+  options: UseMutationOptions<
+    typeof SubjectService.method.updateSubject.input,
+    typeof SubjectService.method.updateSubject.output
+  > = {},
+) => {
+  const handleSettled = useSubjectWriteSettled();
+  return useMutation(SubjectService.method.updateSubject, {
+    ...options,
+    onSettled: (...args) => {
+      handleSettled();
+      return options.onSettled?.(...args);
+    },
+  });
+};
+
 export const useSetSubjectActiveMutation = (
   options: UseMutationOptions<
     typeof SubjectService.method.setSubjectActive.input,

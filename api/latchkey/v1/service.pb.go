@@ -62,14 +62,15 @@ const file_latchkey_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"AddMembers\x12\x1e.latchkey.v1.AddMembersRequest\x1a\x1f.latchkey.v1.AddMembersResponse\x12V\n" +
 	"\rRemoveMembers\x12!.latchkey.v1.RemoveMembersRequest\x1a\".latchkey.v1.RemoveMembersResponse\x12P\n" +
-	"\vListMembers\x12\x1f.latchkey.v1.ListMembersRequest\x1a .latchkey.v1.ListMembersResponse2\xe4\x02\n" +
+	"\vListMembers\x12\x1f.latchkey.v1.ListMembersRequest\x1a .latchkey.v1.ListMembersResponse2\xbc\x03\n" +
 	"\x0eSubjectService\x12M\n" +
 	"\n" +
 	"AddSubject\x12\x1e.latchkey.v1.AddSubjectRequest\x1a\x1f.latchkey.v1.AddSubjectResponse\x12M\n" +
 	"\n" +
 	"GetSubject\x12\x1e.latchkey.v1.GetSubjectRequest\x1a\x1f.latchkey.v1.GetSubjectResponse\x12S\n" +
 	"\fListSubjects\x12 .latchkey.v1.ListSubjectsRequest\x1a!.latchkey.v1.ListSubjectsResponse\x12_\n" +
-	"\x10SetSubjectActive\x12$.latchkey.v1.SetSubjectActiveRequest\x1a%.latchkey.v1.SetSubjectActiveResponse2\x88\x02\n" +
+	"\x10SetSubjectActive\x12$.latchkey.v1.SetSubjectActiveRequest\x1a%.latchkey.v1.SetSubjectActiveResponse\x12V\n" +
+	"\rUpdateSubject\x12!.latchkey.v1.UpdateSubjectRequest\x1a\".latchkey.v1.UpdateSubjectResponse2\x88\x02\n" +
 	"\x10DirectoryService\x12n\n" +
 	"\x15ApplyDirectoryChanges\x12).latchkey.v1.ApplyDirectoryChangesRequest\x1a*.latchkey.v1.ApplyDirectoryChangesResponse\x12\x83\x01\n" +
 	"\x1cReplaceDirectoryGroupMembers\x120.latchkey.v1.ReplaceDirectoryGroupMembersRequest\x1a1.latchkey.v1.ReplaceDirectoryGroupMembersResponse2o\n" +
@@ -107,41 +108,43 @@ var file_latchkey_v1_service_proto_goTypes = []any{
 	(*GetSubjectRequest)(nil),                    // 26: latchkey.v1.GetSubjectRequest
 	(*ListSubjectsRequest)(nil),                  // 27: latchkey.v1.ListSubjectsRequest
 	(*SetSubjectActiveRequest)(nil),              // 28: latchkey.v1.SetSubjectActiveRequest
-	(*ApplyDirectoryChangesRequest)(nil),         // 29: latchkey.v1.ApplyDirectoryChangesRequest
-	(*ReplaceDirectoryGroupMembersRequest)(nil),  // 30: latchkey.v1.ReplaceDirectoryGroupMembersRequest
-	(*ListAuditEntriesRequest)(nil),              // 31: latchkey.v1.ListAuditEntriesRequest
-	(*CheckResponse)(nil),                        // 32: latchkey.v1.CheckResponse
-	(*CheckBatchResponse)(nil),                   // 33: latchkey.v1.CheckBatchResponse
-	(*ExplainAccessResponse)(nil),                // 34: latchkey.v1.ExplainAccessResponse
-	(*RegisterDomainResponse)(nil),               // 35: latchkey.v1.RegisterDomainResponse
-	(*ListDomainsResponse)(nil),                  // 36: latchkey.v1.ListDomainsResponse
-	(*ListKindsResponse)(nil),                    // 37: latchkey.v1.ListKindsResponse
-	(*RetireKindResponse)(nil),                   // 38: latchkey.v1.RetireKindResponse
-	(*RestoreKindResponse)(nil),                  // 39: latchkey.v1.RestoreKindResponse
-	(*EnsureTenantResponse)(nil),                 // 40: latchkey.v1.EnsureTenantResponse
-	(*ListRolesResponse)(nil),                    // 41: latchkey.v1.ListRolesResponse
-	(*GetRoleResponse)(nil),                      // 42: latchkey.v1.GetRoleResponse
-	(*CreateRoleResponse)(nil),                   // 43: latchkey.v1.CreateRoleResponse
-	(*UpdateRoleResponse)(nil),                   // 44: latchkey.v1.UpdateRoleResponse
-	(*DeleteRoleResponse)(nil),                   // 45: latchkey.v1.DeleteRoleResponse
-	(*CreateBindingResponse)(nil),                // 46: latchkey.v1.CreateBindingResponse
-	(*DeleteBindingResponse)(nil),                // 47: latchkey.v1.DeleteBindingResponse
-	(*ListBindingsResponse)(nil),                 // 48: latchkey.v1.ListBindingsResponse
-	(*PurgeResourceResponse)(nil),                // 49: latchkey.v1.PurgeResourceResponse
-	(*CreateGroupResponse)(nil),                  // 50: latchkey.v1.CreateGroupResponse
-	(*UpdateGroupResponse)(nil),                  // 51: latchkey.v1.UpdateGroupResponse
-	(*DeleteGroupResponse)(nil),                  // 52: latchkey.v1.DeleteGroupResponse
-	(*ListGroupsResponse)(nil),                   // 53: latchkey.v1.ListGroupsResponse
-	(*AddMembersResponse)(nil),                   // 54: latchkey.v1.AddMembersResponse
-	(*RemoveMembersResponse)(nil),                // 55: latchkey.v1.RemoveMembersResponse
-	(*ListMembersResponse)(nil),                  // 56: latchkey.v1.ListMembersResponse
-	(*AddSubjectResponse)(nil),                   // 57: latchkey.v1.AddSubjectResponse
-	(*GetSubjectResponse)(nil),                   // 58: latchkey.v1.GetSubjectResponse
-	(*ListSubjectsResponse)(nil),                 // 59: latchkey.v1.ListSubjectsResponse
-	(*SetSubjectActiveResponse)(nil),             // 60: latchkey.v1.SetSubjectActiveResponse
-	(*ApplyDirectoryChangesResponse)(nil),        // 61: latchkey.v1.ApplyDirectoryChangesResponse
-	(*ReplaceDirectoryGroupMembersResponse)(nil), // 62: latchkey.v1.ReplaceDirectoryGroupMembersResponse
-	(*ListAuditEntriesResponse)(nil),             // 63: latchkey.v1.ListAuditEntriesResponse
+	(*UpdateSubjectRequest)(nil),                 // 29: latchkey.v1.UpdateSubjectRequest
+	(*ApplyDirectoryChangesRequest)(nil),         // 30: latchkey.v1.ApplyDirectoryChangesRequest
+	(*ReplaceDirectoryGroupMembersRequest)(nil),  // 31: latchkey.v1.ReplaceDirectoryGroupMembersRequest
+	(*ListAuditEntriesRequest)(nil),              // 32: latchkey.v1.ListAuditEntriesRequest
+	(*CheckResponse)(nil),                        // 33: latchkey.v1.CheckResponse
+	(*CheckBatchResponse)(nil),                   // 34: latchkey.v1.CheckBatchResponse
+	(*ExplainAccessResponse)(nil),                // 35: latchkey.v1.ExplainAccessResponse
+	(*RegisterDomainResponse)(nil),               // 36: latchkey.v1.RegisterDomainResponse
+	(*ListDomainsResponse)(nil),                  // 37: latchkey.v1.ListDomainsResponse
+	(*ListKindsResponse)(nil),                    // 38: latchkey.v1.ListKindsResponse
+	(*RetireKindResponse)(nil),                   // 39: latchkey.v1.RetireKindResponse
+	(*RestoreKindResponse)(nil),                  // 40: latchkey.v1.RestoreKindResponse
+	(*EnsureTenantResponse)(nil),                 // 41: latchkey.v1.EnsureTenantResponse
+	(*ListRolesResponse)(nil),                    // 42: latchkey.v1.ListRolesResponse
+	(*GetRoleResponse)(nil),                      // 43: latchkey.v1.GetRoleResponse
+	(*CreateRoleResponse)(nil),                   // 44: latchkey.v1.CreateRoleResponse
+	(*UpdateRoleResponse)(nil),                   // 45: latchkey.v1.UpdateRoleResponse
+	(*DeleteRoleResponse)(nil),                   // 46: latchkey.v1.DeleteRoleResponse
+	(*CreateBindingResponse)(nil),                // 47: latchkey.v1.CreateBindingResponse
+	(*DeleteBindingResponse)(nil),                // 48: latchkey.v1.DeleteBindingResponse
+	(*ListBindingsResponse)(nil),                 // 49: latchkey.v1.ListBindingsResponse
+	(*PurgeResourceResponse)(nil),                // 50: latchkey.v1.PurgeResourceResponse
+	(*CreateGroupResponse)(nil),                  // 51: latchkey.v1.CreateGroupResponse
+	(*UpdateGroupResponse)(nil),                  // 52: latchkey.v1.UpdateGroupResponse
+	(*DeleteGroupResponse)(nil),                  // 53: latchkey.v1.DeleteGroupResponse
+	(*ListGroupsResponse)(nil),                   // 54: latchkey.v1.ListGroupsResponse
+	(*AddMembersResponse)(nil),                   // 55: latchkey.v1.AddMembersResponse
+	(*RemoveMembersResponse)(nil),                // 56: latchkey.v1.RemoveMembersResponse
+	(*ListMembersResponse)(nil),                  // 57: latchkey.v1.ListMembersResponse
+	(*AddSubjectResponse)(nil),                   // 58: latchkey.v1.AddSubjectResponse
+	(*GetSubjectResponse)(nil),                   // 59: latchkey.v1.GetSubjectResponse
+	(*ListSubjectsResponse)(nil),                 // 60: latchkey.v1.ListSubjectsResponse
+	(*SetSubjectActiveResponse)(nil),             // 61: latchkey.v1.SetSubjectActiveResponse
+	(*UpdateSubjectResponse)(nil),                // 62: latchkey.v1.UpdateSubjectResponse
+	(*ApplyDirectoryChangesResponse)(nil),        // 63: latchkey.v1.ApplyDirectoryChangesResponse
+	(*ReplaceDirectoryGroupMembersResponse)(nil), // 64: latchkey.v1.ReplaceDirectoryGroupMembersResponse
+	(*ListAuditEntriesResponse)(nil),             // 65: latchkey.v1.ListAuditEntriesResponse
 }
 var file_latchkey_v1_service_proto_depIdxs = []int32{
 	0,  // 0: latchkey.v1.AuthorizationService.Check:input_type -> latchkey.v1.CheckRequest
@@ -173,43 +176,45 @@ var file_latchkey_v1_service_proto_depIdxs = []int32{
 	26, // 26: latchkey.v1.SubjectService.GetSubject:input_type -> latchkey.v1.GetSubjectRequest
 	27, // 27: latchkey.v1.SubjectService.ListSubjects:input_type -> latchkey.v1.ListSubjectsRequest
 	28, // 28: latchkey.v1.SubjectService.SetSubjectActive:input_type -> latchkey.v1.SetSubjectActiveRequest
-	29, // 29: latchkey.v1.DirectoryService.ApplyDirectoryChanges:input_type -> latchkey.v1.ApplyDirectoryChangesRequest
-	30, // 30: latchkey.v1.DirectoryService.ReplaceDirectoryGroupMembers:input_type -> latchkey.v1.ReplaceDirectoryGroupMembersRequest
-	31, // 31: latchkey.v1.AuditService.ListAuditEntries:input_type -> latchkey.v1.ListAuditEntriesRequest
-	32, // 32: latchkey.v1.AuthorizationService.Check:output_type -> latchkey.v1.CheckResponse
-	33, // 33: latchkey.v1.AuthorizationService.CheckBatch:output_type -> latchkey.v1.CheckBatchResponse
-	34, // 34: latchkey.v1.AuthorizationService.ExplainAccess:output_type -> latchkey.v1.ExplainAccessResponse
-	35, // 35: latchkey.v1.DomainService.RegisterDomain:output_type -> latchkey.v1.RegisterDomainResponse
-	36, // 36: latchkey.v1.DomainService.ListDomains:output_type -> latchkey.v1.ListDomainsResponse
-	37, // 37: latchkey.v1.DomainService.ListKinds:output_type -> latchkey.v1.ListKindsResponse
-	38, // 38: latchkey.v1.DomainService.RetireKind:output_type -> latchkey.v1.RetireKindResponse
-	39, // 39: latchkey.v1.DomainService.RestoreKind:output_type -> latchkey.v1.RestoreKindResponse
-	40, // 40: latchkey.v1.TenantService.EnsureTenant:output_type -> latchkey.v1.EnsureTenantResponse
-	41, // 41: latchkey.v1.RoleService.ListRoles:output_type -> latchkey.v1.ListRolesResponse
-	42, // 42: latchkey.v1.RoleService.GetRole:output_type -> latchkey.v1.GetRoleResponse
-	43, // 43: latchkey.v1.RoleService.CreateRole:output_type -> latchkey.v1.CreateRoleResponse
-	44, // 44: latchkey.v1.RoleService.UpdateRole:output_type -> latchkey.v1.UpdateRoleResponse
-	45, // 45: latchkey.v1.RoleService.DeleteRole:output_type -> latchkey.v1.DeleteRoleResponse
-	46, // 46: latchkey.v1.BindingService.CreateBinding:output_type -> latchkey.v1.CreateBindingResponse
-	47, // 47: latchkey.v1.BindingService.DeleteBinding:output_type -> latchkey.v1.DeleteBindingResponse
-	48, // 48: latchkey.v1.BindingService.ListBindings:output_type -> latchkey.v1.ListBindingsResponse
-	49, // 49: latchkey.v1.BindingService.PurgeResource:output_type -> latchkey.v1.PurgeResourceResponse
-	50, // 50: latchkey.v1.GroupService.CreateGroup:output_type -> latchkey.v1.CreateGroupResponse
-	51, // 51: latchkey.v1.GroupService.UpdateGroup:output_type -> latchkey.v1.UpdateGroupResponse
-	52, // 52: latchkey.v1.GroupService.DeleteGroup:output_type -> latchkey.v1.DeleteGroupResponse
-	53, // 53: latchkey.v1.GroupService.ListGroups:output_type -> latchkey.v1.ListGroupsResponse
-	54, // 54: latchkey.v1.GroupService.AddMembers:output_type -> latchkey.v1.AddMembersResponse
-	55, // 55: latchkey.v1.GroupService.RemoveMembers:output_type -> latchkey.v1.RemoveMembersResponse
-	56, // 56: latchkey.v1.GroupService.ListMembers:output_type -> latchkey.v1.ListMembersResponse
-	57, // 57: latchkey.v1.SubjectService.AddSubject:output_type -> latchkey.v1.AddSubjectResponse
-	58, // 58: latchkey.v1.SubjectService.GetSubject:output_type -> latchkey.v1.GetSubjectResponse
-	59, // 59: latchkey.v1.SubjectService.ListSubjects:output_type -> latchkey.v1.ListSubjectsResponse
-	60, // 60: latchkey.v1.SubjectService.SetSubjectActive:output_type -> latchkey.v1.SetSubjectActiveResponse
-	61, // 61: latchkey.v1.DirectoryService.ApplyDirectoryChanges:output_type -> latchkey.v1.ApplyDirectoryChangesResponse
-	62, // 62: latchkey.v1.DirectoryService.ReplaceDirectoryGroupMembers:output_type -> latchkey.v1.ReplaceDirectoryGroupMembersResponse
-	63, // 63: latchkey.v1.AuditService.ListAuditEntries:output_type -> latchkey.v1.ListAuditEntriesResponse
-	32, // [32:64] is the sub-list for method output_type
-	0,  // [0:32] is the sub-list for method input_type
+	29, // 29: latchkey.v1.SubjectService.UpdateSubject:input_type -> latchkey.v1.UpdateSubjectRequest
+	30, // 30: latchkey.v1.DirectoryService.ApplyDirectoryChanges:input_type -> latchkey.v1.ApplyDirectoryChangesRequest
+	31, // 31: latchkey.v1.DirectoryService.ReplaceDirectoryGroupMembers:input_type -> latchkey.v1.ReplaceDirectoryGroupMembersRequest
+	32, // 32: latchkey.v1.AuditService.ListAuditEntries:input_type -> latchkey.v1.ListAuditEntriesRequest
+	33, // 33: latchkey.v1.AuthorizationService.Check:output_type -> latchkey.v1.CheckResponse
+	34, // 34: latchkey.v1.AuthorizationService.CheckBatch:output_type -> latchkey.v1.CheckBatchResponse
+	35, // 35: latchkey.v1.AuthorizationService.ExplainAccess:output_type -> latchkey.v1.ExplainAccessResponse
+	36, // 36: latchkey.v1.DomainService.RegisterDomain:output_type -> latchkey.v1.RegisterDomainResponse
+	37, // 37: latchkey.v1.DomainService.ListDomains:output_type -> latchkey.v1.ListDomainsResponse
+	38, // 38: latchkey.v1.DomainService.ListKinds:output_type -> latchkey.v1.ListKindsResponse
+	39, // 39: latchkey.v1.DomainService.RetireKind:output_type -> latchkey.v1.RetireKindResponse
+	40, // 40: latchkey.v1.DomainService.RestoreKind:output_type -> latchkey.v1.RestoreKindResponse
+	41, // 41: latchkey.v1.TenantService.EnsureTenant:output_type -> latchkey.v1.EnsureTenantResponse
+	42, // 42: latchkey.v1.RoleService.ListRoles:output_type -> latchkey.v1.ListRolesResponse
+	43, // 43: latchkey.v1.RoleService.GetRole:output_type -> latchkey.v1.GetRoleResponse
+	44, // 44: latchkey.v1.RoleService.CreateRole:output_type -> latchkey.v1.CreateRoleResponse
+	45, // 45: latchkey.v1.RoleService.UpdateRole:output_type -> latchkey.v1.UpdateRoleResponse
+	46, // 46: latchkey.v1.RoleService.DeleteRole:output_type -> latchkey.v1.DeleteRoleResponse
+	47, // 47: latchkey.v1.BindingService.CreateBinding:output_type -> latchkey.v1.CreateBindingResponse
+	48, // 48: latchkey.v1.BindingService.DeleteBinding:output_type -> latchkey.v1.DeleteBindingResponse
+	49, // 49: latchkey.v1.BindingService.ListBindings:output_type -> latchkey.v1.ListBindingsResponse
+	50, // 50: latchkey.v1.BindingService.PurgeResource:output_type -> latchkey.v1.PurgeResourceResponse
+	51, // 51: latchkey.v1.GroupService.CreateGroup:output_type -> latchkey.v1.CreateGroupResponse
+	52, // 52: latchkey.v1.GroupService.UpdateGroup:output_type -> latchkey.v1.UpdateGroupResponse
+	53, // 53: latchkey.v1.GroupService.DeleteGroup:output_type -> latchkey.v1.DeleteGroupResponse
+	54, // 54: latchkey.v1.GroupService.ListGroups:output_type -> latchkey.v1.ListGroupsResponse
+	55, // 55: latchkey.v1.GroupService.AddMembers:output_type -> latchkey.v1.AddMembersResponse
+	56, // 56: latchkey.v1.GroupService.RemoveMembers:output_type -> latchkey.v1.RemoveMembersResponse
+	57, // 57: latchkey.v1.GroupService.ListMembers:output_type -> latchkey.v1.ListMembersResponse
+	58, // 58: latchkey.v1.SubjectService.AddSubject:output_type -> latchkey.v1.AddSubjectResponse
+	59, // 59: latchkey.v1.SubjectService.GetSubject:output_type -> latchkey.v1.GetSubjectResponse
+	60, // 60: latchkey.v1.SubjectService.ListSubjects:output_type -> latchkey.v1.ListSubjectsResponse
+	61, // 61: latchkey.v1.SubjectService.SetSubjectActive:output_type -> latchkey.v1.SetSubjectActiveResponse
+	62, // 62: latchkey.v1.SubjectService.UpdateSubject:output_type -> latchkey.v1.UpdateSubjectResponse
+	63, // 63: latchkey.v1.DirectoryService.ApplyDirectoryChanges:output_type -> latchkey.v1.ApplyDirectoryChangesResponse
+	64, // 64: latchkey.v1.DirectoryService.ReplaceDirectoryGroupMembers:output_type -> latchkey.v1.ReplaceDirectoryGroupMembersResponse
+	65, // 65: latchkey.v1.AuditService.ListAuditEntries:output_type -> latchkey.v1.ListAuditEntriesResponse
+	33, // [33:66] is the sub-list for method output_type
+	0,  // [0:33] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name

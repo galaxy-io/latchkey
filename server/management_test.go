@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
@@ -194,6 +195,52 @@ func managementCalls() map[string]managementCall {
 			_, err := m.subjects.SetSubjectActive(t.Context(), as(token, &latchkeyv1.SetSubjectActiveRequest{Tenant: "acme", Subject: subject(bob), Active: true}))
 			return err
 		}},
+		"UpdateSubject": {true, func(t *testing.T, m *management, token string) error {
+			_, err := m.subjects.UpdateSubject(t.Context(), as(token, &latchkeyv1.UpdateSubjectRequest{Tenant: "acme", Subject: subject(bob), DisplayName: proto.String(m.name("Bob"))}))
+			return err
+		}},
+	}
+}
+
+// UpdateSubject replaces only the fields a request sets, and an empty one
+// clears the stored value.
+func TestUpdateSubjectKeepsUnsetFields(t *testing.T) {
+	m := seedManagement(t)
+	nina := engine.Subject{Type: engine.User, ID: "nina"}
+	if _, err := m.subjects.AddSubject(t.Context(), as("derek", &latchkeyv1.AddSubjectRequest{
+		Tenant: "acme", Subject: subject(nina), DisplayName: "Nina", Email: "nina@example.com",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		name, email *string
+		wantName    string
+		wantEmail   string
+	}{
+		{email: proto.String("nina@acme.test"), wantName: "Nina", wantEmail: "nina@acme.test"},
+		{name: proto.String(""), wantEmail: "nina@acme.test"},
+		{name: proto.String("Nina Park"), email: proto.String(""), wantName: "Nina Park"},
+	} {
+		resp, err := m.subjects.UpdateSubject(t.Context(), as("derek", &latchkeyv1.UpdateSubjectRequest{
+			Tenant: "acme", Subject: subject(nina), DisplayName: step.name, Email: step.email,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := resp.Msg.GetSubject(); got.GetDisplayName() != step.wantName || got.GetEmail() != step.wantEmail {
+			t.Errorf("after setting name %v, email %v: got %q <%s>, want %q <%s>",
+				step.name, step.email, got.GetDisplayName(), got.GetEmail(), step.wantName, step.wantEmail)
+		}
+	}
+	_, err := m.subjects.UpdateSubject(t.Context(), as("derek", &latchkeyv1.UpdateSubjectRequest{
+		Tenant: "acme", Subject: subject(engine.Subject{Type: engine.User, ID: "nobody"}), DisplayName: proto.String("Nobody"),
+	}))
+	if codeOf(err) != connect.CodeNotFound {
+		t.Errorf("updating an unknown subject: %v, want not_found", err)
+	}
+	_, err = m.subjects.UpdateSubject(t.Context(), as("derek", &latchkeyv1.UpdateSubjectRequest{Tenant: "acme", Subject: subject(nina)}))
+	if codeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("an update setting nothing: %v, want invalid_argument", err)
 	}
 }
 

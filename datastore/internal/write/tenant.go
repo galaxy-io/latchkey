@@ -499,15 +499,9 @@ func (t *tenantTx) AddSubject(ctx context.Context, spec datastore.SubjectSpec) (
 
 func (t *tenantTx) SetSubjectActive(ctx context.Context, s engine.Subject, active bool) (_ datastore.Subject, err error) {
 	defer func() { t.track(err) }()
-	before, found, err := t.q.GetSubject(ctx, t.tenant, s)
+	before, err := t.editableSubject(ctx, s)
 	if err != nil {
 		return datastore.Subject{}, err
-	}
-	if !found {
-		return datastore.Subject{}, fmt.Errorf("%w: subject %v", datastore.ErrNotFound, s)
-	}
-	if before.Source == datastore.SubjectDirectory || before.Source == datastore.SubjectSCIM {
-		return datastore.Subject{}, fmt.Errorf("%w: subject %v is synced from the directory", datastore.ErrReadOnly, s)
 	}
 	if before.Active == active {
 		return before, nil
@@ -519,6 +513,40 @@ func (t *tenantTx) SetSubjectActive(ctx context.Context, s engine.Subject, activ
 	after.Active = active
 	t.record("subject.update", subjectAudit(before), subjectAudit(after))
 	return after, nil
+}
+
+func (t *tenantTx) UpdateSubject(ctx context.Context, spec datastore.SubjectSpec) (_ datastore.Subject, err error) {
+	defer func() { t.track(err) }()
+	before, err := t.editableSubject(ctx, spec.Subject)
+	if err != nil {
+		return datastore.Subject{}, err
+	}
+	if before.DisplayName == spec.DisplayName && before.Email == spec.Email {
+		return before, nil
+	}
+	if err := t.q.SetSubjectDetails(ctx, t.tenant, spec.Subject, spec.DisplayName, spec.Email); err != nil {
+		return datastore.Subject{}, err
+	}
+	after := before
+	after.DisplayName, after.Email = spec.DisplayName, spec.Email
+	t.record("subject.update", subjectAudit(before), subjectAudit(after))
+	return after, nil
+}
+
+// editableSubject returns a stored subject the admin API may change, one not
+// synced from the directory.
+func (t *tenantTx) editableSubject(ctx context.Context, s engine.Subject) (datastore.Subject, error) {
+	subject, found, err := t.q.GetSubject(ctx, t.tenant, s)
+	if err != nil {
+		return datastore.Subject{}, err
+	}
+	if !found {
+		return datastore.Subject{}, fmt.Errorf("%w: subject %v", datastore.ErrNotFound, s)
+	}
+	if subject.Source == datastore.SubjectDirectory || subject.Source == datastore.SubjectSCIM {
+		return datastore.Subject{}, fmt.Errorf("%w: subject %v is synced from the directory", datastore.ErrReadOnly, s)
+	}
+	return subject, nil
 }
 
 func checkSubject(s engine.Subject) error {

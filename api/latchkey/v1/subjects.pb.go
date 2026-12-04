@@ -612,6 +612,128 @@ func (x *SetSubjectActiveResponse) GetRevision() uint64 {
 	return 0
 }
 
+type UpdateSubjectRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Tenant  string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	Subject *Subject               `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// Each field that is set replaces the stored value, and an empty string
+	// clears it. A field left unset keeps its value.
+	DisplayName   *string `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3,oneof" json:"display_name,omitempty"`
+	Email         *string `protobuf:"bytes,4,opt,name=email,proto3,oneof" json:"email,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateSubjectRequest) Reset() {
+	*x = UpdateSubjectRequest{}
+	mi := &file_latchkey_v1_subjects_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSubjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSubjectRequest) ProtoMessage() {}
+
+func (x *UpdateSubjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_latchkey_v1_subjects_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSubjectRequest.ProtoReflect.Descriptor instead.
+func (*UpdateSubjectRequest) Descriptor() ([]byte, []int) {
+	return file_latchkey_v1_subjects_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *UpdateSubjectRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *UpdateSubjectRequest) GetSubject() *Subject {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *UpdateSubjectRequest) GetDisplayName() string {
+	if x != nil && x.DisplayName != nil {
+		return *x.DisplayName
+	}
+	return ""
+}
+
+func (x *UpdateSubjectRequest) GetEmail() string {
+	if x != nil && x.Email != nil {
+		return *x.Email
+	}
+	return ""
+}
+
+type UpdateSubjectResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subject       *SubjectRecord         `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateSubjectResponse) Reset() {
+	*x = UpdateSubjectResponse{}
+	mi := &file_latchkey_v1_subjects_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSubjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSubjectResponse) ProtoMessage() {}
+
+func (x *UpdateSubjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_latchkey_v1_subjects_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSubjectResponse.ProtoReflect.Descriptor instead.
+func (*UpdateSubjectResponse) Descriptor() ([]byte, []int) {
+	return file_latchkey_v1_subjects_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *UpdateSubjectResponse) GetSubject() *SubjectRecord {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *UpdateSubjectResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 var File_latchkey_v1_subjects_proto protoreflect.FileDescriptor
 
 const file_latchkey_v1_subjects_proto_rawDesc = "" +
@@ -655,6 +777,16 @@ const file_latchkey_v1_subjects_proto_rawDesc = "" +
 	"\x06active\x18\x03 \x01(\bR\x06active\"l\n" +
 	"\x18SetSubjectActiveResponse\x124\n" +
 	"\asubject\x18\x01 \x01(\v2\x1a.latchkey.v1.SubjectRecordR\asubject\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\"\xbc\x01\n" +
+	"\x14UpdateSubjectRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12.\n" +
+	"\asubject\x18\x02 \x01(\v2\x14.latchkey.v1.SubjectR\asubject\x12&\n" +
+	"\fdisplay_name\x18\x03 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12\x19\n" +
+	"\x05email\x18\x04 \x01(\tH\x01R\x05email\x88\x01\x01B\x0f\n" +
+	"\r_display_nameB\b\n" +
+	"\x06_email\"i\n" +
+	"\x15UpdateSubjectResponse\x124\n" +
+	"\asubject\x18\x01 \x01(\v2\x1a.latchkey.v1.SubjectRecordR\asubject\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision*\x99\x01\n" +
 	"\rSubjectSource\x12\x1e\n" +
 	"\x1aSUBJECT_SOURCE_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -677,7 +809,7 @@ func file_latchkey_v1_subjects_proto_rawDescGZIP() []byte {
 }
 
 var file_latchkey_v1_subjects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_latchkey_v1_subjects_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_latchkey_v1_subjects_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_latchkey_v1_subjects_proto_goTypes = []any{
 	(SubjectSource)(0),               // 0: latchkey.v1.SubjectSource
 	(*SubjectRecord)(nil),            // 1: latchkey.v1.SubjectRecord
@@ -689,27 +821,31 @@ var file_latchkey_v1_subjects_proto_goTypes = []any{
 	(*ListSubjectsResponse)(nil),     // 7: latchkey.v1.ListSubjectsResponse
 	(*SetSubjectActiveRequest)(nil),  // 8: latchkey.v1.SetSubjectActiveRequest
 	(*SetSubjectActiveResponse)(nil), // 9: latchkey.v1.SetSubjectActiveResponse
-	(*Subject)(nil),                  // 10: latchkey.v1.Subject
-	(*PaginationRequest)(nil),        // 11: latchkey.v1.PaginationRequest
-	(*PaginationResponse)(nil),       // 12: latchkey.v1.PaginationResponse
+	(*UpdateSubjectRequest)(nil),     // 10: latchkey.v1.UpdateSubjectRequest
+	(*UpdateSubjectResponse)(nil),    // 11: latchkey.v1.UpdateSubjectResponse
+	(*Subject)(nil),                  // 12: latchkey.v1.Subject
+	(*PaginationRequest)(nil),        // 13: latchkey.v1.PaginationRequest
+	(*PaginationResponse)(nil),       // 14: latchkey.v1.PaginationResponse
 }
 var file_latchkey_v1_subjects_proto_depIdxs = []int32{
-	10, // 0: latchkey.v1.SubjectRecord.subject:type_name -> latchkey.v1.Subject
+	12, // 0: latchkey.v1.SubjectRecord.subject:type_name -> latchkey.v1.Subject
 	0,  // 1: latchkey.v1.SubjectRecord.source:type_name -> latchkey.v1.SubjectSource
-	10, // 2: latchkey.v1.AddSubjectRequest.subject:type_name -> latchkey.v1.Subject
+	12, // 2: latchkey.v1.AddSubjectRequest.subject:type_name -> latchkey.v1.Subject
 	1,  // 3: latchkey.v1.AddSubjectResponse.subject:type_name -> latchkey.v1.SubjectRecord
-	10, // 4: latchkey.v1.GetSubjectRequest.subject:type_name -> latchkey.v1.Subject
+	12, // 4: latchkey.v1.GetSubjectRequest.subject:type_name -> latchkey.v1.Subject
 	1,  // 5: latchkey.v1.GetSubjectResponse.subject:type_name -> latchkey.v1.SubjectRecord
-	11, // 6: latchkey.v1.ListSubjectsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
+	13, // 6: latchkey.v1.ListSubjectsRequest.pagination:type_name -> latchkey.v1.PaginationRequest
 	1,  // 7: latchkey.v1.ListSubjectsResponse.subjects:type_name -> latchkey.v1.SubjectRecord
-	12, // 8: latchkey.v1.ListSubjectsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
-	10, // 9: latchkey.v1.SetSubjectActiveRequest.subject:type_name -> latchkey.v1.Subject
+	14, // 8: latchkey.v1.ListSubjectsResponse.pagination:type_name -> latchkey.v1.PaginationResponse
+	12, // 9: latchkey.v1.SetSubjectActiveRequest.subject:type_name -> latchkey.v1.Subject
 	1,  // 10: latchkey.v1.SetSubjectActiveResponse.subject:type_name -> latchkey.v1.SubjectRecord
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	12, // 11: latchkey.v1.UpdateSubjectRequest.subject:type_name -> latchkey.v1.Subject
+	1,  // 12: latchkey.v1.UpdateSubjectResponse.subject:type_name -> latchkey.v1.SubjectRecord
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_latchkey_v1_subjects_proto_init() }
@@ -719,13 +855,14 @@ func file_latchkey_v1_subjects_proto_init() {
 	}
 	file_latchkey_v1_common_proto_init()
 	file_latchkey_v1_pagination_proto_init()
+	file_latchkey_v1_subjects_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_latchkey_v1_subjects_proto_rawDesc), len(file_latchkey_v1_subjects_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

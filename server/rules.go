@@ -106,6 +106,7 @@ var rules = map[string]access{
 	latchkeyv1connect.SubjectServiceGetSubjectProcedure:       reads(inTenant),
 	latchkeyv1connect.SubjectServiceAddSubjectProcedure:       writes(inTenant),
 	latchkeyv1connect.SubjectServiceSetSubjectActiveProcedure: writes(inTenant),
+	latchkeyv1connect.SubjectServiceUpdateSubjectProcedure:    writes(inTenant),
 
 	latchkeyv1connect.AuditServiceListAuditEntriesProcedure: reads(auditReader),
 

@@ -14,8 +14,8 @@ import BindingDrawer from "@/pages/bindings/components/drawer/BindingDrawer";
 import GrantAccessModal from "@/pages/bindings/components/grant/GrantAccessModal";
 import GroupDrawer from "@/pages/groups/components/drawer/GroupDrawer";
 import GroupModal from "@/pages/groups/components/modal/GroupModal";
-import AddMemberModal from "@/pages/members/components/add/AddMemberModal";
 import MemberDrawer from "@/pages/members/components/drawer/MemberDrawer";
+import MemberModal from "@/pages/members/components/modal/MemberModal";
 import RoleDrawer from "@/pages/roles/components/drawer/RoleDrawer";
 import RoleModal from "@/pages/roles/components/modal/RoleModal";
 
@@ -68,7 +68,7 @@ const LatchkeyLayout: FC<LatchkeyLayoutProps> = ({ tenant, sidebarFooter }) => {
     [openDrawer],
   );
 
-  const handleMemberAdded = useCallback(
+  const handleMemberSaved = useCallback(
     (record: SubjectRecord) =>
       openDrawer({ member: formatSubjectKey(record.subject) }, { replace: true }),
     [openDrawer],
@@ -102,6 +102,7 @@ const LatchkeyLayout: FC<LatchkeyLayoutProps> = ({ tenant, sidebarFooter }) => {
         isOpen={!!member && flow === undefined}
         onClose={handleCloseDrawer}
         onGrantAccess={() => openFlow(Flow.GRANT_ACCESS, { member })}
+        onEdit={() => openFlow(Flow.EDIT_MEMBER, { member })}
         onOpenGroup={handleOpenGroup}
       />
       <GroupDrawer
@@ -121,10 +122,11 @@ const LatchkeyLayout: FC<LatchkeyLayoutProps> = ({ tenant, sidebarFooter }) => {
         onOpenBinding={handleOpenBinding}
         onOpenMember={handleOpenSubject}
       />
-      <AddMemberModal
-        isOpen={flow === Flow.ADD_MEMBER}
+      <MemberModal
+        isOpen={flow === Flow.ADD_MEMBER || flow === Flow.EDIT_MEMBER}
+        memberKey={flow === Flow.EDIT_MEMBER ? member : undefined}
         onClose={handleCloseFlow}
-        onAdded={handleMemberAdded}
+        onSaved={handleMemberSaved}
       />
       <GroupModal
         isOpen={flow === Flow.CREATE_GROUP || flow === Flow.RENAME_GROUP}

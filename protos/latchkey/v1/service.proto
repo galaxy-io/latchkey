@@ -111,6 +111,10 @@ service SubjectService {
   rpc ListSubjects(ListSubjectsRequest) returns (ListSubjectsResponse);
   // An inactive subject is denied everything.
   rpc SetSubjectActive(SetSubjectActiveRequest) returns (SetSubjectActiveResponse);
+  // Sets a subject's display name or email. INVALID_ARGUMENT when neither is
+  // set, NOT_FOUND for an unknown subject, FAILED_PRECONDITION for one synced
+  // from the directory.
+  rpc UpdateSubject(UpdateSubjectRequest) returns (UpdateSubjectResponse);
 }
 
 // DirectoryService is directory sync from the tenant's directory owner

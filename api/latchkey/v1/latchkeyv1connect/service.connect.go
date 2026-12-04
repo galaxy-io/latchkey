@@ -128,6 +128,9 @@ const (
 	// SubjectServiceSetSubjectActiveProcedure is the fully-qualified name of the SubjectService's
 	// SetSubjectActive RPC.
 	SubjectServiceSetSubjectActiveProcedure = "/latchkey.v1.SubjectService/SetSubjectActive"
+	// SubjectServiceUpdateSubjectProcedure is the fully-qualified name of the SubjectService's
+	// UpdateSubject RPC.
+	SubjectServiceUpdateSubjectProcedure = "/latchkey.v1.SubjectService/UpdateSubject"
 	// DirectoryServiceApplyDirectoryChangesProcedure is the fully-qualified name of the
 	// DirectoryService's ApplyDirectoryChanges RPC.
 	DirectoryServiceApplyDirectoryChangesProcedure = "/latchkey.v1.DirectoryService/ApplyDirectoryChanges"
@@ -1098,6 +1101,10 @@ type SubjectServiceClient interface {
 	ListSubjects(context.Context, *connect.Request[v1.ListSubjectsRequest]) (*connect.Response[v1.ListSubjectsResponse], error)
 	// An inactive subject is denied everything.
 	SetSubjectActive(context.Context, *connect.Request[v1.SetSubjectActiveRequest]) (*connect.Response[v1.SetSubjectActiveResponse], error)
+	// Sets a subject's display name or email. INVALID_ARGUMENT when neither is
+	// set, NOT_FOUND for an unknown subject, FAILED_PRECONDITION for one synced
+	// from the directory.
+	UpdateSubject(context.Context, *connect.Request[v1.UpdateSubjectRequest]) (*connect.Response[v1.UpdateSubjectResponse], error)
 }
 
 // NewSubjectServiceClient constructs a client for the latchkey.v1.SubjectService service. By
@@ -1135,6 +1142,12 @@ func NewSubjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(subjectServiceMethods.ByName("SetSubjectActive")),
 			connect.WithClientOptions(opts...),
 		),
+		updateSubject: connect.NewClient[v1.UpdateSubjectRequest, v1.UpdateSubjectResponse](
+			httpClient,
+			baseURL+SubjectServiceUpdateSubjectProcedure,
+			connect.WithSchema(subjectServiceMethods.ByName("UpdateSubject")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1144,6 +1157,7 @@ type subjectServiceClient struct {
 	getSubject       *connect.Client[v1.GetSubjectRequest, v1.GetSubjectResponse]
 	listSubjects     *connect.Client[v1.ListSubjectsRequest, v1.ListSubjectsResponse]
 	setSubjectActive *connect.Client[v1.SetSubjectActiveRequest, v1.SetSubjectActiveResponse]
+	updateSubject    *connect.Client[v1.UpdateSubjectRequest, v1.UpdateSubjectResponse]
 }
 
 // AddSubject calls latchkey.v1.SubjectService.AddSubject.
@@ -1166,6 +1180,11 @@ func (c *subjectServiceClient) SetSubjectActive(ctx context.Context, req *connec
 	return c.setSubjectActive.CallUnary(ctx, req)
 }
 
+// UpdateSubject calls latchkey.v1.SubjectService.UpdateSubject.
+func (c *subjectServiceClient) UpdateSubject(ctx context.Context, req *connect.Request[v1.UpdateSubjectRequest]) (*connect.Response[v1.UpdateSubjectResponse], error) {
+	return c.updateSubject.CallUnary(ctx, req)
+}
+
 // SubjectServiceHandler is an implementation of the latchkey.v1.SubjectService service.
 type SubjectServiceHandler interface {
 	AddSubject(context.Context, *connect.Request[v1.AddSubjectRequest]) (*connect.Response[v1.AddSubjectResponse], error)
@@ -1173,6 +1192,10 @@ type SubjectServiceHandler interface {
 	ListSubjects(context.Context, *connect.Request[v1.ListSubjectsRequest]) (*connect.Response[v1.ListSubjectsResponse], error)
 	// An inactive subject is denied everything.
 	SetSubjectActive(context.Context, *connect.Request[v1.SetSubjectActiveRequest]) (*connect.Response[v1.SetSubjectActiveResponse], error)
+	// Sets a subject's display name or email. INVALID_ARGUMENT when neither is
+	// set, NOT_FOUND for an unknown subject, FAILED_PRECONDITION for one synced
+	// from the directory.
+	UpdateSubject(context.Context, *connect.Request[v1.UpdateSubjectRequest]) (*connect.Response[v1.UpdateSubjectResponse], error)
 }
 
 // NewSubjectServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1206,6 +1229,12 @@ func NewSubjectServiceHandler(svc SubjectServiceHandler, opts ...connect.Handler
 		connect.WithSchema(subjectServiceMethods.ByName("SetSubjectActive")),
 		connect.WithHandlerOptions(opts...),
 	)
+	subjectServiceUpdateSubjectHandler := connect.NewUnaryHandler(
+		SubjectServiceUpdateSubjectProcedure,
+		svc.UpdateSubject,
+		connect.WithSchema(subjectServiceMethods.ByName("UpdateSubject")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/latchkey.v1.SubjectService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SubjectServiceAddSubjectProcedure:
@@ -1216,6 +1245,8 @@ func NewSubjectServiceHandler(svc SubjectServiceHandler, opts ...connect.Handler
 			subjectServiceListSubjectsHandler.ServeHTTP(w, r)
 		case SubjectServiceSetSubjectActiveProcedure:
 			subjectServiceSetSubjectActiveHandler.ServeHTTP(w, r)
+		case SubjectServiceUpdateSubjectProcedure:
+			subjectServiceUpdateSubjectHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1239,6 +1270,10 @@ func (UnimplementedSubjectServiceHandler) ListSubjects(context.Context, *connect
 
 func (UnimplementedSubjectServiceHandler) SetSubjectActive(context.Context, *connect.Request[v1.SetSubjectActiveRequest]) (*connect.Response[v1.SetSubjectActiveResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.SubjectService.SetSubjectActive is not implemented"))
+}
+
+func (UnimplementedSubjectServiceHandler) UpdateSubject(context.Context, *connect.Request[v1.UpdateSubjectRequest]) (*connect.Response[v1.UpdateSubjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("latchkey.v1.SubjectService.UpdateSubject is not implemented"))
 }
 
 // DirectoryServiceClient is a client for the latchkey.v1.DirectoryService service.

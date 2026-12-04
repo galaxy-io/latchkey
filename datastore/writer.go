@@ -121,6 +121,10 @@ type TenantTx interface {
 	AddSubject(ctx context.Context, s SubjectSpec) (Subject, error)
 	// SetSubjectActive returns ErrReadOnly for a directory subject.
 	SetSubjectActive(ctx context.Context, s engine.Subject, active bool) (Subject, error)
+	// UpdateSubject replaces a subject's display name and email, keeping its
+	// source and active flag. ErrNotFound for an unknown subject, ErrReadOnly
+	// for a directory or SCIM subject. A change to nothing is not audited.
+	UpdateSubject(ctx context.Context, s SubjectSpec) (Subject, error)
 }
 
 // DirectoryTx is a directory sync write, keyed by the directory's ids.
