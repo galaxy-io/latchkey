@@ -72,6 +72,7 @@ type Queries interface {
 	GetSubject(ctx context.Context, tenant string, s engine.Subject) (datastore.Subject, bool, error)
 	InsertSubject(ctx context.Context, tenant string, s datastore.Subject) (inserted bool, err error)
 	SetSubjectActive(ctx context.Context, tenant string, s engine.Subject, active bool) error
+	SetSubjectDetails(ctx context.Context, tenant string, s engine.Subject, displayName, email string) error
 
 	// Directory sync. Each set call takes any number of rows, and Postgres
 	// answers each in one statement. A directory group is found by external

@@ -26,6 +26,7 @@ func (a *cliApp) membersCommand() *cobra.Command {
 	cmd.AddCommand(
 		a.membersListCommand(),
 		a.membersAddCommand(),
+		a.membersUpdateCommand(),
 		a.memberActiveCommand("deactivate", "Deactivated", false),
 		a.memberActiveCommand("activate", "Activated", true),
 	)
@@ -112,6 +113,48 @@ signed in.`,
 				return s.failed(err)
 			}
 			return a.wrote("Added member "+args[0], resp.Msg.GetRevision())
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "Display `NAME`")
+	cmd.Flags().StringVar(&email, "email", "", "`EMAIL` address")
+	return cmd
+}
+
+func (a *cliApp) membersUpdateCommand() *cobra.Command {
+	var name, email string
+	cmd := &cobra.Command{
+		Use:   "update <subject> [--name NAME] [--email EMAIL]",
+		Short: "Change a member's display name or email",
+		Long: `Change a member's display name or email.
+
+Only what is given changes, and an empty value clears it. Members synced from
+the directory are changed there.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			subject, err := parseSubject(args[0])
+			if err != nil {
+				return err
+			}
+			req := &latchkeyv1.UpdateSubjectRequest{Subject: subject}
+			if cmd.Flags().Changed("name") {
+				req.DisplayName = &name
+			}
+			if cmd.Flags().Changed("email") {
+				req.Email = &email
+			}
+			if req.DisplayName == nil && req.Email == nil {
+				return fmt.Errorf("pass --name or --email to change member %s", args[0])
+			}
+			s, tenant, err := a.tenantSession()
+			if err != nil {
+				return err
+			}
+			req.Tenant = tenant
+			resp, err := s.subjects().UpdateSubject(cmd.Context(), connect.NewRequest(req))
+			if err != nil {
+				return s.failed(err)
+			}
+			return a.wrote("Updated member "+args[0], resp.Msg.GetRevision())
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Display `NAME`")

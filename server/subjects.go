@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
 
@@ -85,6 +86,36 @@ func (s subjectService) SetSubjectActive(ctx context.Context, req *connect.Reque
 		return nil, err
 	}
 	return connect.NewResponse(&latchkeyv1.SetSubjectActiveResponse{Subject: protoSubjectRecord(subject), Revision: rev}), nil
+}
+
+func (s subjectService) UpdateSubject(ctx context.Context, req *connect.Request[latchkeyv1.UpdateSubjectRequest]) (*connect.Response[latchkeyv1.UpdateSubjectResponse], error) {
+	who, err := subjectOf(req.Msg.GetSubject())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	if req.Msg.DisplayName == nil && req.Msg.Email == nil {
+		return nil, invalid(errors.New("set display_name or email"))
+	}
+	var subject datastore.Subject
+	rev, err := s.writeAsAdmin(ctx, req.Msg.GetTenant(), func(tx datastore.TenantTx) error {
+		current, err := tx.GetSubject(ctx, who)
+		if err != nil {
+			return err
+		}
+		spec := datastore.SubjectSpec{Subject: who, DisplayName: current.DisplayName, Email: current.Email}
+		if req.Msg.DisplayName != nil {
+			spec.DisplayName = req.Msg.GetDisplayName()
+		}
+		if req.Msg.Email != nil {
+			spec.Email = req.Msg.GetEmail()
+		}
+		subject, err = tx.UpdateSubject(ctx, spec)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&latchkeyv1.UpdateSubjectResponse{Subject: protoSubjectRecord(subject), Revision: rev}), nil
 }
 
 var subjectSourceToProto = map[datastore.SubjectSource]latchkeyv1.SubjectSource{

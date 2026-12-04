@@ -878,6 +878,43 @@ func testSubjects(t *testing.T, f *fixture) {
 	f.mustWrite(t, 0, setActive(derek.Subject, false))
 	f.mustWrite(t, 1, setActive(derek.Subject, true))
 	f.wantErr(t, datastore.ErrNotFound, setActive(user("nobody"), false))
+
+	update := func(spec datastore.SubjectSpec) func(datastore.TenantTx) error {
+		return func(tx datastore.TenantTx) error {
+			got, err := tx.UpdateSubject(t.Context(), spec)
+			if err == nil && (got.DisplayName != spec.DisplayName || got.Email != spec.Email) {
+				t.Errorf("UpdateSubject returned %+v, want %+v", got, spec)
+			}
+			return err
+		}
+	}
+	// The name and email are replaced, an empty one cleared, and the source
+	// and active flag kept.
+	renamed := datastore.SubjectSpec{Subject: derek.Subject, DisplayName: "Derek Shaw"}
+	n := f.auditCount(t)
+	f.mustWrite(t, 1, update(renamed))
+	wantSubject(t, f, datastore.Subject{
+		SubjectRecord: engine.SubjectRecord{Subject: derek.Subject, Active: true},
+		Source:        datastore.SubjectManual, DisplayName: "Derek Shaw",
+	})
+	if got := f.newAudits(t, n); len(got) != 1 || got[0].Operation != "subject.update" ||
+		!strings.Contains(string(got[0].Before), `"derek@example.com"`) || !strings.Contains(string(got[0].After), `"Derek Shaw"`) {
+		t.Errorf("an update audited %+v, want one subject.update from the old name and email to the new", got)
+	}
+	f.mustWrite(t, 0, update(renamed))
+	f.wantErr(t, datastore.ErrNotFound, update(datastore.SubjectSpec{Subject: user("nobody"), DisplayName: "Nobody"}))
+
+	// A user saved the first time it was checked can be named too, and stays
+	// just in time.
+	if _, err := f.s.SaveJITSubject(t.Context(), f.tenant, user("jit")); err != nil {
+		t.Fatal(err)
+	}
+	f.rev = f.revision(t)
+	f.mustWrite(t, 1, update(datastore.SubjectSpec{Subject: user("jit"), DisplayName: "Jit", Email: "jit@example.com"}))
+	wantSubject(t, f, datastore.Subject{
+		SubjectRecord: engine.SubjectRecord{Subject: user("jit"), Active: true},
+		Source:        datastore.SubjectJIT, DisplayName: "Jit", Email: "jit@example.com",
+	})
 }
 
 // Every tenant write sees only its own tenant's rows: another tenant's

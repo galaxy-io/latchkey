@@ -157,6 +157,10 @@ ON CONFLICT DO NOTHING;
 -- name: SetSubjectActive :exec
 UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id AND type = @type AND id = @id;
 
+-- name: SetSubjectDetails :exec
+UPDATE subjects SET display_name = sqlc.narg('display_name'), email = sqlc.narg('email')
+ WHERE tenant_id = @tenant_id AND type = @type AND id = @id;
+
 -- Directory sync. A directory group is found by external_id, deleted or not.
 -- name: GetDirectoryGroup :one
 SELECT * FROM groups

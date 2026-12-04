@@ -319,6 +319,10 @@ func checkDirectoryReadOnly(t *testing.T, w interface {
 			_, err := tx.SetSubjectActive(ctx, dirUser, false)
 			return err
 		},
+		"renaming a directory user": func(tx datastore.TenantTx) error {
+			_, err := tx.UpdateSubject(ctx, datastore.SubjectSpec{Subject: dirUser, DisplayName: "renamed"})
+			return err
+		},
 		"renaming a directory group": func(tx datastore.TenantTx) error {
 			_, err := tx.RenameGroup(ctx, globexEng, "renamed")
 			return err

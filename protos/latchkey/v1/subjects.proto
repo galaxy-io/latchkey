@@ -69,3 +69,17 @@ message SetSubjectActiveResponse {
   SubjectRecord subject = 1;
   uint64 revision = 2;
 }
+
+message UpdateSubjectRequest {
+  string tenant = 1;
+  Subject subject = 2;
+  // Each field that is set replaces the stored value, and an empty string
+  // clears it. A field left unset keeps its value.
+  optional string display_name = 3;
+  optional string email = 4;
+}
+
+message UpdateSubjectResponse {
+  SubjectRecord subject = 1;
+  uint64 revision = 2;
+}

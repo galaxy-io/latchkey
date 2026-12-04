@@ -1073,6 +1073,30 @@ func (q *Queries) SetSubjectActive(ctx context.Context, arg SetSubjectActivePara
 	return err
 }
 
+const setSubjectDetails = `-- name: SetSubjectDetails :exec
+UPDATE subjects SET display_name = $1::text, email = $2::text
+ WHERE tenant_id = $3::text AND type = $4 AND id = $5
+`
+
+type SetSubjectDetailsParams struct {
+	DisplayName pgtype.Text
+	Email       pgtype.Text
+	TenantID    string
+	Type        string
+	ID          string
+}
+
+func (q *Queries) SetSubjectDetails(ctx context.Context, arg SetSubjectDetailsParams) error {
+	_, err := q.db.Exec(ctx, setSubjectDetails,
+		arg.DisplayName,
+		arg.Email,
+		arg.TenantID,
+		arg.Type,
+		arg.ID,
+	)
+	return err
+}
+
 const updateRoleDescription = `-- name: UpdateRoleDescription :execrows
 UPDATE roles SET description = $1::text WHERE tenant_id = $2::text AND id = $3::uuid
 `

@@ -376,6 +376,12 @@ func (q queries) SetSubjectActive(ctx context.Context, tenant string, s engine.S
 	return q.q.SetSubjectActive(ctx, sqlcgen.SetSubjectActiveParams{TenantID: tenant, Type: string(s.Type), ID: s.ID, Active: flag(active)})
 }
 
+func (q queries) SetSubjectDetails(ctx context.Context, tenant string, s engine.Subject, displayName, email string) error {
+	return q.q.SetSubjectDetails(ctx, sqlcgen.SetSubjectDetailsParams{
+		TenantID: tenant, Type: string(s.Type), ID: s.ID, DisplayName: text(displayName), Email: text(email),
+	})
+}
+
 func (q queries) DirectorySubjects(ctx context.Context, tenant string, subjects []engine.Subject) ([]write.DirectorySubject, error) {
 	out := make([]write.DirectorySubject, 0, len(subjects))
 	for _, s := range subjects {

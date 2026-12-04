@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file latchkey/v1/subjects.proto.
  */
 export const file_latchkey_v1_subjects: GenFile = /*@__PURE__*/
-  fileDesc("ChpsYXRjaGtleS92MS9zdWJqZWN0cy5wcm90bxILbGF0Y2hrZXkudjEilwEKDVN1YmplY3RSZWNvcmQSJQoHc3ViamVjdBgBIAEoCzIULmxhdGNoa2V5LnYxLlN1YmplY3QSKgoGc291cmNlGAIgASgOMhoubGF0Y2hrZXkudjEuU3ViamVjdFNvdXJjZRIOCgZhY3RpdmUYAyABKAgSFAoMZGlzcGxheV9uYW1lGAQgASgJEg0KBWVtYWlsGAUgASgJIm8KEUFkZFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgdzdWJqZWN0GAIgASgLMhQubGF0Y2hrZXkudjEuU3ViamVjdBIUCgxkaXNwbGF5X25hbWUYAyABKAkSDQoFZW1haWwYBCABKAkiUwoSQWRkU3ViamVjdFJlc3BvbnNlEisKB3N1YmplY3QYASABKAsyGi5sYXRjaGtleS52MS5TdWJqZWN0UmVjb3JkEhAKCHJldmlzaW9uGAIgASgEIkoKEUdldFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgdzdWJqZWN0GAIgASgLMhQubGF0Y2hrZXkudjEuU3ViamVjdCJTChJHZXRTdWJqZWN0UmVzcG9uc2USKwoHc3ViamVjdBgBIAEoCzIaLmxhdGNoa2V5LnYxLlN1YmplY3RSZWNvcmQSEAoIcmV2aXNpb24YAiABKAQiaQoTTGlzdFN1YmplY3RzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSMgoKcGFnaW5hdGlvbhgCIAEoCzIeLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXF1ZXN0Eg4KBnNlYXJjaBgDIAEoCSKLAQoUTGlzdFN1YmplY3RzUmVzcG9uc2USLAoIc3ViamVjdHMYASADKAsyGi5sYXRjaGtleS52MS5TdWJqZWN0UmVjb3JkEjMKCnBhZ2luYXRpb24YAiABKAsyHy5sYXRjaGtleS52MS5QYWdpbmF0aW9uUmVzcG9uc2USEAoIcmV2aXNpb24YAyABKAQiYAoXU2V0U3ViamVjdEFjdGl2ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKB3N1YmplY3QYAiABKAsyFC5sYXRjaGtleS52MS5TdWJqZWN0Eg4KBmFjdGl2ZRgDIAEoCCJZChhTZXRTdWJqZWN0QWN0aXZlUmVzcG9uc2USKwoHc3ViamVjdBgBIAEoCzIaLmxhdGNoa2V5LnYxLlN1YmplY3RSZWNvcmQSEAoIcmV2aXNpb24YAiABKAQqmQEKDVN1YmplY3RTb3VyY2USHgoaU1VCSkVDVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIWChJTVUJKRUNUX1NPVVJDRV9KSVQQARIZChVTVUJKRUNUX1NPVVJDRV9NQU5VQUwQAhIcChhTVUJKRUNUX1NPVVJDRV9ESVJFQ1RPUlkQAxIXChNTVUJKRUNUX1NPVVJDRV9TQ0lNEARiBnByb3RvMw", [file_latchkey_v1_common, file_latchkey_v1_pagination]);
+  fileDesc("ChpsYXRjaGtleS92MS9zdWJqZWN0cy5wcm90bxILbGF0Y2hrZXkudjEilwEKDVN1YmplY3RSZWNvcmQSJQoHc3ViamVjdBgBIAEoCzIULmxhdGNoa2V5LnYxLlN1YmplY3QSKgoGc291cmNlGAIgASgOMhoubGF0Y2hrZXkudjEuU3ViamVjdFNvdXJjZRIOCgZhY3RpdmUYAyABKAgSFAoMZGlzcGxheV9uYW1lGAQgASgJEg0KBWVtYWlsGAUgASgJIm8KEUFkZFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgdzdWJqZWN0GAIgASgLMhQubGF0Y2hrZXkudjEuU3ViamVjdBIUCgxkaXNwbGF5X25hbWUYAyABKAkSDQoFZW1haWwYBCABKAkiUwoSQWRkU3ViamVjdFJlc3BvbnNlEisKB3N1YmplY3QYASABKAsyGi5sYXRjaGtleS52MS5TdWJqZWN0UmVjb3JkEhAKCHJldmlzaW9uGAIgASgEIkoKEUdldFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgdzdWJqZWN0GAIgASgLMhQubGF0Y2hrZXkudjEuU3ViamVjdCJTChJHZXRTdWJqZWN0UmVzcG9uc2USKwoHc3ViamVjdBgBIAEoCzIaLmxhdGNoa2V5LnYxLlN1YmplY3RSZWNvcmQSEAoIcmV2aXNpb24YAiABKAQiaQoTTGlzdFN1YmplY3RzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSMgoKcGFnaW5hdGlvbhgCIAEoCzIeLmxhdGNoa2V5LnYxLlBhZ2luYXRpb25SZXF1ZXN0Eg4KBnNlYXJjaBgDIAEoCSKLAQoUTGlzdFN1YmplY3RzUmVzcG9uc2USLAoIc3ViamVjdHMYASADKAsyGi5sYXRjaGtleS52MS5TdWJqZWN0UmVjb3JkEjMKCnBhZ2luYXRpb24YAiABKAsyHy5sYXRjaGtleS52MS5QYWdpbmF0aW9uUmVzcG9uc2USEAoIcmV2aXNpb24YAyABKAQiYAoXU2V0U3ViamVjdEFjdGl2ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKB3N1YmplY3QYAiABKAsyFC5sYXRjaGtleS52MS5TdWJqZWN0Eg4KBmFjdGl2ZRgDIAEoCCJZChhTZXRTdWJqZWN0QWN0aXZlUmVzcG9uc2USKwoHc3ViamVjdBgBIAEoCzIaLmxhdGNoa2V5LnYxLlN1YmplY3RSZWNvcmQSEAoIcmV2aXNpb24YAiABKAQilwEKFFVwZGF0ZVN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgdzdWJqZWN0GAIgASgLMhQubGF0Y2hrZXkudjEuU3ViamVjdBIZCgxkaXNwbGF5X25hbWUYAyABKAlIAIgBARISCgVlbWFpbBgEIAEoCUgBiAEBQg8KDV9kaXNwbGF5X25hbWVCCAoGX2VtYWlsIlYKFVVwZGF0ZVN1YmplY3RSZXNwb25zZRIrCgdzdWJqZWN0GAEgASgLMhoubGF0Y2hrZXkudjEuU3ViamVjdFJlY29yZBIQCghyZXZpc2lvbhgCIAEoBCqZAQoNU3ViamVjdFNvdXJjZRIeChpTVUJKRUNUX1NPVVJDRV9VTlNQRUNJRklFRBAAEhYKElNVQkpFQ1RfU09VUkNFX0pJVBABEhkKFVNVQkpFQ1RfU09VUkNFX01BTlVBTBACEhwKGFNVQkpFQ1RfU09VUkNFX0RJUkVDVE9SWRADEhcKE1NVQkpFQ1RfU09VUkNFX1NDSU0QBGIGcHJvdG8z", [file_latchkey_v1_common, file_latchkey_v1_pagination]);
 
 /**
  * @generated from message latchkey.v1.SubjectRecord
@@ -258,6 +258,63 @@ export type SetSubjectActiveResponse = Message<"latchkey.v1.SetSubjectActiveResp
  */
 export const SetSubjectActiveResponseSchema: GenMessage<SetSubjectActiveResponse> = /*@__PURE__*/
   messageDesc(file_latchkey_v1_subjects, 8);
+
+/**
+ * @generated from message latchkey.v1.UpdateSubjectRequest
+ */
+export type UpdateSubjectRequest = Message<"latchkey.v1.UpdateSubjectRequest"> & {
+  /**
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * @generated from field: latchkey.v1.Subject subject = 2;
+   */
+  subject?: Subject | undefined;
+
+  /**
+   * Each field that is set replaces the stored value, and an empty string
+   * clears it. A field left unset keeps its value.
+   *
+   * @generated from field: optional string display_name = 3;
+   */
+  displayName?: string | undefined;
+
+  /**
+   * @generated from field: optional string email = 4;
+   */
+  email?: string | undefined;
+};
+
+/**
+ * Describes the message latchkey.v1.UpdateSubjectRequest.
+ * Use `create(UpdateSubjectRequestSchema)` to create a new message.
+ */
+export const UpdateSubjectRequestSchema: GenMessage<UpdateSubjectRequest> = /*@__PURE__*/
+  messageDesc(file_latchkey_v1_subjects, 9);
+
+/**
+ * @generated from message latchkey.v1.UpdateSubjectResponse
+ */
+export type UpdateSubjectResponse = Message<"latchkey.v1.UpdateSubjectResponse"> & {
+  /**
+   * @generated from field: latchkey.v1.SubjectRecord subject = 1;
+   */
+  subject?: SubjectRecord | undefined;
+
+  /**
+   * @generated from field: uint64 revision = 2;
+   */
+  revision: bigint;
+};
+
+/**
+ * Describes the message latchkey.v1.UpdateSubjectResponse.
+ * Use `create(UpdateSubjectResponseSchema)` to create a new message.
+ */
+export const UpdateSubjectResponseSchema: GenMessage<UpdateSubjectResponse> = /*@__PURE__*/
+  messageDesc(file_latchkey_v1_subjects, 10);
 
 /**
  * @generated from enum latchkey.v1.SubjectSource

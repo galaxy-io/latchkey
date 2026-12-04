@@ -167,6 +167,10 @@ ON CONFLICT DO NOTHING;
 -- name: SetSubjectActive :exec
 UPDATE subjects SET active = @active WHERE tenant_id = @tenant_id::text AND type = @type AND id = @id;
 
+-- name: SetSubjectDetails :exec
+UPDATE subjects SET display_name = sqlc.narg('display_name')::text, email = sqlc.narg('email')::text
+ WHERE tenant_id = @tenant_id::text AND type = @type AND id = @id;
+
 -- Directory sync. Each statement takes any number of rows as arrays. A
 -- directory group is found by external_id, deleted or not.
 -- name: DirectorySubjects :many

@@ -890,6 +890,30 @@ func (q *Queries) SetSubjectActive(ctx context.Context, arg SetSubjectActivePara
 	return err
 }
 
+const setSubjectDetails = `-- name: SetSubjectDetails :exec
+UPDATE subjects SET display_name = ?1, email = ?2
+ WHERE tenant_id = ?3 AND type = ?4 AND id = ?5
+`
+
+type SetSubjectDetailsParams struct {
+	DisplayName sql.NullString
+	Email       sql.NullString
+	TenantID    string
+	Type        string
+	ID          string
+}
+
+func (q *Queries) SetSubjectDetails(ctx context.Context, arg SetSubjectDetailsParams) error {
+	_, err := q.db.ExecContext(ctx, setSubjectDetails,
+		arg.DisplayName,
+		arg.Email,
+		arg.TenantID,
+		arg.Type,
+		arg.ID,
+	)
+	return err
+}
+
 const updateDeletedGroup = `-- name: UpdateDeletedGroup :exec
 UPDATE groups SET name = ?1, source_version = CAST(?2 AS INTEGER)
  WHERE tenant_id = ?3 AND id = ?4 AND source = 'directory'

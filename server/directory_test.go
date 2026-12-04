@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/datastore"
@@ -205,6 +206,14 @@ func TestDirectoryRecordsAreReadOnly(t *testing.T) {
 		},
 		"SetSubjectActive on an adopted manual user": func() error {
 			_, err := a.subjects.SetSubjectActive(t.Context(), as("derek", &latchkeyv1.SetSubjectActiveRequest{Tenant: "acme", Subject: subject(bob)}))
+			return err
+		},
+		"UpdateSubject on a directory user": func() error {
+			_, err := a.subjects.UpdateSubject(t.Context(), as("derek", &latchkeyv1.UpdateSubjectRequest{Tenant: "acme", Subject: subject(dana), DisplayName: proto.String("Dana")}))
+			return err
+		},
+		"UpdateSubject on an adopted manual user": func() error {
+			_, err := a.subjects.UpdateSubject(t.Context(), as("derek", &latchkeyv1.UpdateSubjectRequest{Tenant: "acme", Subject: subject(bob), Email: proto.String("bob@example.com")}))
 			return err
 		},
 		"UpdateGroup": func() error {

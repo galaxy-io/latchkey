@@ -9,7 +9,7 @@ does not offer. The CLI is a thin client of the management API and
 authenticates like any other caller.
 
 ```sh
-latchkey members list|add|deactivate|activate
+latchkey members list|add|update|deactivate|activate
 latchkey groups list|create|rename|delete|members|add|remove
 latchkey bindings list|add|remove <role> <member> [<kind> <id>]
 latchkey roles list|show|create|update|delete
@@ -72,6 +72,8 @@ latchkey bindings remove editor group:platform filament.pipeline p1
 
 Every write prints the tenant's revision after it, which a change's audit
 entry carries.
+`members update` changes only the name or email it is given, and an empty
+value clears it. Members synced from the directory are changed there.
 Deleting a group or a role and removing a binding ask first, and `--force`
 skips the question. Lists take `--limit` and print the command for the next
 page. `roles update` changes only what it is given, and `--allow` replaces
