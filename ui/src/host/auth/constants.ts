@@ -1,5 +1,7 @@
 export const HOST_AUTH_CALLBACK_PATH = "/auth/callback";
 export const HOST_AUTH_SCOPES = "openid profile email";
+export const HOST_AUTH_OFFLINE_SCOPE = "offline_access";
+export const HOST_AUTH_REFRESH_GRANT = "refresh_token";
 export const HOST_AUTH_ATTEMPT_STORAGE_KEY = "latchkey:sign-in";
 export const HOST_AUTH_DEFAULT_SUBJECT_CLAIM = "sub";
 export const HOST_AUTH_EXPIRY_SKEW_MS = 30 * 1000;

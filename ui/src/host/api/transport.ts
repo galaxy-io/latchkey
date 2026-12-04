@@ -1,8 +1,7 @@
 import { Code, ConnectError, type Interceptor, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 
-import { startSignIn } from "@/host/auth/oidc";
-import { getHostSession } from "@/host/auth/session";
+import { ensureHostSession, startSignIn } from "@/host/auth/oidc";
 import type { HostOidcConfig } from "@/host/auth/types";
 import { HOST_OIDC_CONFIG } from "@/host/utils";
 
@@ -40,7 +39,7 @@ const createLoggingInterceptor = (): Interceptor => {
 
 const createAuthInterceptor = (oidc: HostOidcConfig): Interceptor => {
   return (next) => async (req) => {
-    const session = getHostSession();
+    const session = await ensureHostSession(oidc);
     if (session) req.header.set("Authorization", `Bearer ${session.accessToken}`);
     try {
       return await next(req);

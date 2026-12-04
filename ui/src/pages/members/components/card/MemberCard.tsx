@@ -21,6 +21,7 @@ interface MemberCardProps {
 
 const MemberCard: FC<MemberCardProps> = ({ record, isSelected, onClick }) => {
   const name = formatMemberName(record);
+  const detail = [record.email, record.subject?.id].find((value) => value && value !== name);
   const status = getMemberStatus(record.active);
 
   return (
@@ -59,15 +60,17 @@ const MemberCard: FC<MemberCardProps> = ({ record, isSelected, onClick }) => {
           >
             {name}
           </Text>
-          <Text
-            size={TextSize.BODY_SM}
-            variant={TextVariant.SECONDARY}
-            align="center"
-            lineClamp={1}
-            shouldTooltipOnOverflow
-          >
-            {record.email || record.subject?.id}
-          </Text>
+          {detail && (
+            <Text
+              size={TextSize.BODY_SM}
+              variant={TextVariant.SECONDARY}
+              align="center"
+              lineClamp={1}
+              shouldTooltipOnOverflow
+            >
+              {detail}
+            </Text>
+          )}
         </Flex>
       </Flex>
     </Widget>
