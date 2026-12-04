@@ -86,7 +86,8 @@ app.kubernetes.io/component: server
 
 {{/* A connection string to the vendored PostgreSQL as role, with password. */}}
 {{- define "latchkey.vendoredDsn" -}}
-{{- printf "postgres://%s:%s@%s:5432/%s?sslmode=disable" .role .password .root.Values.postgresql.fullnameOverride .root.Values.postgresql.auth.database -}}
+{{- $port := dig "primary" "service" "ports" "postgresql" 5432 .root.Values.postgresql -}}
+{{- printf "postgres://%s:%s@%s:%v/%s?sslmode=disable" .role .password .root.Values.postgresql.fullnameOverride $port .root.Values.postgresql.auth.database -}}
 {{- end -}}
 
 {{/* latchkey_app's connection string: built for the vendored PostgreSQL, else database.dsn. */}}
