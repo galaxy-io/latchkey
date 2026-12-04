@@ -13,10 +13,12 @@ export interface HostSession {
   subjectId: string;
   name?: string;
   email?: string;
+  refreshToken?: string;
 }
 
 export interface HostSignInAttempt {
   state: string;
   verifier: string;
   returnTo: string;
+  offline: boolean;
 }

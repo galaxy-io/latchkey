@@ -177,7 +177,7 @@ const MemberDrawer: FC<MemberDrawerProps> = ({
   return (
     <>
       <Drawer
-        size={DrawerSize.MEDIUM}
+        size={DrawerSize.LARGE}
         isOpen={isOpen}
         hasDividers
         onOpenChange={(next) => {

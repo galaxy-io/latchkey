@@ -8,6 +8,8 @@ export const getHostSession = (): HostSession | undefined =>
     ? currentSession
     : undefined;
 
+export const getHostRefreshToken = () => currentSession?.refreshToken;
+
 export const setHostSession = (session: HostSession) => {
   currentSession = session;
 };
