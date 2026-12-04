@@ -42,7 +42,7 @@ const MemberModal: FC<MemberModalProps> = ({ isOpen, memberKey, onClose, onSaved
   const record = data?.subject;
 
   if (memberKey && !record) {
-    const isNotFound = isNotFoundError(error);
+    const isNotFound = !subject || isNotFoundError(error);
     return (
       <Modal
         header={MEMBER_EDIT_TITLE}
@@ -52,7 +52,7 @@ const MemberModal: FC<MemberModalProps> = ({ isOpen, memberKey, onClose, onSaved
           if (!next) onClose();
         }}
       >
-        {error ? (
+        {error || !subject ? (
           <OverlayError
             header={isNotFound ? "Member not found" : "Failed to load member"}
             description={

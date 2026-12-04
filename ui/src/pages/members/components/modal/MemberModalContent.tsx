@@ -65,10 +65,11 @@ const MemberModalContent: FC<MemberModalContentProps> = ({ isOpen, record, onClo
   const title = record ? MEMBER_EDIT_TITLE : MEMBER_ADD_TITLE;
 
   const isUser = state.type === SubjectType.USER;
+  const hasEmail = isUser || !!seed;
   const displayName = state.displayName.trim();
-  const email = isUser ? state.email.trim() : "";
-  const isNameChanged = !!seed && displayName !== seed.displayName;
-  const isEmailChanged = !!seed && isUser && email !== seed.email;
+  const email = hasEmail ? state.email.trim() : "";
+  const isNameChanged = !!seed && displayName !== seed.displayName.trim();
+  const isEmailChanged = !!seed && email !== seed.email.trim();
   const canSave = record ? isNameChanged || isEmailChanged : state.id.trim() !== "";
 
   const handleChange = (partial: Partial<MemberModalState>) => {
@@ -178,7 +179,7 @@ const MemberModalContent: FC<MemberModalContentProps> = ({ isOpen, record, onClo
           autoFocus={!!record}
           fillWidth
         />
-        {isUser && (
+        {hasEmail && (
           <TextInput
             label="Email"
             placeholder="erin@example.com..."
