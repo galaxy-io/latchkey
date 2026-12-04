@@ -82,6 +82,7 @@ const redirectToSignIn = async (config: HostOidcConfig, returnTo: string, offlin
     code_challenge_method: "S256",
     ...(config.audience ? { audience: config.audience } : {}),
   }).toString();
+  if (isSigningOut) return;
   window.location.assign(url.href);
 };
 
@@ -204,6 +205,13 @@ const revokeRefreshToken = (config: HostOidcConfig, endpoint: string, token: str
 
 export const signOut = async (config: HostOidcConfig) => {
   isSigningOut = true;
+  window.addEventListener(
+    "pageshow",
+    (event) => {
+      if (event.persisted) window.location.reload();
+    },
+    { once: true },
+  );
   const refreshToken = getHostRefreshToken();
   clearHostSession();
   const { end_session_endpoint, revocation_endpoint } = await discover(config).catch(() => ({
