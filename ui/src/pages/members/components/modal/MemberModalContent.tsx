@@ -58,6 +58,7 @@ const MemberModalContent: FC<MemberModalContentProps> = ({ isOpen, record, onClo
     displayName: record?.displayName ?? "",
     email: record?.email ?? "",
   }));
+  const [seed] = useState(record);
   const { mutate: addSubject, isPending: isAdding } = useAddSubjectMutation();
   const { mutate: updateSubject, isPending: isUpdating } = useUpdateSubjectMutation();
   const isSaving = isAdding || isUpdating;
@@ -66,8 +67,8 @@ const MemberModalContent: FC<MemberModalContentProps> = ({ isOpen, record, onClo
   const isUser = state.type === SubjectType.USER;
   const displayName = state.displayName.trim();
   const email = isUser ? state.email.trim() : "";
-  const isNameChanged = !!record && displayName !== record.displayName;
-  const isEmailChanged = !!record && isUser && email !== record.email;
+  const isNameChanged = !!seed && displayName !== seed.displayName;
+  const isEmailChanged = !!seed && isUser && email !== seed.email;
   const canSave = record ? isNameChanged || isEmailChanged : state.id.trim() !== "";
 
   const handleChange = (partial: Partial<MemberModalState>) => {
