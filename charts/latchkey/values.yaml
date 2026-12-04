@@ -194,6 +194,9 @@ postgresql:
   enabled: false
   # -- Full name override for the vendored PostgreSQL release, which is also the host the connection strings name.
   fullnameOverride: latchkey-postgresql
+  image:
+    # -- The vendored PostgreSQL image, pinned by digest
+    digest: sha256:c5c2e2bddd4547517ad9c67eea9ac60066b259b56402ba40d162182ab552b442 # 18.7.0
   auth:
     # -- Password for the vendored PostgreSQL's `postgres` superuser, which
     # runs `install.sql` on first boot.

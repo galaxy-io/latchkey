@@ -146,6 +146,7 @@ enforce NetworkPolicy.
 | postgresql.backup.enabled | bool | `false` | Enable daily logical dumps (`pg_dumpall`) of the vendored PostgreSQL to a dedicated PVC. See `backup.cronjob.*` in the upstream chart for schedule and storage options. |
 | postgresql.enabled | bool | `false` | Enable the vendored Bitnami PostgreSQL chart for local or test clusters. The chart then builds both connection strings, creates Latchkey's roles and schema on the database's first boot, and migrates after install and upgrade. See the [Bitnami PostgreSQL chart](https://artifacthub.io/packages/helm/bitnami/postgresql) for additional configuration. |
 | postgresql.fullnameOverride | string | `"latchkey-postgresql"` | Full name override for the vendored PostgreSQL release, which is also the host the connection strings name. |
+| postgresql.image.digest | string | `"sha256:c5c2e2bddd4547517ad9c67eea9ac60066b259b56402ba40d162182ab552b442"` | The vendored PostgreSQL image, pinned by digest because Bitnami's free catalog only tags `latest`, which could bring a new major version onto an existing volume. |
 | postgresql.primary.initdb.scriptsSecret | string | `"latchkey-postgresql-install"` | Secret this chart creates with `install.sql` and the role passwords. |
 | postgresql.primary.persistence.size | string | `"8Gi"` | PVC size for the vendored PostgreSQL primary. |
 | postgresql.primary.readinessProbe.failureThreshold | int | `2` |  |

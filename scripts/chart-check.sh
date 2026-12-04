@@ -123,6 +123,8 @@ vendored=("${identity[@]}" --set postgresql.enabled=true --set postgresql.auth.p
 helm lint --quiet "$chart" "${vendored[@]}"
 out=$(render "${vendored[@]}")
 deploy=$(doc "$out" Deployment)
+[[ $(doc "$out" StatefulSet | yq '.spec.template.spec.containers[0].image') == *@sha256:* ]] \
+  || fail "the vendored PostgreSQL image must be pinned by digest"
 [[ $(secretKeys <<<"$deploy") == latchkey/postgres-dsn ]] || fail "with the vendored PostgreSQL, the server must read only postgres-dsn"
 grep -q postgres-owner-dsn <<<"$deploy" && fail "with the vendored PostgreSQL, the server must never reference postgres-owner-dsn"
 [[ $(doc "$out" Secret '^latchkey' | yq '.data["postgres-dsn"] | @base64d') == \
@@ -134,6 +136,9 @@ owner=$(doc "$out" Secret -migrate)
   || fail "with the vendored PostgreSQL, the owner Secret must be a post-install hook"
 [[ $(doc "$out" Job | yq '.metadata.annotations."helm.sh/hook"') == post-install,post-upgrade ]] \
   || fail "with the vendored PostgreSQL, migrations must run after the install"
+[[ $(doc "$(render "${vendored[@]}" --set postgresql.primary.service.ports.postgresql=6543)" Secret '^latchkey' \
+  | yq '.data["postgres-dsn"] | @base64d') == *@latchkey-postgresql:6543/* ]] \
+  || fail "the vendored connection strings must follow the PostgreSQL Service port"
 install=$(doc "$out" Secret -install | yq '.stringData."install.sql"')
 grep -qF "\set owner_pw 'owner1'" <<<"$install" || fail "install.sql must get latchkey_owner's password"
 grep -qF "\set app_pw 'app1'" <<<"$install" || fail "install.sql must get latchkey_app's password"
