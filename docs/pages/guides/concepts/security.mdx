@@ -172,9 +172,9 @@ does, and a tenant that has an Admin is left alone.
 
 The UI signs in as a public client with PKCE, so it holds no client secret.
 It keeps its access token in memory and sends it as a bearer header. When the
-identity provider supports it, the UI asks for a refresh token with
-`offline_access` and keeps it in memory too, and signing out revokes it at the
-provider's revocation endpoint when the provider has one. The one-time
+identity provider's discovery document lists `offline_access`, the UI asks for
+a refresh token with it and keeps it in memory too, and signing out revokes it
+at the provider's revocation endpoint when the provider has one. The one-time
 PKCE verifier and state are all it stores, so they outlive the redirect to
 the identity provider. It sets no cookies, so a cross-site request carries no
 credentials. Management paths send no CORS headers. The server serves the

@@ -4,6 +4,7 @@ import {
   HOST_AUTH_OFFLINE_SCOPE,
   HOST_AUTH_REDIRECT_PENDING,
   HOST_AUTH_REFRESH_GRANT,
+  HOST_AUTH_REVOKE_TIMEOUT_MS,
   HOST_AUTH_SCOPES,
 } from "@/host/auth/constants";
 import {
@@ -85,6 +86,7 @@ const redirectToSignIn = async (config: HostOidcConfig, returnTo: string, offlin
 };
 
 export const startSignIn = (config: HostOidcConfig, returnTo: string) => {
+  if (isSigningOut) return HOST_AUTH_REDIRECT_PENDING;
   pendingSignIn ??= redirectToSignIn(config, returnTo).catch((error: unknown) => {
     pendingSignIn = undefined;
     throw error;
@@ -177,6 +179,7 @@ const refreshHostSession = async (config: HostOidcConfig, refreshToken: string) 
 };
 
 export const ensureHostSession = (config: HostOidcConfig) => {
+  if (isSigningOut) return HOST_AUTH_REDIRECT_PENDING;
   const session = getHostSession();
   if (session) return Promise.resolve(session);
   const refreshToken = getHostRefreshToken();
@@ -196,6 +199,7 @@ const revokeRefreshToken = (config: HostOidcConfig, endpoint: string, token: str
       token_type_hint: "refresh_token",
       client_id: config.clientId,
     }),
+    signal: AbortSignal.timeout(HOST_AUTH_REVOKE_TIMEOUT_MS),
   }).catch(() => undefined);
 
 export const signOut = async (config: HostOidcConfig) => {

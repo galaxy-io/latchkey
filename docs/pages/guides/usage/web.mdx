@@ -33,9 +33,10 @@ client in
 [`LATCHKEY_UI_OIDC_CLIENT_ID`](/pages/guides/deployment/configuration#admin-ui).
 Without it the standalone UI says sign-in is not configured and loads nothing,
 so it never guesses a tenant. The server writes the issuer and client into the
-page. When the identity provider supports it, the UI also asks for a refresh
-token and renews an expired session with it before its next request, so it
-signs in again only when it has no refresh token or the provider refuses it.
+page. When the identity provider's discovery document lists `offline_access`,
+the UI also asks for a refresh token and renews an expired session with it
+before its next request, so it signs in again only when it has no refresh
+token or the provider refuses it.
 A provider that refuses `offline_access` for the client gets a second sign-in
 request without it.
 In Galaxy Cloud the UI is reached through the edge and uses the caller
