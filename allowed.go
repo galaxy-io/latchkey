@@ -29,7 +29,8 @@ type Check struct {
 // since neither mode refuses a request. Nothing is logged, so a gate built on
 // Allowed does not show in shadow mode's decision log. Otherwise all checks go to the
 // Authorizer in one CheckBatch, so they are answered from one snapshot, and
-// none is answered from the decision cache.
+// none is answered from the decision cache. The revisions they carry still
+// make older cached decisions stale, as any request's do.
 //
 // The checks are validated in every mode, so a mistake shows in development
 // too. Errors are Connect errors a handler can return as they are.
@@ -66,6 +67,9 @@ func (ic *Interceptor) Allowed(ctx context.Context, checks []Check) ([]bool, err
 	resp, err := ic.askBatch(ctx, tenant, subject, asked)
 	if err != nil {
 		return nil, err
+	}
+	if ic.cache != nil {
+		ic.cache.seen(tenant, resp.GetRevision(), resp.GetInstanceRevision())
 	}
 	for i, r := range resp.GetResults() {
 		allowed[i] = r.GetAllowed()

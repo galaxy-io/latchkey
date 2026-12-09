@@ -169,6 +169,22 @@ func TestAllowedFailsClosed(t *testing.T) {
 	}
 }
 
+// A revocation Allowed sees makes the interceptor's older cached allow stale,
+// so the revoked request is asked about again and denied.
+func TestAllowedMakesOlderCachedDecisionsStale(t *testing.T) {
+	az := newAuthorizer("filament.pipeline/update/p1")
+	az.set(func(a *fakeAuthorizer) { a.revision = 1 })
+	h := serve(t, ModeRemote, az)
+	wantCode(t, h.call(pUpdate, "alice", id("p1")), 0) // cached at revision 1
+
+	az.set(func(a *fakeAuthorizer) { a.allowed = map[string]bool{}; a.revision = 2 })
+	got, err := h.ic.Allowed(asUser(t, "alice"), []Check{{Kind: "filament.pipeline", Action: update, ResourceID: "p1"}})
+	if err != nil || !slices.Equal(got, []bool{false}) {
+		t.Fatalf("Allowed = %v, %v, want [false]", got, err)
+	}
+	wantCode(t, h.call(pUpdate, "alice", id("p1")), connect.CodePermissionDenied)
+}
+
 // The decision cache is neither read nor filled, so a self-check never
 // answers from a decision older than the one Latchkey would make now.
 func TestAllowedSkipsTheCache(t *testing.T) {

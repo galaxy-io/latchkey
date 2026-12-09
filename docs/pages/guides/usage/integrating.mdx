@@ -397,7 +397,8 @@ if err != nil { return nil, err } // already a Connect error
 - Each check gets one answer, in order. A deny is `false`, not an error.
 - In `off` and `shadow` every check is allowed and Latchkey is not asked.
 - Otherwise every check goes in one `CheckBatch`, so they come from one
-  snapshot. The decision cache is not used.
+  snapshot. None is answered from the decision cache, but a newer revision in
+  the answer makes older cached decisions stale, as for any request.
 - A kind the registration does not declare, an action its kind does not
   support, a missing or extra resource id, or more than 1,000 checks is
   `INVALID_ARGUMENT` in every mode. No caller is `UNAUTHENTICATED`, and a
