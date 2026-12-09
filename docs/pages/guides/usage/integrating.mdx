@@ -122,7 +122,9 @@ service IngestionService {
 - A method may carry several `requires`. All must pass, and they are
   evaluated in one `CheckBatch` against one snapshot.
 - `id_field` is a field path. A repeated path such as `graph.nodes[]` expands
-  to one requirement per element.
+  to one requirement per element with an id. Elements with an empty id are
+  skipped, so the handler must treat an empty id in a list as missing, never
+  as a default to act on.
 - `resolve_parent` names a child kind whose id is in `id_field`. The
   requirement's kind is the top of that child's parent chain, the kind that
   holds resource bindings, however deep the child sits. For
@@ -317,10 +319,12 @@ may check other subjects or purge.
     caller. `authenticated` needs a caller. `requires` needs a caller, reads
     ids by field path, resolves parents and asks Latchkey for every check in
     one `CheckBatch`. An unknown method is denied, so anything the startup
-    check missed fails closed. An empty id, or a request that needs more
-    than 1,000 checks, is rejected with `INVALID_ARGUMENT`. Repeated ids are
-    counted once. A request that yields no checks at all, such as one whose
-    only requirement expands an empty list, is denied with
+    check missed fails closed. Empty ids in a `[]` list are skipped, so a
+    product still gets to say what an unfinished list is missing, such as a
+    graph node with no connection yet. Any other empty id, or a request that
+    needs more than 1,000 checks, is rejected with `INVALID_ARGUMENT`.
+    Repeated ids are counted once. A request that yields no checks at all,
+    such as one whose only requirement expands an empty list, is denied with
     `PERMISSION_DENIED`, as is any deny. No caller, or a subject with no
     type, is `UNAUTHENTICATED`.
 
@@ -375,6 +379,37 @@ may check other subjects or purge.
     `WithCheckTimeout`.
   </Step>
 </Steps>
+
+## Check the caller's own access
+
+A product's UI disables what the caller may not do, such as Run or Delete. The
+product serves one RPC of its own for that, and answers it with
+`ic.Allowed`, so it follows the same mode as every request.
+
+```go
+allowed, err := ic.Allowed(ctx, []latchkey.Check{
+    {Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_UPDATE, ResourceID: id},
+    {Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_INVOKE, ResourceID: id},
+})
+if err != nil { return nil, err } // already a Connect error
+```
+
+- Each check gets one answer, in order. A deny is `false`, not an error.
+- In `off` and `shadow` every check is allowed and Latchkey is not asked.
+- Otherwise every check goes in one `CheckBatch`, so they come from one
+  snapshot. None is answered from the decision cache, but a newer revision in
+  the answer makes older cached decisions stale, as for any request.
+- A kind the registration does not declare, an action its kind does not
+  support, a missing or extra resource id, or more than 1,000 checks is
+  `INVALID_ARGUMENT` in every mode. No caller is `UNAUTHENTICATED`, and a
+  check Latchkey could not answer is `UNAVAILABLE`.
+- A resource id may name a resource that is not saved yet. When the handler
+  mints the id itself, never taking it from the request, no binding names it
+  yet, so only a tenant-wide binding allows it. A handler can use that to
+  require more than an annotation can, such as `invoke` on a pipeline it is
+  about to create with a schedule.
+- `Allowed` logs nothing, so in `shadow` a gate built on it does not show in
+  the decision log.
 
 ## Embed Latchkey
 

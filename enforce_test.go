@@ -480,6 +480,17 @@ func TestInterceptorChecksAListOfIDs(t *testing.T) {
 	}
 }
 
+// Empty ids in a list are skipped, so a product still sees an unfinished
+// list and can say what is missing. A list of only empty ids names nothing.
+func TestInterceptorSkipsEmptyIDsInAList(t *testing.T) {
+	h := serve(t, ModeRemote, newAuthorizer("filament.pipeline/update/a"))
+	wantCode(t, h.callMany("alice", "", "a", ""), 0)
+	wantCode(t, h.callMany("alice", "", ""), connect.CodePermissionDenied)
+	if got, want := h.az.calls(), [][]string{{"filament.pipeline/update/a"}}; !equalBatches(got, want) {
+		t.Errorf("checks = %v, want %v", got, want)
+	}
+}
+
 // Every failure to ask denies.
 func TestInterceptorFailsClosed(t *testing.T) {
 	for name, f := range map[string]func(*fakeAuthorizer){
