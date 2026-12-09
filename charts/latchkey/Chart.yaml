@@ -2,8 +2,8 @@ apiVersion: v2
 name: latchkey
 description: A Helm chart for the Latchkey authorization server
 type: application
-version: 0.2.0
-appVersion: 0.2.0
+version: 0.3.0
+appVersion: 0.3.0
 dependencies:
   - name: postgresql
     repository: https://charts.bitnami.com/bitnami
