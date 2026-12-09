@@ -1,6 +1,10 @@
 package latchkey
 
-import "google.golang.org/protobuf/reflect/protoreflect"
+import (
+	"slices"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
 
 // present reports whether the field at p is set in m: present for a field
 // with explicit presence, even at its zero value, and not empty otherwise,
@@ -12,6 +16,11 @@ func (p *fieldPath) present(m protoreflect.Message) bool {
 		m = m.Get(s.field).Message()
 	}
 	return m.Has(p.steps[last].field)
+}
+
+// listed reports whether p crosses a list with [].
+func (p *fieldPath) listed() bool {
+	return slices.ContainsFunc(p.steps, func(s pathStep) bool { return s.each })
 }
 
 // values reads every string at p in m, one per element where the path

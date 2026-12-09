@@ -102,10 +102,11 @@ func WithPurger(p Purger) InterceptorOption {
 // Each request: an unknown procedure is denied. public passes with no
 // caller. authenticated needs a caller. requires needs a caller, reads ids
 // by field path, resolves parents, counts repeated ids once and asks the
-// Authorizer for every check in one CheckBatch. An empty id, or more than
-// 1,000 checks, is InvalidArgument. A request that needs no check at all is
-// denied. Any deny is PermissionDenied, and an Authorizer error or timeout
-// denies with Unavailable. Streams are checked before the handler sees
+// Authorizer for every check in one CheckBatch. Empty ids in a [] list are
+// skipped. Any other empty id, or more than 1,000 checks, is InvalidArgument.
+// A request that needs no check at all is denied. Any deny is
+// PermissionDenied, and an Authorizer error or timeout denies with
+// Unavailable. Streams are checked before the handler sees
 // their first message and rechecked while open: a definite deny closes the
 // stream with PermissionDenied, and a recheck that fails twice in a row
 // closes it with Unavailable. In shadow mode every check runs and is
@@ -239,15 +240,14 @@ func (ic *Interceptor) decide(ctx context.Context, a access, build func(tenant s
 	if a == accessPublic {
 		return &decision{}, nil
 	}
-	tenant, subject, ok := ic.caller(ctx)
-	if !ok || tenant == "" || subject.GetId() == "" || subject.GetType() == latchkeyv1.SubjectType_SUBJECT_TYPE_UNSPECIFIED {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("latchkey: no caller"))
+	tenant, subject, err := ic.callerOf(ctx)
+	if err != nil {
+		return nil, err
 	}
 	d := &decision{tenant: tenant, subject: subject}
 	if a == accessAuthenticated {
 		return d, nil
 	}
-	var err error
 	if d.checks, d.purges, err = build(tenant); err != nil {
 		return d, err
 	}
@@ -255,6 +255,16 @@ func (ic *Interceptor) decide(ctx context.Context, a access, build func(tenant s
 		return d, connect.NewError(connect.CodePermissionDenied, errors.New("latchkey: the request names nothing to check"))
 	}
 	return d, ic.ask(ctx, tenant, subject, d.checks, len(d.checks) == 1)
+}
+
+// callerOf is the request's tenant and subject, or Unauthenticated when
+// there is no caller or the subject has no id or type.
+func (ic *Interceptor) callerOf(ctx context.Context) (string, *latchkeyv1.Subject, error) {
+	tenant, subject, ok := ic.caller(ctx)
+	if !ok || tenant == "" || subject.GetId() == "" || subject.GetType() == latchkeyv1.SubjectType_SUBJECT_TYPE_UNSPECIFIED {
+		return "", nil, connect.NewError(connect.CodeUnauthenticated, errors.New("latchkey: no caller"))
+	}
+	return tenant, subject, nil
 }
 
 // checksFor reads m's checks from msg: conditions, ids by field path and
@@ -292,6 +302,9 @@ func (ic *Interceptor) checksFor(ctx context.Context, tenant string, m *method, 
 			continue
 		}
 		for _, id := range req.id.values(msg) {
+			if id == "" && req.id.listed() {
+				continue // an unfinished list: the handler treats it as missing
+			}
 			if id == "" {
 				return nil, nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("latchkey: %s is empty", req.id.raw))
 			}
@@ -334,6 +347,28 @@ func (ic *Interceptor) ask(ctx context.Context, tenant string, subject *latchkey
 			return denied(d.allowed, subject, checks[0], d.reason)
 		}
 	}
+	resp, err := ic.askBatch(ctx, tenant, subject, checks)
+	if err != nil {
+		return err
+	}
+	results := resp.GetResults()
+	if ic.cache != nil {
+		ic.cache.seen(tenant, resp.GetRevision(), resp.GetInstanceRevision())
+		if cached {
+			ic.cache.put(tenant, subject, checks[0], results[0].GetAllowed(), results[0].GetReason(), resp.GetRevision(), resp.GetInstanceRevision())
+		}
+	}
+	for i, r := range results {
+		if err := denied(r.GetAllowed(), subject, checks[i], r.GetReason()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// askBatch puts checks to the Authorizer in one batch and returns one result
+// per check, or Unavailable when it could not be asked.
+func (ic *Interceptor) askBatch(ctx context.Context, tenant string, subject *latchkeyv1.Subject, checks []check) (*latchkeyv1.CheckBatchResponse, error) {
 	batch := &latchkeyv1.CheckBatchRequest{Checks: make([]*latchkeyv1.CheckRequest, len(checks))}
 	for i, c := range checks {
 		batch.Checks[i] = &latchkeyv1.CheckRequest{Tenant: tenant, Subject: subject, Kind: c.kind, Action: c.action, ResourceId: c.id}
@@ -348,21 +383,9 @@ func (ic *Interceptor) ask(ctx context.Context, tenant string, subject *latchkey
 		if ctx.Err() == nil { // not when the request itself ended
 			ic.logger().WarnContext(ctx, "latchkey check failed", "error", err)
 		}
-		return connect.NewError(connect.CodeUnavailable, errCheckFailed)
+		return nil, connect.NewError(connect.CodeUnavailable, errCheckFailed)
 	}
-	results := resp.Msg.GetResults()
-	if ic.cache != nil {
-		ic.cache.seen(tenant, resp.Msg.GetRevision(), resp.Msg.GetInstanceRevision())
-		if cached {
-			ic.cache.put(tenant, subject, checks[0], results[0].GetAllowed(), results[0].GetReason(), resp.Msg.GetRevision(), resp.Msg.GetInstanceRevision())
-		}
-	}
-	for i, r := range results {
-		if err := denied(r.GetAllowed(), subject, checks[i], r.GetReason()); err != nil {
-			return err
-		}
-	}
-	return nil
+	return resp.Msg, nil
 }
 
 // checkBatch calls the Authorizer under the check timeout. A panic or an

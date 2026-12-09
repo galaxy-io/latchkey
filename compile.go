@@ -30,8 +30,8 @@ const (
 // method is one RPC's compiled annotations, what the interceptor enforces.
 // The interceptor must deny a request that yields no checks, because its
 // conditions skip every requirement or a [] path names an empty list.
-// Compiling already refuses requirements that can all be skipped, so only an
-// empty list reaches that rule.
+// Compiling already refuses requirements that can all be skipped, so only a
+// list that is empty or holds only empty ids reaches that rule.
 type method struct {
 	procedure    string // /pkg.Service/Method
 	desc         protoreflect.MethodDescriptor
