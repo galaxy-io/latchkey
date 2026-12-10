@@ -32,6 +32,10 @@ const (
 	// A check with an actor (impersonation) asked for more than impersonation
 	// allows. Until impersonation is designed, that is anything but read.
 	DenyReason_DENY_REASON_IMPERSONATION_NOT_ALLOWED DenyReason = 5
+	// The tenant has not been provisioned, checked against the database.
+	DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED DenyReason = 6
+	// The kind is retired. A retired kind grants nothing, Admin included.
+	DenyReason_DENY_REASON_KIND_RETIRED DenyReason = 7
 )
 
 // Enum value maps for DenyReason.
@@ -43,6 +47,8 @@ var (
 		3: "DENY_REASON_SUBJECT_INACTIVE",
 		4: "DENY_REASON_REVISION_TIMEOUT",
 		5: "DENY_REASON_IMPERSONATION_NOT_ALLOWED",
+		6: "DENY_REASON_TENANT_NOT_PROVISIONED",
+		7: "DENY_REASON_KIND_RETIRED",
 	}
 	DenyReason_value = map[string]int32{
 		"DENY_REASON_UNSPECIFIED":               0,
@@ -51,6 +57,8 @@ var (
 		"DENY_REASON_SUBJECT_INACTIVE":          3,
 		"DENY_REASON_REVISION_TIMEOUT":          4,
 		"DENY_REASON_IMPERSONATION_NOT_ALLOWED": 5,
+		"DENY_REASON_TENANT_NOT_PROVISIONED":    6,
+		"DENY_REASON_KIND_RETIRED":              7,
 	}
 )
 
@@ -652,7 +660,7 @@ const file_latchkey_v1_authorization_proto_rawDesc = "" +
 	"\bbindings\x18\x04 \x03(\v2\x1d.latchkey.v1.EffectiveBindingR\bbindings\x126\n" +
 	"\bdecision\x18\x05 \x01(\v2\x1a.latchkey.v1.CheckResponseR\bdecision\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\x04R\brevision\x12+\n" +
-	"\x11instance_revision\x18\a \x01(\x04R\x10instanceRevision*\xd5\x01\n" +
+	"\x11instance_revision\x18\a \x01(\x04R\x10instanceRevision*\x9b\x02\n" +
 	"\n" +
 	"DenyReason\x12\x1b\n" +
 	"\x17DENY_REASON_UNSPECIFIED\x10\x00\x12\x1a\n" +
@@ -660,7 +668,9 @@ const file_latchkey_v1_authorization_proto_rawDesc = "" +
 	"\x1bDENY_REASON_SUBJECT_UNKNOWN\x10\x02\x12 \n" +
 	"\x1cDENY_REASON_SUBJECT_INACTIVE\x10\x03\x12 \n" +
 	"\x1cDENY_REASON_REVISION_TIMEOUT\x10\x04\x12)\n" +
-	"%DENY_REASON_IMPERSONATION_NOT_ALLOWED\x10\x05B\xac\x01\n" +
+	"%DENY_REASON_IMPERSONATION_NOT_ALLOWED\x10\x05\x12&\n" +
+	"\"DENY_REASON_TENANT_NOT_PROVISIONED\x10\x06\x12\x1c\n" +
+	"\x18DENY_REASON_KIND_RETIRED\x10\aB\xac\x01\n" +
 	"\x0fcom.latchkey.v1B\x12AuthorizationProtoP\x01Z8github.com/galaxy-io/latchkey/api/latchkey/v1;latchkeyv1\xa2\x02\x03LXX\xaa\x02\vLatchkey.V1\xca\x02\vLatchkey\\V1\xe2\x02\x17Latchkey\\V1\\GPBMetadata\xea\x02\fLatchkey::V1b\x06proto3"
 
 var (

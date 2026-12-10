@@ -5,12 +5,13 @@ import (
 	"fmt"
 )
 
-// Errors mean a misconfigured product, not a denied caller. The interceptor
-// treats them as a deny but counts them separately.
+// Errors mean a check that names something no snapshot could answer, a bug
+// in the product that asked. A missing tenant or a retired kind is a deny,
+// not an error.
 var (
+	// ErrTenantNotProvisioned is Explain's, for a tenant it cannot find.
 	ErrTenantNotProvisioned = errors.New("tenant not provisioned")
 	ErrUnknownKind          = errors.New("unknown kind")
-	ErrKindRetired          = errors.New("kind retired")
 	ErrActionNotSupported   = errors.New("kind does not support action")
 	ErrMissingResourceID    = errors.New("resource id required")
 )
@@ -32,6 +33,10 @@ const (
 	// impersonation allows. Until impersonation is designed, that is anything
 	// but read.
 	ImpersonationNotAllowed
+	// TenantNotProvisioned means the snapshot holds no such tenant.
+	TenantNotProvisioned
+	// KindRetired means the kind is retired, which grants nothing to anyone.
+	KindRetired
 )
 
 // String is the reason as shown in logs and explanations.
@@ -47,6 +52,10 @@ func (r DenyReason) String() string {
 		return "revision timeout"
 	case ImpersonationNotAllowed:
 		return "not allowed while impersonating"
+	case TenantNotProvisioned:
+		return "tenant not provisioned"
+	case KindRetired:
+		return "kind retired"
 	}
 	return ""
 }
@@ -81,13 +90,26 @@ type Decision struct {
 
 // Check answers whether req.Subject may perform req.Action on req.Kind, and
 // on req.ResourceID. Deny is the default: only a binding whose role holds
-// the exact kind and action, at a scope that covers the resource, allows.
+// the exact kind and action, at a scope that covers the resource, allows. A
+// tenant the snapshot does not hold, and then a retired kind, deny before
+// any subject or binding is read. Only a check no snapshot could answer is
+// an error.
 func (s *Snapshot) Check(req Request) (Decision, error) {
-	tenant, kind, err := s.validate(req)
+	kind, err := s.validate(req)
 	if err != nil {
 		return Decision{}, err
 	}
-	d := Decision{Revision: tenant.Revision, InstanceRevision: s.InstanceRevision}
+	d := Decision{InstanceRevision: s.InstanceRevision}
+	tenant, ok := s.Tenants[req.Tenant]
+	if !ok {
+		d.Reason = TenantNotProvisioned
+		return d, nil
+	}
+	d.Revision = tenant.Revision
+	if kind.Retired {
+		d.Reason = KindRetired
+		return d, nil
+	}
 
 	subject, known := tenant.Subjects[req.Subject]
 	switch {
@@ -146,23 +168,19 @@ func (s *Snapshot) CheckAll(reqs []Request) (decisions []Decision, allowed bool,
 	return decisions, allowed, nil
 }
 
-func (s *Snapshot) validate(req Request) (*Tenant, Kind, error) {
-	tenant, ok := s.Tenants[req.Tenant]
-	if !ok {
-		return nil, Kind{}, fmt.Errorf("%w: %s", ErrTenantNotProvisioned, req.Tenant)
-	}
+// validate is req's kind, or why no snapshot could answer req. It reads no
+// tenant, so a bad check is an error in a missing tenant too.
+func (s *Snapshot) validate(req Request) (Kind, error) {
 	kind, ok := s.Kinds[req.Kind]
 	switch {
 	case !ok:
-		return nil, Kind{}, fmt.Errorf("%w: %s", ErrUnknownKind, req.Kind)
-	case kind.Retired:
-		return nil, Kind{}, fmt.Errorf("%w: %s", ErrKindRetired, req.Kind)
+		return Kind{}, fmt.Errorf("%w: %s", ErrUnknownKind, req.Kind)
 	case !req.Action.Valid() || !kind.Supports(req.Action):
-		return nil, Kind{}, fmt.Errorf("%w: %s %s", ErrActionNotSupported, req.Kind, req.Action)
+		return Kind{}, fmt.Errorf("%w: %s %s", ErrActionNotSupported, req.Kind, req.Action)
 	case !req.Action.TenantOnly() && req.ResourceID == "":
-		return nil, Kind{}, fmt.Errorf("%w: %s %s", ErrMissingResourceID, req.Kind, req.Action)
+		return Kind{}, fmt.Errorf("%w: %s %s", ErrMissingResourceID, req.Kind, req.Action)
 	}
-	return tenant, kind, nil
+	return kind, nil
 }
 
 // grants reports whether binding b's role holds action on kind. A

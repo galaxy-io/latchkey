@@ -24,6 +24,8 @@ export const MEMBER_DRAWER_DENY_REASON_TO_LABEL_MAP: Record<DenyReason, string> 
   [DenyReason.SUBJECT_INACTIVE]: "This member is inactive",
   [DenyReason.REVISION_TIMEOUT]: "Latchkey could not confirm its data in time",
   [DenyReason.IMPERSONATION_NOT_ALLOWED]: "Impersonation allows read only",
+  [DenyReason.TENANT_NOT_PROVISIONED]: "This tenant is not provisioned",
+  [DenyReason.KIND_RETIRED]: "This kind is retired",
 };
 
 export const MEMBER_DRAWER_ACCESS_COLUMNS: TableColumn<EffectiveBinding>[] = [

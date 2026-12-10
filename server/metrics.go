@@ -125,6 +125,12 @@ func (m *metrics) timedOut(ctx context.Context) {
 	m.countError(ctx, callerOf(ctx), reasonRevisionTimeout)
 }
 
+// notProvisioned records a Check or CheckBatch call denied because its
+// tenant is not provisioned.
+func (m *metrics) notProvisioned(ctx context.Context) {
+	m.countError(ctx, callerOf(ctx), reasonTenantNotProvisioned)
+}
+
 // failed records a Check or CheckBatch call that ended in err. Other
 // procedures and a nil err record nothing.
 func (m *metrics) failed(ctx context.Context, procedure string, caller identity.Caller, err error) {

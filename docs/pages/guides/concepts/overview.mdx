@@ -71,10 +71,11 @@ Every decision carries the access revision it was made at.
 
 ```text
 Check(tenant, subject, kind, action, resource_id?, min_revision?, min_instance_revision?, actor?)
-  → error  if the tenant has not been provisioned
-  → error  if kind is unknown, retired or does not support action
+  → error  if kind is unknown or does not support action
   → error  if resource_id is missing for update/delete/invoke/use (ignored for read/create)
   → wait   until the snapshot reaches min_revision and min_instance_revision (bounded, deny on timeout)
+  → deny   if the tenant has not been provisioned
+  → deny   if kind is retired, whatever role the subject holds, Admin included
   → treat  an unseen user of this tenant as known and active (saved in the background, no revision bump)
   → deny   if subject is an unknown service or is inactive
   → deny   anything but read when an actor (impersonation) is set
@@ -85,9 +86,11 @@ Check(tenant, subject, kind, action, resource_id?, min_revision?, min_instance_r
   → deny
 ```
 
-Errors mean a misconfigured product. The interceptor treats them as a deny
-but counts them separately, so they show up in metrics rather than as user
-reports. Latchkey resolves groups itself and callers never send them. Each
+Errors mean a check no snapshot could answer, a bug in the product that
+asked, and the interceptor refuses the request with `UNAVAILABLE`. A tenant
+that is not provisioned and a retired kind are denies with their own
+reason, and the server also counts a missing tenant in its error metric.
+Latchkey resolves groups itself and callers never send them. Each
 decision returns the binding that allowed it or a deny reason, for the audit
 trail and `ExplainAccess`. Products return a plain `PERMISSION_DENIED` to end
 users.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,11 +29,13 @@ func bearer(token string) connect.Interceptor {
 	})
 }
 
-// filamentRegistration is a product registering filament.pipeline.
+// filamentRegistration is a product registering filament.pipeline, and
+// still declaring filament.legacy, which seedAcme retires, as a replica
+// from before the retirement would.
 func filamentRegistration(t *testing.T) *latchkey.Registration {
 	t.Helper()
 	svc := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Pipelines"), Options: &descriptorpb.ServiceOptions{}}
-	proto.SetExtension(svc.Options, latchkeyv1.E_Kind, filamentKinds())
+	proto.SetExtension(svc.Options, latchkeyv1.E_Kind, append(filamentKinds(), &latchkeyv1.Kind{Name: legacy, Actions: []latchkeyv1.Action{read}}))
 	method := func(name string, r *latchkeyv1.Requirement) *descriptorpb.MethodDescriptorProto {
 		opts := &descriptorpb.MethodOptions{}
 		proto.SetExtension(opts, latchkeyv1.E_Requires, []*latchkeyv1.Requirement{r})
@@ -44,6 +47,7 @@ func filamentRegistration(t *testing.T) *latchkey.Registration {
 	svc.Method = []*descriptorpb.MethodDescriptorProto{
 		method("Get", &latchkeyv1.Requirement{Action: read}),
 		method("Delete", &latchkeyv1.Requirement{Action: del, IdField: "resource_id"}),
+		method("Legacy", &latchkeyv1.Requirement{Kind: legacy, Action: read}),
 	}
 	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
 		Name: proto.String("product/v1/" + t.Name() + ".proto"), Package: proto.String("product.v1"), Syntax: proto.String("proto3"),
@@ -138,5 +142,46 @@ func TestSDKEnforcesAgainstTheServer(t *testing.T) {
 			t.Fatal("bob's binding on p1 was never purged")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Through the SDK, a request in a missing tenant and one on a retired kind
+// are refused as denies that name their reason, not as Latchkey failing.
+func TestSDKDeniesMissingTenantsAndRetiredKinds(t *testing.T) {
+	a := seedAcme(t)
+	a.check(t, "filament", a.on(bob, pipeline, read, "")) // caught up to the seed
+	remote := latchkey.NewRemote(http.DefaultClient, a.url, connect.WithInterceptors(bearer("filament")))
+	ic, err := filamentRegistration(t).Interceptor(latchkey.ModeRemote, remote, inTenant, latchkey.WithDecisionCacheTTL(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDenied(t, ic, "/product.v1.Pipelines/Get", "acme", "")
+	wantDenied(t, ic, "/product.v1.Pipelines/Get", "initech", "tenant_not_provisioned")
+	wantDenied(t, ic, "/product.v1.Pipelines/Legacy", "acme", "kind_retired")
+}
+
+// inTenant is bob, in the tenant the request's context names.
+func inTenant(ctx context.Context) (string, *latchkeyv1.Subject, bool) {
+	tenant, _ := ctx.Value(userKey{}).(string)
+	return tenant, &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "bob"}, true
+}
+
+// wantDenied calls procedure through a Connect handler behind ic, as bob in
+// tenant. An empty reason wants the call allowed.
+func wantDenied(t *testing.T, ic *latchkey.Interceptor, procedure, tenant, reason string) {
+	t.Helper()
+	product := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		connect.NewUnaryHandler(procedure, func(context.Context, *connect.Request[latchkeyv1.CheckRequest]) (*connect.Response[latchkeyv1.CheckResponse], error) {
+			return connect.NewResponse(&latchkeyv1.CheckResponse{}), nil
+		}, ic.HandlerOption()).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, tenant)))
+	}))
+	defer product.Close()
+	client := connect.NewClient[latchkeyv1.CheckRequest, latchkeyv1.CheckResponse](product.Client(), product.URL+procedure)
+	_, err := client.CallUnary(t.Context(), connect.NewRequest(&latchkeyv1.CheckRequest{}))
+	switch {
+	case reason == "" && err != nil:
+		t.Errorf("%s in %s = %v, want allowed", procedure, tenant, err)
+	case reason != "" && (connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), reason)):
+		t.Errorf("%s in %s = %v, want permission_denied naming %s", procedure, tenant, err, reason)
 	}
 }

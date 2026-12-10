@@ -51,11 +51,14 @@ func (a authorizationService) Check(ctx context.Context, req *connect.Request[la
 	}
 	a.saveIfNew(ctx, check, d)
 	a.metrics.decided(ctx, decision{check.Kind, check.Action, d.Allowed}, 1)
+	if d.Reason == engine.TenantNotProvisioned {
+		a.metrics.notProvisioned(ctx)
+	}
 	return connect.NewResponse(checkResponse(d)), nil
 }
 
 // CheckBatch evaluates every check against one snapshot. The checks name
-// one tenant, and one bad check fails the batch.
+// one tenant, and one check no snapshot could answer fails the batch.
 func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Request[latchkeyv1.CheckBatchRequest]) (*connect.Response[latchkeyv1.CheckBatchResponse], error) {
 	defer a.metrics.timeCheck(ctx, time.Now())
 	checks, minRev, minInstanceRev, err := batchOf(req.Msg)
@@ -74,6 +77,7 @@ func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Reque
 	}
 	resp := &latchkeyv1.CheckBatchResponse{Results: make([]*latchkeyv1.CheckResponse, len(checks))}
 	decisions := map[decision]int64{}
+	missing := false
 	for i, check := range checks {
 		if timedOut {
 			resp.Results[i] = revisionTimeout(snap, tenant)
@@ -85,10 +89,14 @@ func (a authorizationService) CheckBatch(ctx context.Context, req *connect.Reque
 		}
 		a.saveIfNew(ctx, check, d)
 		decisions[decision{check.Kind, check.Action, d.Allowed}]++
+		missing = missing || d.Reason == engine.TenantNotProvisioned
 		resp.Results[i] = checkResponse(d)
 	}
 	if timedOut {
 		a.metrics.timedOut(ctx)
+	}
+	if missing {
+		a.metrics.notProvisioned(ctx)
 	}
 	for d, n := range decisions {
 		a.metrics.decided(ctx, d, n)

@@ -210,6 +210,35 @@ func TestRevisionTimeoutsAreCounted(t *testing.T) {
 	}
 }
 
+// A missing tenant is counted as a deny and, once per call, as an error by
+// caller, so a misconfigured product still shows. A retired kind is a deny
+// like any other.
+func TestMissingTenantsAreCounted(t *testing.T) {
+	m, opt := meter()
+	a := seedAcme(t, opt)
+	elsewhere := a.on(bob, pipeline, read, "")
+	elsewhere.Tenant, elsewhere.MinRevision = "initech", 0
+	a.check(t, "filament", elsewhere)
+	if _, err := a.authz.CheckBatch(t.Context(), as("filament", &latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{elsewhere, elsewhere}})); err != nil {
+		t.Fatal(err)
+	}
+	a.check(t, "filament", a.on(bob, legacy, read, ""))
+
+	if got := m.value(t, "latchkey.server.check.errors", failedAs("filament", "tenant_not_provisioned")...); got != 2 {
+		t.Errorf("%v missing tenants counted as errors, want one per call", got)
+	}
+	if got := m.total(t, "latchkey.server.check.errors"); got != 2 {
+		t.Errorf("%v errors counted, want only the missing tenants", got)
+	}
+	const decisions = "latchkey.server.check.decisions"
+	if got := m.value(t, decisions, decided(pipeline, "read", false)...); got != 3 {
+		t.Errorf("%v denies counted in the missing tenant, want 3", got)
+	}
+	if got := m.value(t, decisions, decided(legacy, "read", false)...); got != 1 {
+		t.Errorf("%v denies counted on the retired kind, want 1", got)
+	}
+}
+
 // The snapshot's size and age are reported while Run runs, and every load
 // is timed by scope.
 func TestSnapshotIsMeasured(t *testing.T) {
