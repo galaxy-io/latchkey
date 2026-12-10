@@ -267,13 +267,27 @@ func (ic *Interceptor) callerOf(ctx context.Context) (string, *latchkeyv1.Subjec
 	return tenant, subject, nil
 }
 
+// pending is one requirement and the id it reads, before its parent is
+// resolved.
+type pending struct {
+	req *requirement
+	id  string
+}
+
 // checksFor reads m's checks from msg: conditions, ids by field path and
 // parents, each requirement and id once.
 func (ic *Interceptor) checksFor(ctx context.Context, tenant string, m *method, msg protoreflect.Message) (checks, purges []check, err error) {
-	type pending struct {
-		req *requirement
-		id  string
+	todo, err := plan(m, msg)
+	if err != nil {
+		return nil, nil, err
 	}
+	return ic.resolveAll(ctx, tenant, todo)
+}
+
+// plan reads m's requirements from msg: conditions and ids by field path,
+// each requirement and id once, without resolving any parent. It refuses more
+// than maxChecks.
+func plan(m *method, msg protoreflect.Message) ([]pending, error) {
 	var todo []pending
 	seen := map[pending]bool{}
 	add := func(p pending) error {
@@ -290,14 +304,14 @@ func (ic *Interceptor) checksFor(ctx context.Context, tenant string, m *method, 
 	for i := range m.requirements {
 		req := &m.requirements[i]
 		if msg == nil && (req.id != nil || req.ifSet != nil || req.unlessSet != nil) {
-			return nil, nil, connect.NewError(connect.CodePermissionDenied, errors.New("latchkey: the request has no message to check"))
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("latchkey: the request has no message to check"))
 		}
 		if req.ifSet != nil && !req.ifSet.present(msg) || req.unlessSet != nil && req.unlessSet.present(msg) {
 			continue
 		}
 		if req.id == nil {
 			if err := add(pending{req: req}); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			continue
 		}
@@ -306,13 +320,19 @@ func (ic *Interceptor) checksFor(ctx context.Context, tenant string, m *method, 
 				continue // an unfinished list: the handler treats it as missing
 			}
 			if id == "" {
-				return nil, nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("latchkey: %s is empty", req.id.raw))
+				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("latchkey: %s is empty", req.id.raw))
 			}
 			if err := add(pending{req: req, id: id}); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 		}
 	}
+	return todo, nil
+}
+
+// resolveAll turns planned requirements into checks, resolving each parent
+// with the product's resolver, and lists the deletes to purge.
+func (ic *Interceptor) resolveAll(ctx context.Context, tenant string, todo []pending) (checks, purges []check, err error) {
 	for _, p := range todo {
 		c := check{kind: p.req.kind, action: p.req.action, id: p.id}
 		if p.req.resolveParent != "" {

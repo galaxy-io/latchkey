@@ -32,5 +32,6 @@ read and answers `ABORTED` if the role has changed since. Two people editing
 one role never silently undo each other. Read the role again and retry.
 
 The annotations products put on their own protos live in
-`latchkey/v1/options.proto`. See
-[Integrating a product](/pages/guides/usage/integrating).
+`latchkey/v1/options.proto`. `CallCheckService` in `latchkey/v1/calls.proto`
+is served by each product, not by Latchkey, and answers which RPCs the caller
+may make next. See [Integrating a product](/pages/guides/usage/integrating).

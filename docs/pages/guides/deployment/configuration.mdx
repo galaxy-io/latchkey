@@ -89,5 +89,6 @@ query or fragment, and an invalid one stops the server at start.
 
 | Variable | Purpose |
 | --- | --- |
-| `LATCHKEY_MODE` | `off`, `shadow`, `remote` or `embedded`, read by `latchkey.ConfigFromEnv`. See [Turning it on](/pages/guides/usage/integrating#turning-it-on). |
+| `LATCHKEY_MODE` | `off`, `shadow`, `remote` or `embedded`, read by `latchkey.ServiceFromEnv` and `latchkey.ConfigFromEnv`. See [Turning it on](/pages/guides/usage/integrating#turning-it-on). |
 | `LATCHKEY_ADDR` | Address of the Latchkey service in `shadow` and `remote` mode |
+| `LATCHKEY_TOKEN_FILE` | File holding the token the product calls Latchkey with in `shadow` and `remote` mode, read on every call by `latchkey.ServiceFromEnv` |

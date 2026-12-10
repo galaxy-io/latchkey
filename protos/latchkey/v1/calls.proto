@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package latchkey.v1;
+
+// CallCheckService answers which RPCs the caller may make next, from the
+// annotations the interceptor enforces, without running any handler. A UI
+// calls it to show only what the caller may do.
+//
+// A product serves it, mounted with the SDK's HandleCallCheck. Latchkey's own
+// server does not. Any caller may call it, and it answers for that caller
+// only.
+service CallCheckService {
+  rpc CheckCalls(CheckCallsRequest) returns (CheckCallsResponse);
+}
+
+// Call is one RPC the caller may make next.
+message Call {
+  // The procedure as Connect names it, /pkg.Service/Method. It must be one
+  // the product registered.
+  string procedure = 1;
+  // The request the caller would send: the method's input message, encoded
+  // as binary protobuf.
+  bytes request = 2;
+}
+
+message CheckCallsRequest {
+  // At most 1,000 calls. Where access is enforced, together they may need at
+  // most 1,000 checks.
+  repeated Call calls = 1;
+}
+
+message CheckCallsResponse {
+  // One per call, in order. True when the interceptor would admit the call.
+  // A call whose request it would refuse, such as one with an empty id or
+  // one that needs more than 1,000 checks, is false.
+  repeated bool allowed = 1;
+  // True when Latchkey decides access, in remote and embedded mode. In off
+  // and shadow mode every call is allowed.
+  bool enforced = 2;
+}
