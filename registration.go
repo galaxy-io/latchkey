@@ -83,7 +83,8 @@ type Registration struct {
 	push *latchkeyv1.RegisterDomainRequest // never changed; each push sends a clone
 	// methods is every annotated method by procedure, /pkg.Service/Method.
 	// It is filled once by NewRegistration and never grows or shrinks, so it
-	// holds exactly the methods of the services passed in.
+	// holds exactly the methods of the services passed in, plus
+	// CallCheckService's, which every product may mount.
 	methods map[string]*method
 	ready   atomic.Bool
 	log     *slog.Logger // nil means slog.Default() at the time of logging
@@ -152,6 +153,7 @@ func NewRegistration(domain, version string, services []protoreflect.ServiceDesc
 		}
 		push.RetiredActions[kind] = &latchkeyv1.ActionList{Actions: sortedActions(actions)}
 	}
+	c.methods[callCheckProcedure] = callCheckMethod()
 	return &Registration{push: push, methods: c.methods, firstWait: firstPushWait, longestWait: longestPushWait, attemptTimeout: pushAttemptTimeout, sleep: sleep}, nil
 }
 
@@ -297,7 +299,7 @@ func (r *Registration) Domain() string { return r.push.GetDomain() }
 func (r *Registration) Ready() bool { return r.ready.Load() }
 
 // Procedures lists every annotated method as Connect names it,
-// /pkg.Service/Method, in order.
+// /pkg.Service/Method, in order, with CallCheckService's CheckCalls.
 func (r *Registration) Procedures() []string {
 	return slices.Sorted(maps.Keys(r.methods))
 }

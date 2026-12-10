@@ -20,6 +20,7 @@ func TestRegistrationOfAValidProduct(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
+		"/latchkey.v1.CallCheckService/CheckCalls",
 		"/test.v1.AuthService/GetSession",
 		"/test.v1.AuthService/SignIn",
 		"/test.v1.ConnectionService/DeleteConnection",
@@ -118,6 +119,10 @@ func TestRegistrationCompilesThePlan(t *testing.T) {
 	}
 	if a := r.methods["/test.v1.AuthService/GetSession"].access; a != accessAuthenticated {
 		t.Errorf("GetSession access = %v, want authenticated", a)
+	}
+	// Every product may mount CallCheckService, and any caller may call it.
+	if a := r.methods[callCheckProcedure].access; a != accessAuthenticated {
+		t.Errorf("CheckCalls access = %v, want authenticated", a)
 	}
 
 	// The repeated step expands, the others do not.

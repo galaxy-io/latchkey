@@ -280,25 +280,38 @@ version.
 ## Install the interceptor
 
 ```go
-cfg, err := latchkey.ConfigFromEnv(os.Getenv, authConfigured)
+access, err := latchkey.ServiceFromEnv(reg, os.Getenv, authConfigured)
 if err != nil { log.Fatal(err) } // see Turning it on
-remote := latchkey.NewRemote(serviceHTTPClient, cfg.Addr) // authenticates as the product's service
-ic, err := reg.Interceptor(cfg.Mode, remote, callerFromContext, // CallerFunc, tenant and subject
+ic, err := access.Interceptor(callerFromContext, // CallerFunc, tenant and subject
     latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
-    latchkey.WithPurger(remote),
 )
 if err != nil { log.Fatal(err) } // a resolve_parent with no resolver fails here, at startup
+go access.Run(ctx) // pushes the kinds, retried until Latchkey accepts them
 go ic.Run(ctx) // purges deleted resources in the background
 err = latchkey.Handle(mux, ic, ingestionv1connect.NewIngestionServiceHandler, svc,
     connect.WithInterceptors(authInterceptor)) // the product's own options run first
 if err != nil { log.Fatal(err) } // a service missing from the registration is refused
 ```
 
-This wiring is for `shadow` and `remote`. A product that also runs embedded
-picks its Authorizer and Purger by `cfg.Mode`, passing the
-`embedded.Latchkey` for `ModeEmbedded` as [Embed Latchkey](#embed-latchkey)
-shows. A remote client in embedded mode has no address, so every check
-denies.
+`ServiceFromEnv` reads `LATCHKEY_MODE` and `LATCHKEY_ADDR` as
+`ConfigFromEnv` does, and in `shadow` and `remote` `LATCHKEY_TOKEN_FILE`, the
+file holding the token the product calls Latchkey with as its own service,
+such as a projected Kubernetes service account token. The file must be
+readable and not empty at startup, and is read again on every call, so a
+token rotated in place is picked up. `access.Interceptor` asks the service and
+purges through it. `access.Run` is `PushUntilDone` with the service's
+`DomainService`, and returns at once in `off`. `access.Ready()` is the
+readiness check, which in `remote` fails until Latchkey has accepted the
+kinds, since until then every check denies. `access.Tenants()` is the
+service's `TenantService`, for provisioning tenants on sign-up. It is set in
+`shadow` too, so shadow's decisions match what `remote` would enforce, and is
+nil in `off`.
+
+A product with its own HTTP client for Latchkey builds the same pieces from
+`ConfigFromEnv`, `NewRemote` and `reg.Interceptor`. A product that runs
+embedded passes the `embedded.Latchkey` for `ModeEmbedded` as
+[Embed Latchkey](#embed-latchkey) shows, since `ServiceFromEnv` refuses
+`embedded`.
 
 `reg.Interceptor` enforces the annotations `NewRegistration` compiled, so a
 method it knows nothing about is denied. `latchkey.Handle` builds a service's
@@ -309,9 +322,8 @@ finds the caller, and it refuses a service that was not registered. A
 product that must build handlers itself passes `ic.HandlerOption()` last. A
 handler mounted without it is not checked at all. `latchkeytest.AssertMuxCovered`
 fails a test when a mounted Connect path belongs to a service that was not
-registered. `NewRemote` calls Latchkey with the HTTP client it is given,
-which must authenticate as the product's service, since only a domain owner
-may check other subjects or purge.
+registered. Calls to Latchkey must authenticate as the product's service,
+since only a domain owner may check other subjects or purge.
 
 <Steps>
   <Step title="Each request">
@@ -382,34 +394,120 @@ may check other subjects or purge.
 
 ## Check the caller's own access
 
-A product's UI disables what the caller may not do, such as Run or Delete. The
-product serves one RPC of its own for that, and answers it with
-`ic.Allowed`, so it follows the same mode as every request.
+A product's UI hides what the caller may not do, such as Run or Delete. It
+asks with the calls an action leads to, and the interceptor answers from the
+same annotations it enforces, so the UI never disagrees with the server.
+
+The product mounts `CallCheckService` next to its own services. Every caller
+may call it, and it answers for that caller only.
+
+```go
+err = latchkey.HandleCallCheck(mux, ic, connect.WithInterceptors(authInterceptor))
+```
+
+The UI generates the `CallCheckService` client from the Latchkey module the
+product already depends on for its annotations. Its protos never import
+`calls.proto`, so name the file as an input.
+
+```yaml
+# the UI's buf.gen.yaml
+inputs:
+  - directory: ../protos
+  - module: buf.build/galaxy-io/latchkey
+    paths:
+      - latchkey/v1/calls.proto
+```
+
+Then a few lines ask through the page's Connect transport. `call` pairs a
+method with the request the caller would send, and `useCanCall` is true only
+when every call is allowed.
+
+```ts
+import { create, type DescMethod, type MessageInitShape, toBinary } from "@bufbuild/protobuf";
+import { useQuery } from "@connectrpc/connect-query";
+
+import { type Call, CallCheckService, CallSchema } from "@/gen/latchkey/v1/calls_pb";
+
+export const call = <M extends DescMethod>(method: M, request: MessageInitShape<M["input"]>): Call =>
+  create(CallSchema, {
+    procedure: `/${method.parent.typeName}/${method.name}`,
+    request: toBinary(method.input, create(method.input, request)),
+  });
+
+export const useCanCall = (calls: Call[]): boolean | undefined =>
+  useQuery(CallCheckService.method.checkCalls, { calls }, {
+    select: (response) => response.allowed.every(Boolean),
+  }).data;
+
+// true in remote and embedded mode, so the product hides its own role controls
+export const useAccessEnforced = (): boolean | undefined =>
+  useQuery(CallCheckService.method.checkCalls, { calls: [] }, {
+    select: (response) => response.enforced,
+  }).data;
+```
+
+```tsx
+const canRun = useCanCall([
+  call(IngestionService.method.runPipeline, { pipelineId }),
+  call(IngestionService.method.validatePipeline, { graph }),
+]);
+{canRun !== false && <RunButton />}
+```
+
+- An action is allowed only when every call it makes is. Name each RPC the
+  action leads to, such as a form's validation before its save, or the action
+  can show and then fail.
+- `useCanCall` returns `undefined` until the answer is known. Hide an action
+  only on `false`, so a slow answer hides nothing. A page that suspends uses
+  `useSuspenseQuery` the same way.
+- A call the interceptor would refuse for its request, such as one with an
+  empty id, a child whose parent cannot be found or more than 1,000 checks,
+  is `false`.
+- A check a handler makes itself, with `ic.Allowed`, is not part of the
+  answer. An action guarded that way can show and then be refused.
+- `public` calls are allowed, and `authenticated` ones for any caller.
+- In `off` and `shadow` every call is allowed and Latchkey is not asked.
+  `enforced` in the answer is true only in `remote` and `embedded`.
+- Otherwise every call's checks go in one `CheckBatch`, each check once, so
+  they come from one snapshot. None is answered from the decision cache.
+- A method the registration does not know, a request that is not its input
+  type, or more than 1,000 calls is `INVALID_ARGUMENT` in every mode. Where
+  access is enforced, calls that together need more than 1,000 checks are too,
+  counted before any parent is resolved. No caller is `UNAUTHENTICATED` unless
+  every call is `public`, and an answer Latchkey could not give is
+  `UNAVAILABLE`.
+
+In Go, `ic.AllowedCalls(ctx, []latchkey.Call{...})` answers the same question
+for a request message.
+
+### Inside a handler
+
+A handler that needs more than its annotation asks with `ic.Allowed`, by kind
+and action.
 
 ```go
 allowed, err := ic.Allowed(ctx, []latchkey.Check{
-    {Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_UPDATE, ResourceID: id},
     {Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_INVOKE, ResourceID: id},
 })
 if err != nil { return nil, err } // already a Connect error
 ```
 
-- Each check gets one answer, in order. A deny is `false`, not an error.
-- In `off` and `shadow` every check is allowed and Latchkey is not asked.
-- Otherwise every check goes in one `CheckBatch`, so they come from one
-  snapshot. None is answered from the decision cache, but a newer revision in
-  the answer makes older cached decisions stale, as for any request.
-- A kind the registration does not declare, an action its kind does not
-  support, a missing or extra resource id, or more than 1,000 checks is
-  `INVALID_ARGUMENT` in every mode. No caller is `UNAUTHENTICATED`, and a
-  check Latchkey could not answer is `UNAVAILABLE`.
+- Each check gets one answer, in order. A deny is `false`, not an error, and
+  the rules above for modes, batching and errors apply.
 - A resource id may name a resource that is not saved yet. When the handler
   mints the id itself, never taking it from the request, no binding names it
   yet, so only a tenant-wide binding allows it. A handler can use that to
-  require more than an annotation can, such as `invoke` on a pipeline it is
-  about to create with a schedule.
-- `Allowed` logs nothing, so in `shadow` a gate built on it does not show in
-  the decision log.
+  require `invoke` on a pipeline it is about to create with a schedule.
+- Neither `Allowed` nor `AllowedCalls` logs, so in `shadow` a gate built on
+  them does not show in the decision log.
+
+### Create in one call
+
+Save everything a new resource needs in the call that creates it. A flow that
+creates a resource and then updates it, such as saving its first version,
+needs `update` on an id the server just minted, which only a tenant-wide
+binding allows. A caller granted `create` alone would be left with a
+half-made resource.
 
 ## Embed Latchkey
 
@@ -526,6 +624,12 @@ Latchkey, such as health checks, are passed to it to ignore.
   provider user id or service name and a tenant, from Zitadel, Keycloak or
   the trusted `X-Forwarded-User`, `X-Forwarded-Tenant` and
   `X-Forwarded-Service` headers.
+- **Provisioning on sign-up.** A product that creates tenants calls
+  `EnsureTenant` with the founder as `first_admin`. When that call times out
+  or its answer is lost, the outcome is unknown, so keep the founder and
+  retry rather than undo the sign-up. `EnsureTenant` does nothing for a
+  tenant that exists, so a retry after a lost success answers `created` and
+  `admin_bound` false, the same as for a tenant someone else holds.
 - **Machine users.** The caller function returns a `service:` subject for
   machine users. Filament's Zitadel and Keycloak service accounts arrive as
   user ids, so its caller function checks the provider's machine-user marker
@@ -539,7 +643,8 @@ Latchkey, such as health checks, are passed to it to ignore.
 ## Turning it on
 
 Every product reads one explicit mode, `LATCHKEY_MODE`, with
-`latchkey.ConfigFromEnv`, which also reads `LATCHKEY_ADDR`.
+`latchkey.ServiceFromEnv` or `latchkey.ConfigFromEnv`, which also read
+`LATCHKEY_ADDR`.
 
 | Value | Behavior |
 | --- | --- |
@@ -547,6 +652,9 @@ Every product reads one explicit mode, `LATCHKEY_MODE`, with
 | `shadow` | Evaluates every request against the service at `LATCHKEY_ADDR`, logs each decision, and allows everything. Used to measure a rollout before enforcing it. Each request still waits for its check, up to the check timeout. Purges still run. |
 | `remote` | Calls the service at `LATCHKEY_ADDR` and enforces its decisions. |
 | `embedded` | Evaluates in process against Latchkey embedded in the product, and enforces its decisions. See [Embed Latchkey](#embed-latchkey). `LATCHKEY_ADDR` is ignored. |
+
+In `shadow` and `remote`, `ServiceFromEnv` also reads `LATCHKEY_TOKEN_FILE`,
+and refuses to start when it is unset, unreadable or empty.
 
 The product refuses to start on an unknown value, on `remote` or `shadow`
 with no `LATCHKEY_ADDR`, on any mode but `off` with no identity provider,
@@ -563,7 +671,9 @@ today.
 - [ ] Every service declares its kinds, and every RPC has `requires`, `public` or `authenticated`.
 - [ ] A parent resolver for every child kind used with `resolve_parent`.
 - [ ] The caller function maps machine users to `service:` subjects and returns the platform or IdP tenant id.
-- [ ] Every service is mounted with `latchkey.Handle`, and `go ic.Run(ctx)` runs.
+- [ ] Every service is mounted with `latchkey.Handle`, and `go access.Run(ctx)` and `go ic.Run(ctx)` run.
+- [ ] `CallCheckService` is mounted with `latchkey.HandleCallCheck`, and the UI asks with the calls each action makes.
+- [ ] Every create flow saves in one call.
 - [ ] Every route outside Connect is wrapped with `ic.HTTP`.
 - [ ] `latchkeytest.AssertMuxCovered` runs in the server's tests.
 - [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote`.
