@@ -59,7 +59,14 @@ func ServiceFromEnv(reg *Registration, getenv func(string) string, identityConfi
 	if strings.TrimSpace(string(token)) == "" {
 		return nil, fmt.Errorf("LATCHKEY_TOKEN_FILE: %s is empty", path)
 	}
-	client := &http.Client{Transport: bearerFile{path: path, next: http.DefaultTransport}}
+	client := &http.Client{
+		Transport: bearerFile{path: path, next: http.DefaultTransport},
+		// bearerFile adds the token on every hop, so a redirect is refused:
+		// the token goes only to LATCHKEY_ADDR.
+		CheckRedirect: func(r *http.Request, _ []*http.Request) error {
+			return fmt.Errorf("LATCHKEY_ADDR redirected to %s, which is not followed", r.URL.Redacted())
+		},
+	}
 	s.remote = NewRemote(client, cfg.Addr)
 	s.domains = latchkeyv1connect.NewDomainServiceClient(client, cfg.Addr)
 	s.tenants = latchkeyv1connect.NewTenantServiceClient(client, cfg.Addr)

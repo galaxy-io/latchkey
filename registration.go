@@ -51,13 +51,16 @@ type options struct {
 }
 
 // WithRetiredKinds retires kinds the product no longer has. Latchkey refuses
-// the push while a role or binding still names one.
+// the push while a role or binding still names one. Retire a kind in the
+// release after the one that stops using it, since old pods still check it
+// during the rollout.
 func WithRetiredKinds(kinds ...string) Option {
 	return func(o *options) { o.retiredKinds = append(o.retiredKinds, kinds...) }
 }
 
 // WithRetiredActions retires actions a kind no longer supports. Latchkey
-// refuses the push while a custom role still names one.
+// refuses the push while a custom role still names one. Retire an action in
+// the release after the one that stops using it, as with WithRetiredKinds.
 func WithRetiredActions(kind string, actions ...latchkeyv1.Action) Option {
 	return func(o *options) {
 		if o.retiredActions == nil {

@@ -271,6 +271,11 @@ version.
   role or binding names them. Until those are removed in the admin UI or CLI,
   the push fails with `FAILED_PRECONDITION`, `PushUntilDone` keeps retrying
   and the product stays unready. A binding left granting nothing denies.
+- Retire a kind or action in the release after the one that stops using it.
+  The first new pod's push retires it while old pods still serve, and
+  Latchkey refuses a whole `CheckBatch` that names a retired kind or action.
+  Retired in the same release, every check those old pods batch with it is
+  `UNAVAILABLE` until the rollout ends.
 - Retiring a kind Latchkey has never stored changes nothing, so a product
   that once retired a kind still registers on a fresh install.
 - An unchanged push writes nothing, so the push on every boot is free.
@@ -434,9 +439,12 @@ export const call = <M extends DescMethod>(method: M, request: MessageInitShape<
     request: toBinary(method.input, create(method.input, request)),
   });
 
+// refetches every minute while shown, since a grant made in Latchkey's admin
+// UI gives this page nothing to refetch on
 export const useCanCall = (calls: Call[]): boolean | undefined =>
   useQuery(CallCheckService.method.checkCalls, { calls }, {
     select: (response) => response.allowed.every(Boolean),
+    refetchInterval: 60_000,
   }).data;
 
 // true in remote and embedded mode, so the product hides its own role controls
@@ -460,6 +468,8 @@ const canRun = useCanCall([
 - `useCanCall` returns `undefined` until the answer is known. Hide an action
   only on `false`, so a slow answer hides nothing. A page that suspends uses
   `useSuspenseQuery` the same way.
+- A role change shows within a minute on an open page, and at once on mount
+  or window focus. Until then the server still decides every real call.
 - A call the interceptor would refuse for its request, such as one with an
   empty id, a child whose parent cannot be found or more than 1,000 checks,
   is `false`.

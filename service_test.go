@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,6 +168,36 @@ func TestServiceRemote(t *testing.T) {
 	defer reg.mu.Unlock()
 	if want := "Bearer first,Bearer second"; strings.Join(reg.tokens, ",") != want {
 		t.Errorf("tokens = %v, want %s", reg.tokens, want)
+	}
+}
+
+// A redirect is not followed, so the token never leaves for another host.
+func TestServiceRefusesRedirects(t *testing.T) {
+	var asked, leaked atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		leaked.Store(true)
+	}))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Store(true)
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+
+	s, err := ServiceFromEnv(enforceRegistration(t), env(map[string]string{
+		"LATCHKEY_MODE": "remote", "LATCHKEY_ADDR": srv.URL, "LATCHKEY_TOKEN_FILE": tokenFile(t, "secret"),
+	}), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Tenants().EnsureTenant(t.Context(), connect.NewRequest(&latchkeyv1.EnsureTenantRequest{})); err == nil {
+		t.Error("EnsureTenant followed a redirect")
+	}
+	if !asked.Load() {
+		t.Error("LATCHKEY_ADDR was not called")
+	}
+	if leaked.Load() {
+		t.Error("the redirect target was called")
 	}
 }
 
