@@ -271,11 +271,13 @@ version.
   role or binding names them. Until those are removed in the admin UI or CLI,
   the push fails with `FAILED_PRECONDITION`, `PushUntilDone` keeps retrying
   and the product stays unready. A binding left granting nothing denies.
-- Retire a kind or action in the release after the one that stops using it.
-  The first new pod's push retires it while old pods still serve, and
-  Latchkey refuses a whole `CheckBatch` that names a retired kind or action.
-  Retired in the same release, every check those old pods batch with it is
-  `UNAVAILABLE` until the rollout ends.
+- Retire an action in the release after the one that stops using it. The
+  first new pod's push retires it while old pods still serve, and Latchkey
+  refuses a whole `CheckBatch` that names an action its kind no longer
+  supports. Retired in the same release, every check those old pods batch
+  with it is `UNAVAILABLE` until the rollout ends. A retired kind only
+  denies, so old pods still checking it are refused that kind alone. Retire
+  a kind in the next release too, so its users see no denies mid-rollout.
 - Retiring a kind Latchkey has never stored changes nothing, so a product
   that once retired a kind still registers on a fresh install.
 - An unchanged push writes nothing, so the push on every boot is free.
@@ -393,7 +395,9 @@ since only a domain owner may check other subjects or purge.
   <Step title="Failure">
     Errors, timeouts and an unreachable service all deny with `UNAVAILABLE`.
     A check times out after 500 milliseconds by default, set with
-    `WithCheckTimeout`.
+    `WithCheckTimeout`. A tenant that is not provisioned and a retired kind
+    are not errors: they deny with `PERMISSION_DENIED`, naming
+    `tenant_not_provisioned` or `kind_retired`.
   </Step>
 </Steps>
 

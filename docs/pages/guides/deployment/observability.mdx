@@ -70,7 +70,7 @@ The server records these through the OpenTelemetry API.
 | --- | --- | --- |
 | `latchkey.server.check.duration` | Seconds a `Check` or `CheckBatch` call took in its handler. A call refused at authentication or by its access rule is counted in `check.errors` and not timed. | None |
 | `latchkey.server.check.decisions` | Decisions made | `kind`, `action`, `allowed` |
-| `latchkey.server.check.errors` | `Check` and `CheckBatch` calls that failed, or that denied because a requested revision never arrived | `caller`, `reason` |
+| `latchkey.server.check.errors` | `Check` and `CheckBatch` calls that failed, or that denied because a requested revision never arrived or the tenant is not provisioned | `caller`, `reason` |
 | `latchkey.server.snapshot.reload.duration` | Seconds a snapshot load from the database took | `scope`, one of `full`, `tenant` or `kinds` |
 | `latchkey.server.snapshot.changes` | Changes made through other replicas that this one picked up | `source`, one of `notify`, `poll` or `resync` |
 | `latchkey.server.snapshot.age` | Seconds since the least recently confirmed tenant was confirmed against the database | None |
@@ -80,8 +80,9 @@ The server records these through the OpenTelemetry API.
 No metric has a tenant attribute, so the number of series does not grow
 with the number of tenants. `caller` is the id of a configured owner or
 operator, `other` for anyone else, or `unauthenticated`. `reason` is the
-Connect code, or `revision_timeout`. Errors from one caller point at a
-misconfigured product.
+Connect code, `revision_timeout` or `tenant_not_provisioned`. A call in a
+tenant that is not provisioned denies, so its decisions are counted too.
+Errors from one caller point at a misconfigured product.
 
 `snapshot.age` is what to alert on. Checks in the stalest tenant answer
 `UNAVAILABLE` once it passes `LATCHKEY_MAX_STALENESS`.

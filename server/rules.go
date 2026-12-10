@@ -244,17 +244,20 @@ func adminOrSelfExplain(_ *Server, c call) bool {
 // mayAsk is the handler's half of the guard. A domain owner may ask about
 // anyone. Anyone else asking about themselves must be admitted in snap, the
 // snapshot about to answer: known and active or a first-time user, so a
-// deactivated subject whose token has not expired yet is refused. To ask
+// deactivated subject whose token has not expired yet is refused. In a
+// tenant snap does not hold, the engine answers instead, with its
+// not-provisioned deny. To ask
 // about someone else, the caller must be the tenant's Admin, read from the
 // database as the management API reads it, not from snap. So an Admin
 // revoked through another replica learns nothing more about other subjects,
 // and a user who became an Admin by joining Everyone counts at once.
 func (s *Server) mayAsk(ctx context.Context, snap *engine.Snapshot, tenant string, about engine.Subject) error {
 	caller := callerOf(ctx)
+	_, held := snap.Tenants[tenant]
 	switch {
 	case isOwner(s, call{caller: caller}):
 		return nil
-	case caller.Subject == about && snap.Admits(tenant, about):
+	case caller.Subject == about && (!held || snap.Admits(tenant, about)):
 		return nil
 	case caller.Subject != about:
 		if _, err := s.store.ReadTenant(ctx, tenant, func(tx datastore.TenantReadTx) error {

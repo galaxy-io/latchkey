@@ -38,11 +38,16 @@ const (
 	callerUnauthenticated = "unauthenticated"
 )
 
-// reasonRevisionTimeout is the attrReason of a call denied because the
-// revisions it asked for never arrived. It is a deny, not a failed call,
-// but it has no validated kind to count a decision by. Every other reason
-// is a Connect code.
-const reasonRevisionTimeout = "revision_timeout"
+// Denies counted as errors. Every other attrReason is a Connect code.
+const (
+	// reasonRevisionTimeout is a call denied because the revisions it asked
+	// for never arrived. It has no validated kind to count a decision by.
+	reasonRevisionTimeout = "revision_timeout"
+	// reasonTenantNotProvisioned is a call denied because its tenant does not
+	// exist. Its decisions are counted too, and this shows the misconfigured
+	// product.
+	reasonTenantNotProvisioned = "tenant_not_provisioned"
+)
 
 // Histogram boundaries, in seconds. A check is answered from memory, and a
 // reload reads the database.
@@ -66,7 +71,7 @@ var (
 	}
 	checkErrors = desc{
 		name: "latchkey.server.check.errors", unit: "{call}",
-		help:       "Check and CheckBatch calls that failed, or that denied because a requested revision never arrived.",
+		help:       "Check and CheckBatch calls that failed, or that denied because a requested revision never arrived or the tenant is not provisioned.",
 		attributes: []string{attrCaller, attrReason},
 	}
 	reloadDuration = desc{

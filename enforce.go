@@ -374,7 +374,9 @@ func (ic *Interceptor) ask(ctx context.Context, tenant string, subject *latchkey
 	results := resp.GetResults()
 	if ic.cache != nil {
 		ic.cache.seen(tenant, resp.GetRevision(), resp.GetInstanceRevision())
-		if cached {
+		// A missing tenant's deny is not cached: the tenant can be provisioned
+		// at any moment, and no response the SDK has seen makes it stale.
+		if cached && results[0].GetReason() != latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED {
 			ic.cache.put(tenant, subject, checks[0], results[0].GetAllowed(), results[0].GetReason(), resp.GetRevision(), resp.GetInstanceRevision())
 		}
 	}

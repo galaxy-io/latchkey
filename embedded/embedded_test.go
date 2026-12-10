@@ -27,7 +27,10 @@ import (
 	"github.com/galaxy-io/latchkey/identity"
 )
 
-const pipeline = "filament.pipeline"
+const (
+	pipeline = "filament.pipeline"
+	legacy   = "filament.legacy"
+)
 
 var (
 	read   = latchkeyv1.Action_ACTION_READ
@@ -98,12 +101,14 @@ func start(t *testing.T, store datastore.Store) (*embedded.Latchkey, *latchkey.R
 }
 
 // registration is Filament registering filament.pipeline, with a Get that
-// reads and a Delete that deletes the pipeline it names.
+// reads and a Delete that deletes the pipeline it names, and
+// filament.legacy, with a Legacy that reads it.
 func registration(t *testing.T) *latchkey.Registration {
 	t.Helper()
 	svc := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Pipelines"), Options: &descriptorpb.ServiceOptions{}}
 	proto.SetExtension(svc.Options, latchkeyv1.E_Kind, []*latchkeyv1.Kind{
 		{Name: pipeline, Actions: []latchkeyv1.Action{read, update, del}, ResourceScoped: true},
+		{Name: legacy, Actions: []latchkeyv1.Action{read}},
 	})
 	method := func(name string, r *latchkeyv1.Requirement) *descriptorpb.MethodDescriptorProto {
 		opts := &descriptorpb.MethodOptions{}
@@ -116,6 +121,7 @@ func registration(t *testing.T) *latchkey.Registration {
 	svc.Method = []*descriptorpb.MethodDescriptorProto{
 		method("Get", &latchkeyv1.Requirement{Action: read}),
 		method("Delete", &latchkeyv1.Requirement{Action: del, IdField: "resource_id"}),
+		method("Legacy", &latchkeyv1.Requirement{Kind: legacy, Action: read}),
 	}
 	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
 		Name: proto.String("product/v1/" + t.Name() + ".proto"), Package: proto.String("product.v1"), Syntax: proto.String("proto3"),
@@ -208,6 +214,59 @@ func TestEmbeddedEnforces(t *testing.T) {
 			t.Fatal("bob's binding on p1 was never purged")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Embedded, a request in a missing tenant and one on a retired kind are
+// refused as denies that name their reason, not as Latchkey failing.
+func TestEmbeddedDeniesMissingTenantsAndRetiredKinds(t *testing.T) {
+	store := open(t)
+	lk, reg := start(t, store)
+	caller := func(ctx context.Context) (string, *latchkeyv1.Subject, bool) {
+		tenant, _ := ctx.Value(userKey{}).(string)
+		return tenant, &latchkeyv1.Subject{Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER, Id: "bob"}, true
+	}
+	ic, err := reg.Interceptor(latchkey.ModeEmbedded, lk, caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(procedure, tenant string) error {
+		product := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			connect.NewUnaryHandler(procedure, func(context.Context, *connect.Request[latchkeyv1.CheckRequest]) (*connect.Response[latchkeyv1.CheckResponse], error) {
+				return connect.NewResponse(&latchkeyv1.CheckResponse{}), nil
+			}, ic.HandlerOption()).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, tenant)))
+		}))
+		defer product.Close()
+		client := connect.NewClient[latchkeyv1.CheckRequest, latchkeyv1.CheckResponse](product.Client(), product.URL+procedure)
+		_, err := client.CallUnary(t.Context(), connect.NewRequest(&latchkeyv1.CheckRequest{}))
+		return err
+	}
+	deniedAs := func(err error, reason string) bool {
+		return connect.CodeOf(err) == connect.CodePermissionDenied && strings.Contains(err.Error(), reason)
+	}
+	const get, old = "/product.v1.Pipelines/Get", "/product.v1.Pipelines/Legacy"
+
+	if err := call(get, "initech"); !deniedAs(err, "tenant_not_provisioned") {
+		t.Errorf("Get in a missing tenant = %v, want permission_denied naming tenant_not_provisioned", err)
+	}
+	if err := call(old, "acme"); err != nil {
+		t.Fatalf("Legacy before the kind is retired: %v", err)
+	}
+	if _, err := store.WriteInstance(t.Context(), datastore.Actor{ID: "test"}, func(tx datastore.InstanceTx) error {
+		return tx.RetireKind(t.Context(), legacy)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The snapshot picks the retirement up in the background.
+	deadline := time.Now().Add(10 * time.Second)
+	for err := call(old, "acme"); !deniedAs(err, "kind_retired"); err = call(old, "acme") {
+		if err != nil || time.Now().After(deadline) {
+			t.Fatalf("Legacy on a retired kind = %v, want permission_denied naming kind_retired", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := call(get, "acme"); err != nil {
+		t.Errorf("Get beside a retired kind = %v, want allowed", err)
 	}
 }
 

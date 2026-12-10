@@ -160,12 +160,12 @@ func checkResponse(d engine.Decision) *latchkeyv1.CheckResponse {
 }
 
 // checkError maps the engine's errors, which mean a misconfigured product
-// rather than a denied caller. A tenant or kind in the wrong state is
+// rather than a denied caller. A tenant Explain cannot find is
 // FailedPrecondition, and a request the snapshot cannot match is
 // InvalidArgument.
 func checkError(err error) error {
 	switch {
-	case errors.Is(err, engine.ErrTenantNotProvisioned), errors.Is(err, engine.ErrKindRetired):
+	case errors.Is(err, engine.ErrTenantNotProvisioned):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, engine.ErrUnknownKind), errors.Is(err, engine.ErrActionNotSupported), errors.Is(err, engine.ErrMissingResourceID):
 		return connect.NewError(connect.CodeInvalidArgument, err)

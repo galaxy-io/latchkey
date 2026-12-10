@@ -278,22 +278,51 @@ func TestMalformedBindingGrantsNothing(t *testing.T) {
 	}
 }
 
+// A check naming something no snapshot could answer is an error, in a
+// missing tenant too.
 func TestMisconfigurationErrors(t *testing.T) {
 	s := fixture()
 	cases := []struct {
 		req  Request
 		want error
 	}{
-		{Request{Tenant: "nobody", Subject: derek, Kind: "filament.pipeline", Action: Read}, ErrTenantNotProvisioned},
 		{Request{Tenant: acme, Subject: derek, Kind: "filament.nope", Action: Read}, ErrUnknownKind},
-		{Request{Tenant: acme, Subject: derek, Kind: "filament.legacy", Action: Read}, ErrKindRetired},
 		{Request{Tenant: acme, Subject: derek, Kind: "filament.run", Action: Delete, ResourceID: "r-9"}, ErrActionNotSupported},
 		{Request{Tenant: acme, Subject: derek, Kind: "filament.pipeline", Action: "fly", ResourceID: "x"}, ErrActionNotSupported},
 		{Request{Tenant: acme, Subject: derek, Kind: "filament.pipeline", Action: Update}, ErrMissingResourceID},
+		{Request{Tenant: "nobody", Subject: derek, Kind: "filament.nope", Action: Read}, ErrUnknownKind},
+		{Request{Tenant: "nobody", Subject: derek, Kind: "filament.run", Action: Delete, ResourceID: "r-9"}, ErrActionNotSupported},
+		{Request{Tenant: "nobody", Subject: derek, Kind: "filament.pipeline", Action: Update}, ErrMissingResourceID},
 	}
 	for _, c := range cases {
 		if _, err := s.Check(c.req); !errors.Is(err, c.want) {
 			t.Errorf("Check(%+v) error = %v, want %v", c.req, err, c.want)
+		}
+	}
+}
+
+// A tenant the snapshot does not hold denies, at revision 0, and saves
+// nobody. It wins over a retired kind.
+func TestMissingTenantDenies(t *testing.T) {
+	s := fixture()
+	for _, kind := range []string{"filament.pipeline", "filament.legacy"} {
+		d := check(t, s, Request{Tenant: "nobody", Subject: newcomer, Kind: kind, Action: Read})
+		if d.Allowed || d.Reason != TenantNotProvisioned || d.Revision != 0 || d.InstanceRevision != 9 || d.JustInTime {
+			t.Errorf("%s in a missing tenant: %+v", kind, d)
+		}
+	}
+}
+
+// A retired kind grants nothing to anyone: not the default Everyone viewer,
+// not an Admin, and an unseen user is not saved for it.
+func TestRetiredKindDenies(t *testing.T) {
+	s := fixture()
+	s.Tenants[acme].Bindings = append(s.Tenants[acme].Bindings,
+		Binding{ID: "b-ci-admin", RoleID: AdminRoleID, MemberType: MemberService, MemberID: ci.ID})
+	for _, who := range []Subject{derek, ci, newcomer} {
+		d := check(t, s, Request{Subject: who, Kind: "filament.legacy", Action: Read})
+		if d.Allowed || d.Reason != KindRetired || d.Revision != 42 || d.JustInTime {
+			t.Errorf("%v on a retired kind: %+v", who, d)
 		}
 	}
 }

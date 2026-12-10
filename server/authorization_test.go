@@ -169,8 +169,6 @@ func TestCheckErrors(t *testing.T) {
 	a := seedAcme(t)
 	untyped := a.on(alice, pipeline, read, "")
 	untyped.Subject.Type = latchkeyv1.SubjectType_SUBJECT_TYPE_UNSPECIFIED
-	elsewhere := a.on(alice, pipeline, read, "")
-	elsewhere.Tenant = "initech"
 	anonymous := a.on(alice, pipeline, read, "")
 	anonymous.Subject.Id = ""
 	anonymousActor := a.on(alice, pipeline, read, "")
@@ -181,14 +179,12 @@ func TestCheckErrors(t *testing.T) {
 		want connect.Code
 	}{
 		{"unknown kind", a.on(alice, "filament.nope", read, ""), connect.CodeInvalidArgument},
-		{"retired kind", a.on(alice, legacy, read, ""), connect.CodeFailedPrecondition},
 		{"action the kind lacks", a.on(alice, run, invoke, "r1"), connect.CodeInvalidArgument},
 		{"no resource id", a.on(alice, pipeline, update, ""), connect.CodeInvalidArgument},
 		{"no action", a.on(alice, pipeline, latchkeyv1.Action_ACTION_UNSPECIFIED, ""), connect.CodeInvalidArgument},
 		{"subject with no type", untyped, connect.CodeInvalidArgument},
 		{"subject with no id", anonymous, connect.CodeInvalidArgument},
 		{"actor with no id", anonymousActor, connect.CodeInvalidArgument},
-		{"tenant not provisioned", elsewhere, connect.CodeFailedPrecondition},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := a.authz.Check(t.Context(), as("filament", tc.req))
@@ -196,6 +192,45 @@ func TestCheckErrors(t *testing.T) {
 				t.Errorf("code = %v (%v), want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// A retired kind and a missing tenant are answers, not errors: each denies
+// with its own reason, and a batch answers its other checks. An Admin is
+// denied on a retired kind too.
+func TestCheckDeniesRetiredKindsAndMissingTenants(t *testing.T) {
+	a := seedAcme(t)
+	if d := a.check(t, "filament", a.on(derek, legacy, read, "")); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_KIND_RETIRED {
+		t.Errorf("Admin on a retired kind = %v, want denied as retired", d)
+	}
+	elsewhere := a.on(alice, pipeline, read, "")
+	elsewhere.Tenant, elsewhere.MinRevision = "initech", 0
+	if d := a.check(t, "filament", elsewhere); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED || d.GetRevision() != 0 {
+		t.Errorf("missing tenant = %v, want denied as not provisioned at revision 0", d)
+	}
+	// A caller of the missing tenant checking itself gets the same deny.
+	mine := &latchkeyv1.CheckRequest{Tenant: "initech", Subject: subject(ivan), Kind: pipeline, Action: read}
+	if d := a.check(t, "ivan", mine); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED {
+		t.Errorf("ivan checking itself in a missing tenant = %v, want denied as not provisioned", d)
+	}
+
+	resp, err := a.authz.CheckBatch(t.Context(), as("filament", &latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{
+		a.on(bob, pipeline, read, ""), a.on(bob, legacy, read, ""),
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := resp.Msg.GetResults(); !r[0].GetAllowed() || r[1].GetAllowed() || r[1].GetReason() != latchkeyv1.DenyReason_DENY_REASON_KIND_RETIRED {
+		t.Errorf("mixed batch = %v, want the live check allowed and the retired one denied", r)
+	}
+	resp, err = a.authz.CheckBatch(t.Context(), as("filament", &latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{elsewhere, elsewhere}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range resp.Msg.GetResults() {
+		if r.GetAllowed() || r.GetReason() != latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED {
+			t.Errorf("batch in a missing tenant, check %d = %v", i, r)
+		}
 	}
 }
 
@@ -394,11 +429,10 @@ func TestCheckBatch(t *testing.T) {
 		checks []*latchkeyv1.CheckRequest
 		want   connect.Code
 	}{
-		"no checks":         {nil, connect.CodeInvalidArgument},
-		"two tenants":       {[]*latchkeyv1.CheckRequest{a.on(bob, pipeline, read, ""), elsewhere}, connect.CodeInvalidArgument},
-		"more than 1,000":   {tooMany, connect.CodeInvalidArgument},
-		"one bad check":     {[]*latchkeyv1.CheckRequest{a.on(bob, pipeline, read, ""), a.on(bob, "filament.nope", read, "")}, connect.CodeInvalidArgument},
-		"one retired check": {[]*latchkeyv1.CheckRequest{a.on(bob, legacy, read, "")}, connect.CodeFailedPrecondition},
+		"no checks":       {nil, connect.CodeInvalidArgument},
+		"two tenants":     {[]*latchkeyv1.CheckRequest{a.on(bob, pipeline, read, ""), elsewhere}, connect.CodeInvalidArgument},
+		"more than 1,000": {tooMany, connect.CodeInvalidArgument},
+		"one bad check":   {[]*latchkeyv1.CheckRequest{a.on(bob, pipeline, read, ""), a.on(bob, "filament.nope", read, "")}, connect.CodeInvalidArgument},
 	} {
 		if _, err := batch(tc.checks...); codeOf(err) != tc.want {
 			t.Errorf("%s: code = %v (%v), want %v", name, codeOf(err), err, tc.want)
@@ -580,6 +614,15 @@ func TestExplainAccess(t *testing.T) {
 	}
 	if _, err := explain(&latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(bob), Kind: pipeline}); codeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("kind with no action: code = %v, want invalid_argument", codeOf(err))
+	}
+
+	// A decision on a retired kind is a deny.
+	e, err = explain(&latchkeyv1.ExplainAccessRequest{Tenant: "acme", Subject: subject(bob), Kind: legacy, Action: read})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := e.GetDecision(); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_KIND_RETIRED {
+		t.Errorf("decision on a retired kind = %v, want denied as retired", d)
 	}
 }
 

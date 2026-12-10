@@ -121,8 +121,9 @@ type fakeAuthorizer struct {
 	allowed  map[string]bool
 	denied   string // a user every check of which is denied
 	err      error
-	block    bool // wait for the context to end
-	short    bool // answer one result too few
+	reason   latchkeyv1.DenyReason // what a deny carries, NO_BINDING when unset
+	block    bool                  // wait for the context to end
+	short    bool                  // answer one result too few
 	panics   bool
 	empty    bool // answer nil, nil
 	late     bool // allow everything, but only after the deadline
@@ -156,6 +157,9 @@ func (a *fakeAuthorizer) CheckBatch(ctx context.Context, req *connect.Request[la
 		r := &latchkeyv1.CheckResponse{Allowed: allowed}
 		if !allowed {
 			r.Reason = latchkeyv1.DenyReason_DENY_REASON_NO_BINDING
+			if a.reason != latchkeyv1.DenyReason_DENY_REASON_UNSPECIFIED {
+				r.Reason = a.reason
+			}
 		}
 		resp.Results = append(resp.Results, r)
 	}

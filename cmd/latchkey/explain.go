@@ -30,6 +30,8 @@ var denyReasons = map[latchkeyv1.DenyReason]string{
 	latchkeyv1.DenyReason_DENY_REASON_SUBJECT_INACTIVE:          "the subject is deactivated",
 	latchkeyv1.DenyReason_DENY_REASON_REVISION_TIMEOUT:          "the policy could not be brought up to date",
 	latchkeyv1.DenyReason_DENY_REASON_IMPERSONATION_NOT_ALLOWED: "impersonation allows reads only",
+	latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED:    "the tenant is not provisioned",
+	latchkeyv1.DenyReason_DENY_REASON_KIND_RETIRED:              "the kind is retired",
 }
 
 func (a *cliApp) explainCommand() *cobra.Command {

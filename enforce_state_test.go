@@ -69,6 +69,20 @@ func TestInterceptorCachesDecisions(t *testing.T) {
 	}
 }
 
+// A missing tenant's deny is not cached, so the first check after the
+// tenant is provisioned asks again.
+func TestInterceptorDoesNotCacheAMissingTenant(t *testing.T) {
+	az := newAuthorizer()
+	az.reason = latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED
+	h := serve(t, ModeRemote, az)
+	wantCode(t, h.call(pUpdate, "alice", id("p1")), connect.CodePermissionDenied)
+	az.set(func(a *fakeAuthorizer) { a.allowed["filament.pipeline/update/p1"] = true })
+	wantCode(t, h.call(pUpdate, "alice", id("p1")), 0)
+	if n := len(az.calls()); n != 2 {
+		t.Fatalf("%d calls, want 2: the missing tenant's deny was not cached", n)
+	}
+}
+
 // Embedded mode caches no decision, whatever the TTL: the snapshot is the
 // cache.
 func TestInterceptorEmbeddedHasNoCache(t *testing.T) {
