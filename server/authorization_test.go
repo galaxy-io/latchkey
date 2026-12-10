@@ -208,6 +208,11 @@ func TestCheckDeniesRetiredKindsAndMissingTenants(t *testing.T) {
 	if d := a.check(t, "filament", elsewhere); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED || d.GetRevision() != 0 {
 		t.Errorf("missing tenant = %v, want denied as not provisioned at revision 0", d)
 	}
+	// A caller of the missing tenant checking itself gets the same deny.
+	mine := &latchkeyv1.CheckRequest{Tenant: "initech", Subject: subject(ivan), Kind: pipeline, Action: read}
+	if d := a.check(t, "ivan", mine); d.GetAllowed() || d.GetReason() != latchkeyv1.DenyReason_DENY_REASON_TENANT_NOT_PROVISIONED {
+		t.Errorf("ivan checking itself in a missing tenant = %v, want denied as not provisioned", d)
+	}
 
 	resp, err := a.authz.CheckBatch(t.Context(), as("filament", &latchkeyv1.CheckBatchRequest{Checks: []*latchkeyv1.CheckRequest{
 		a.on(bob, pipeline, read, ""), a.on(bob, legacy, read, ""),
