@@ -468,8 +468,9 @@ const canRun = useCanCall([
 - `useCanCall` returns `undefined` until the answer is known. Hide an action
   only on `false`, so a slow answer hides nothing. A page that suspends uses
   `useSuspenseQuery` the same way.
-- A role change shows within a minute on an open page, and at once on mount
-  or window focus. Until then the server still decides every real call.
+- A role change shows within a minute on an open page. Mount and window
+  focus refetch too, once the answer is older than the query client's
+  `staleTime`. Until then the server still decides every real call.
 - A call the interceptor would refuse for its request, such as one with an
   empty id, a child whose parent cannot be found or more than 1,000 checks,
   is `false`.
