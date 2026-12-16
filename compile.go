@@ -142,7 +142,7 @@ func (c *compiler) compile(services []protoreflect.ServiceDescriptor) {
 	for _, s := range unique {
 		var first string
 		if ks := serviceKinds(s); len(ks) > 0 {
-			first = ks[0].GetName()
+			first = c.qualify(ks[0].GetName())
 		}
 		methods := s.Methods()
 		for i := range methods.Len() {
@@ -160,26 +160,53 @@ func serviceKinds(s protoreflect.ServiceDescriptor) []*latchkeyv1.Kind {
 	return ks
 }
 
-// readKinds checks a service's kinds and adds them. The options belong to
-// the descriptor, shared by the whole process, so kinds are cloned before
-// anything touches them.
+// qualify adds the domain to a kind's type as an annotation names it, so
+// every step after reading annotations sees full names. A bad type yields a
+// name no valid kind has, which still keys refused.
+func (c *compiler) qualify(typ string) string {
+	return c.domain + "." + typ
+}
+
+// checkType reports whether an annotation names a kind by its type alone,
+// recording why when it does not. field says which annotation field.
+func (c *compiler) checkType(at, field, typ string) bool {
+	if i := strings.LastIndex(typ, "."); i >= 0 {
+		c.fail(at, "%s %q includes a domain, so write its type, %q (Latchkey adds %s.)", field, typ, typ[i+1:], c.domain)
+		return false
+	}
+	if !namePattern.MatchString(typ) {
+		c.fail(at, "%s %q is not a lowercase type, such as %q", field, typ, "pipeline")
+		return false
+	}
+	return true
+}
+
+// readType adds the domain to a type a requirement names. bad reports a type
+// checkType refuses, even when a kind declared under it was refused too, so
+// every annotation that needs a fix is reported.
+func (c *compiler) readType(at, field, typ string) (name string, bad bool) {
+	return c.qualify(typ), !c.checkType(at, field, typ)
+}
+
+// readKinds checks a service's kinds and adds them under their full names.
+// The options belong to the descriptor, shared by the whole process, so
+// kinds are cloned before anything touches them.
 func (c *compiler) readKinds(s protoreflect.ServiceDescriptor) {
 	at := string(s.FullName())
 	for _, k := range serviceKinds(s) {
 		k = proto.Clone(k).(*latchkeyv1.Kind)
 		k.Actions = sortedActions(k.GetActions())
-		name := k.GetName()
+		name := c.qualify(k.GetName())
 		if unknown(k) {
 			c.fail(at, "kind %q has fields this SDK does not know, so upgrade the SDK", name)
 			c.refused[name] = true
 			continue
 		}
-		typ, ok := strings.CutPrefix(name, c.domain+".")
-		if !ok || !namePattern.MatchString(typ) {
-			c.fail(at, "kind %q is not %s.<type>", name, c.domain)
+		if !c.checkType(at, "kind", k.GetName()) {
 			c.refused[name] = true
 			continue
 		}
+		k.Name = name
 		bad := false
 		if len(k.GetActions()) == 0 {
 			c.fail(at, "kind %s has no actions", name)
@@ -200,9 +227,15 @@ func (c *compiler) readKinds(s protoreflect.ServiceDescriptor) {
 			bad = true
 		}
 		if p := k.GetParentKind(); p != "" {
-			if p == name {
+			switch {
+			case !c.checkType(at, "parent kind", p):
+				bad = true
+			case c.qualify(p) == name:
 				c.fail(at, "kind %s is its own parent", name)
 				bad = true
+			default:
+				p = c.qualify(p)
+				k.ParentKind = p
 			}
 			if k.GetResourceScoped() {
 				c.fail(at, "child kind %s cannot be resource scoped, since it is controlled through %s", name, p)
@@ -342,19 +375,22 @@ func (c *compiler) compileRequirement(at string, r *latchkeyv1.Requirement, in p
 		c.fail(at, "has fields this SDK does not know, so upgrade the SDK")
 		return requirement{}, false
 	}
-	req := requirement{kind: r.GetKind(), action: r.GetAction(), resolveParent: r.GetResolveParent()}
-	if req.kind == "" {
-		if firstKind == "" {
-			c.fail(at, "names no kind, and its service declares none to default to")
-		}
-		req.kind = firstKind
+	req := requirement{kind: firstKind, action: r.GetAction()}
+	var badKind, badParent bool
+	if typ := r.GetKind(); typ != "" {
+		req.kind, badKind = c.readType(at, "requirement kind", typ)
+	} else if firstKind == "" {
+		c.fail(at, "names no kind, and its service declares none to default to")
+	}
+	if typ := r.GetResolveParent(); typ != "" {
+		req.resolveParent, badParent = c.readType(at, "resolve_parent", typ)
 	}
 	k, declared := c.kinds[req.kind]
 	switch {
 	case !validAction(req.action):
 		c.fail(at, "action %v is not in the vocabulary", req.action)
-	case c.refused[req.kind]:
-		// Reported with the kind.
+	case badKind, c.refused[req.kind]:
+		// Reported above, or with the kind.
 	case req.kind != "" && !declared:
 		c.fail(at, "names kind %s, which no service declares", req.kind)
 	case declared && !slices.Contains(k.GetActions(), req.action):
@@ -368,8 +404,9 @@ func (c *compiler) compileRequirement(at string, r *latchkeyv1.Requirement, in p
 		if c.descends(req.resolveParent, root) {
 			idKind = req.resolveParent
 		}
+		// The hint is for an annotation, so it names types.
 		c.fail(at, "checks %v on child kind %s directly (check %s with resolve_parent: %s instead)",
-			req.action, req.kind, root, idKind)
+			req.action, req.kind, strings.TrimPrefix(root, c.domain+"."), strings.TrimPrefix(idKind, c.domain+"."))
 	}
 
 	idField := r.GetIdField()
@@ -387,8 +424,8 @@ func (c *compiler) compileRequirement(at string, r *latchkeyv1.Requirement, in p
 
 	if child := req.resolveParent; child != "" {
 		switch _, ok := c.kinds[child]; {
-		case c.refused[child]:
-			// Reported with the kind.
+		case badParent, c.refused[child]:
+			// Reported above, or with the kind.
 		case !ok:
 			c.fail(at, "resolve_parent names kind %s, which no service declares", child)
 		case !c.descends(child, req.kind):

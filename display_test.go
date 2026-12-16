@@ -19,7 +19,7 @@ func named(display, logo string) *latchkeyv1.Domain {
 }
 
 func TestRegistrationPushesTheDomainOption(t *testing.T) {
-	k := scoped(kind("filament.thing", read, update))
+	k := scoped(kind("thing", read, update))
 	k.DisplayName = "Thing"
 	r, err := NewRegistration("filament", "1.0.0", servicesIn(t, file{domain: named("Filament", "https://cdn.example.com/f.svg")}, thing(k)))
 	if err != nil {
@@ -40,7 +40,7 @@ func TestRegistrationPushesTheDomainOption(t *testing.T) {
 // With no option, the push leaves the display empty, which keeps what the
 // server has.
 func TestRegistrationWithoutTheDomainOption(t *testing.T) {
-	r, err := NewRegistration("filament", "1.0.0", servicesIn(t, file{}, thing(scoped(kind("filament.thing", read, update)))))
+	r, err := NewRegistration("filament", "1.0.0", servicesIn(t, file{}, thing(scoped(kind("thing", read, update)))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,9 +52,9 @@ func TestRegistrationWithoutTheDomainOption(t *testing.T) {
 // Files that agree, and files with no option beside one that has it, are
 // fine. The push does not depend on the order the services are passed in.
 func TestRegistrationReadsTheDomainOptionFromEveryFile(t *testing.T) {
-	a := servicesIn(t, file{name: "a", domain: named("Filament", "")}, thing(scoped(kind("filament.a", read, update))))
-	b := servicesIn(t, file{name: "b"}, svc{name: "T", kinds: []*latchkeyv1.Kind{scoped(kind("filament.b", read, update))}, methods: []rpc{{name: "M", requires: req(needs(update, "id"))}}})
-	c := servicesIn(t, file{name: "c", domain: named("Filament", "")}, svc{name: "U", kinds: []*latchkeyv1.Kind{scoped(kind("filament.c", read, update))}, methods: []rpc{{name: "M", requires: req(needs(update, "id"))}}})
+	a := servicesIn(t, file{name: "a", domain: named("Filament", "")}, thing(scoped(kind("a", read, update))))
+	b := servicesIn(t, file{name: "b"}, svc{name: "T", kinds: []*latchkeyv1.Kind{scoped(kind("b", read, update))}, methods: []rpc{{name: "M", requires: req(needs(update, "id"))}}})
+	c := servicesIn(t, file{name: "c", domain: named("Filament", "")}, svc{name: "U", kinds: []*latchkeyv1.Kind{scoped(kind("c", read, update))}, methods: []rpc{{name: "M", requires: req(needs(update, "id"))}}})
 	for _, order := range [][]protoreflect.ServiceDescriptor{
 		{b[0], a[0], c[0]}, {c[0], b[0], a[0]},
 	} {
@@ -86,7 +86,7 @@ func TestRegistrationRefusesTheDomainOption(t *testing.T) {
 		{name: "kind display name", kind: "Thing\t", want: `kind filament.thing display name "Thing\t"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			k := scoped(kind("filament.thing", read, update))
+			k := scoped(kind("thing", read, update))
 			k.DisplayName = tc.kind
 			_, err := NewRegistration("filament", "1.0.0", servicesIn(t, tc.f, thing(k)))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -100,8 +100,8 @@ func TestRegistrationRefusesTheDomainOption(t *testing.T) {
 }
 
 func TestRegistrationRefusesFilesThatDisagree(t *testing.T) {
-	a := servicesIn(t, file{name: "a", domain: named("Filament", "")}, thing(scoped(kind("filament.a", read, update))))
-	b := servicesIn(t, file{name: "b", domain: named("Filament 2", "")}, svc{name: "T", kinds: []*latchkeyv1.Kind{scoped(kind("filament.b", read, update))}, methods: []rpc{{name: "M", requires: req(needs(update, "id"))}}})
+	a := servicesIn(t, file{name: "a", domain: named("Filament", "")}, thing(scoped(kind("a", read, update))))
+	b := servicesIn(t, file{name: "b", domain: named("Filament 2", "")}, svc{name: "T", kinds: []*latchkeyv1.Kind{scoped(kind("b", read, update))}, methods: []rpc{{name: "M", requires: req(needs(update, "id"))}}})
 	_, err := NewRegistration("filament", "1.0.0", append(a, b...))
 	if err == nil || !strings.Contains(err.Error(), "TestRegistrationRefusesFilesThatDisagreeb.proto: the domain option differs from the one in test/v1/TestRegistrationRefusesFilesThatDisagreea.proto") {
 		t.Fatalf("err = %v", err)

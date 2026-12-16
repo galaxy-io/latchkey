@@ -41,8 +41,14 @@ descriptors in the generated files, custom options included.
 
 ## Name the domain
 
-The domain is the prefix of every kind name. The file that holds your
-services can say how people see it. The admin UI shows the display name and
+Every kind is named `domain.type`, such as `filament.pipeline`. Annotations
+write the type alone, such as `pipeline`, and Latchkey adds the domain your
+product passes to `NewRegistration`. A shared proto is annotated once, and
+each product that registers it gets its own kinds, so Filament registers
+`filament.member` and Alchemy `alchemy.member` from the same `member`. Go
+code, the API and the CLI name kinds in full.
+
+The file that holds your services can say how people see it. The admin UI shows the display name and
 logo wherever it shows your kinds, and each kind's own display name beside
 the logo.
 
@@ -57,7 +63,8 @@ option (latchkey.v1.domain) = {
 `name` is the domain your product passes to `NewRegistration`, which
 refuses any other. The rest is optional, and Latchkey invents nothing for
 what you leave out. A push that leaves a field out keeps the stored one. If
-several of your files set the option, they must all say the same thing.
+several of your files set the option, they must all say the same thing. A
+shared proto that several products register leaves it out.
 
 | Unset | The UI shows |
 | --- | --- |
@@ -80,14 +87,14 @@ of the tenant with no permission, as for GetSession.
 ```proto
 service IngestionService {
   option (latchkey.v1.kind) = {
-    name: "filament.pipeline"
+    name: "pipeline"
     display_name: "Pipeline"
     resource_scoped: true
     actions: [ACTION_READ, ACTION_CREATE, ACTION_UPDATE, ACTION_DELETE, ACTION_INVOKE]
   };
   option (latchkey.v1.kind) = {
-    name: "filament.run"
-    parent_kind: "filament.pipeline"
+    name: "run"
+    parent_kind: "pipeline"
     actions: [ACTION_READ]
   };
 
@@ -101,7 +108,7 @@ service IngestionService {
       id_field: "pipeline_id"
     };
     option (latchkey.v1.requires) = {
-      kind: "filament.connection"
+      kind: "connection"
       action: ACTION_USE
       id_field: "graph.nodes[].connection_id"
     };
@@ -109,10 +116,10 @@ service IngestionService {
 
   rpc SignalRun(SignalRunRequest) returns (SignalRunResponse) {
     option (latchkey.v1.requires) = {
-      kind: "filament.pipeline"
+      kind: "pipeline"
       action: ACTION_INVOKE
       id_field: "run_id"
-      resolve_parent: "filament.run"
+      resolve_parent: "run"
     };
   }
 }
@@ -139,13 +146,13 @@ caller sends raw config instead.
 ```proto
 rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesResponse) {
   option (latchkey.v1.requires) = {
-    kind: "filament.connection"
+    kind: "connection"
     action: ACTION_USE
     id_field: "connection_id"
     if_set: "connection_id"
   };
   option (latchkey.v1.requires) = {
-    kind: "filament.connection"
+    kind: "connection"
     action: ACTION_CREATE
     unless_set: "connection_id"
   };
@@ -157,7 +164,7 @@ rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesRespon
 `latchkey.NewRegistration` refuses annotations it cannot enforce, such as an
 RPC with none of `requires`, `public` or `authenticated`, a field path the
 request does not have, a requirement that names an undeclared kind, or a kind
-that does not start with the domain name. A test that builds the product's
+named with its domain. A test that builds the product's
 Registration, as [Register at startup](#register-at-startup) does, fails CI
 on any of them without a server.
 
@@ -205,9 +212,12 @@ is fixed.
 
 - A method has none of `requires`, `public: true` and `authenticated: true`,
   or more than one.
-- A kind is not `<domain>.<type>`, has no actions, names an action outside
-  the vocabulary, sets `retired`, or is declared twice with different
-  attributes. Declaring the same kind identically in two services is fine.
+- A kind's `name` or `parent_kind`, or a requirement's `kind` or
+  `resolve_parent`, includes a domain, such as `filament.pipeline` or
+  `acme.pipeline`, or is not a lowercase type matching `^[a-z][a-z0-9_]*$`.
+  Write the type alone, such as `pipeline`.
+- A kind has no actions, names an action outside the vocabulary, sets
+  `retired`, or is declared twice with different attributes. Declaring the same kind identically in two services is fine.
 - A child kind is resource scoped, is its own parent, names a parent no
   service declares, or sits in a parent loop.
 - A requirement has no kind and its service declares none to default to.
@@ -651,8 +661,8 @@ Latchkey, such as health checks, are passed to it to ignore.
   first. Otherwise they would land in Everyone.
 - **Routes outside Connect.** Annotations cover Connect handlers only. Wrap a
   plain HTTP route, such as Alchemy's `POST /functions/<id>/invoke`, with
-  `ic.HTTP(requirement, idFrom, handler)`. The requirement names its kind and
-  action, and `idFrom` reads the resource id from the request, or is nil for
+  `ic.HTTP(requirement, idFrom, handler)`. The requirement names its kind in
+  full, such as `alchemy.function`, and its action, and `idFrom` reads the resource id from the request, or is nil for
   `read` and `create`. It answers 401, 403, 400 or 503.
 
 ## Turning it on
