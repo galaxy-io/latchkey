@@ -153,7 +153,10 @@ export const MemberSchema: GenMessage<Member> = /*@__PURE__*/
  */
 export type Kind = Message<"latchkey.v1.Kind"> & {
   /**
-   * domain.type, e.g. "filament.pipeline".
+   * The kind's type, such as "pipeline". An annotation names the type alone
+   * and the SDK adds the product's domain, so shared protos register under
+   * whichever product uses them. Everywhere else a kind is domain.type, such
+   * as "filament.pipeline".
    *
    * @generated from field: string name = 1;
    */
@@ -182,7 +185,8 @@ export type Kind = Message<"latchkey.v1.Kind"> & {
   resourceScoped: boolean;
 
   /**
-   * For child kinds, e.g. "filament.pipeline" for "filament.run".
+   * For a child kind, its parent: "pipeline" in an annotation for "run",
+   * domain.type everywhere else.
    *
    * @generated from field: string parent_kind = 5;
    */
@@ -255,7 +259,9 @@ export const DomainSchema: GenMessage<Domain> = /*@__PURE__*/
  */
 export type Requirement = Message<"latchkey.v1.Requirement"> & {
   /**
-   * Defaults to the service's first declared kind.
+   * The type alone, such as "connection". The SDK adds the product's domain.
+   * Defaults to the service's first declared kind. A route given to the
+   * SDK's Interceptor.HTTP names it in full, such as "filament.connection".
    *
    * @generated from field: string kind = 1;
    */
@@ -276,8 +282,9 @@ export type Requirement = Message<"latchkey.v1.Requirement"> & {
   idField: string;
 
   /**
-   * Child kind whose id is in id_field. The check runs on its parent, found
-   * through the product's parent resolver.
+   * The type alone of the child kind whose id is in id_field, such as "run".
+   * The check runs on its parent, found through the product's parent
+   * resolver.
    *
    * @generated from field: string resolve_parent = 4;
    */

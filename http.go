@@ -15,8 +15,9 @@ import (
 // HTTP enforces one requirement on a plain HTTP route, such as Alchemy's
 // POST /functions/<id>/invoke. idFrom reads the resource id from the
 // request and must be nil for read and create. The requirement names its
-// kind, and takes no id_field, resolve_parent, if_set or unless_set. Denials
-// answer 401, 403, 400 or 503 as the Connect codes the Interceptor uses.
+// kind in full, as Go code does, such as alchemy.function, and takes no
+// id_field, resolve_parent, if_set or unless_set. Denials answer 401, 403,
+// 400 or 503 as the Connect codes the Interceptor uses.
 func (ic *Interceptor) HTTP(req *latchkeyv1.Requirement, idFrom func(*http.Request) string, next http.Handler) (http.Handler, error) {
 	if err := ic.checkHTTPRequirement(req, idFrom != nil); err != nil {
 		return nil, fmt.Errorf("latchkey HTTP: %w", err)

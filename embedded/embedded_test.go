@@ -107,8 +107,8 @@ func registration(t *testing.T) *latchkey.Registration {
 	t.Helper()
 	svc := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Pipelines"), Options: &descriptorpb.ServiceOptions{}}
 	proto.SetExtension(svc.Options, latchkeyv1.E_Kind, []*latchkeyv1.Kind{
-		{Name: pipeline, Actions: []latchkeyv1.Action{read, update, del}, ResourceScoped: true},
-		{Name: legacy, Actions: []latchkeyv1.Action{read}},
+		{Name: "pipeline", Actions: []latchkeyv1.Action{read, update, del}, ResourceScoped: true},
+		{Name: "legacy", Actions: []latchkeyv1.Action{read}},
 	})
 	method := func(name string, r *latchkeyv1.Requirement) *descriptorpb.MethodDescriptorProto {
 		opts := &descriptorpb.MethodOptions{}
@@ -121,7 +121,7 @@ func registration(t *testing.T) *latchkey.Registration {
 	svc.Method = []*descriptorpb.MethodDescriptorProto{
 		method("Get", &latchkeyv1.Requirement{Action: read}),
 		method("Delete", &latchkeyv1.Requirement{Action: del, IdField: "resource_id"}),
-		method("Legacy", &latchkeyv1.Requirement{Kind: legacy, Action: read}),
+		method("Legacy", &latchkeyv1.Requirement{Kind: "legacy", Action: read}),
 	}
 	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
 		Name: proto.String("product/v1/" + t.Name() + ".proto"), Package: proto.String("product.v1"), Syntax: proto.String("proto3"),

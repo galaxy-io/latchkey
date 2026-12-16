@@ -464,7 +464,10 @@ func (*Member_GroupId) isMember_Member() {}
 // RegisterDomain.
 type Kind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// domain.type, e.g. "filament.pipeline".
+	// The kind's type, such as "pipeline". An annotation names the type alone
+	// and the SDK adds the product's domain, so shared protos register under
+	// whichever product uses them. Everywhere else a kind is domain.type, such
+	// as "filament.pipeline".
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// The subset of the shared vocabulary this kind supports.
 	Actions []Action `protobuf:"varint,2,rep,packed,name=actions,proto3,enum=latchkey.v1.Action" json:"actions,omitempty"`
@@ -473,7 +476,8 @@ type Kind struct {
 	// Whether a binding may name one resource of this kind. False for child
 	// kinds, which are controlled through their parent.
 	ResourceScoped bool `protobuf:"varint,4,opt,name=resource_scoped,json=resourceScoped,proto3" json:"resource_scoped,omitempty"`
-	// For child kinds, e.g. "filament.pipeline" for "filament.run".
+	// For a child kind, its parent: "pipeline" in an annotation for "run",
+	// domain.type everywhere else.
 	ParentKind string `protobuf:"bytes,5,opt,name=parent_kind,json=parentKind,proto3" json:"parent_kind,omitempty"`
 	// Output only. True while the kind is retired.
 	Retired bool `protobuf:"varint,6,opt,name=retired,proto3" json:"retired,omitempty"`
@@ -632,15 +636,18 @@ func (x *Domain) GetLogoUrl() string {
 // declare requirements with the (latchkey.v1.requires) method option.
 type Requirement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Defaults to the service's first declared kind.
+	// The type alone, such as "connection". The SDK adds the product's domain.
+	// Defaults to the service's first declared kind. A route given to the
+	// SDK's Interceptor.HTTP names it in full, such as "filament.connection".
 	Kind   string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Action Action `protobuf:"varint,2,opt,name=action,proto3,enum=latchkey.v1.Action" json:"action,omitempty"`
 	// Field path to the resource id: "id", "connection.id",
 	// "graph.nodes[].connection_id". A repeated path ([]) expands to one
 	// requirement per element.
 	IdField string `protobuf:"bytes,3,opt,name=id_field,json=idField,proto3" json:"id_field,omitempty"`
-	// Child kind whose id is in id_field. The check runs on its parent, found
-	// through the product's parent resolver.
+	// The type alone of the child kind whose id is in id_field, such as "run".
+	// The check runs on its parent, found through the product's parent
+	// resolver.
 	ResolveParent string `protobuf:"bytes,4,opt,name=resolve_parent,json=resolveParent,proto3" json:"resolve_parent,omitempty"`
 	// Apply only when this field is set.
 	IfSet string `protobuf:"bytes,5,opt,name=if_set,json=ifSet,proto3" json:"if_set,omitempty"`
