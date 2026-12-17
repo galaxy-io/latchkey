@@ -55,13 +55,15 @@ func callerFromContext(ctx context.Context) (string, *latchkeyv1.Subject, bool) 
 A product that creates tenants tells Latchkey about each one, with the founder as its first Admin.
 
 ```go signup.go
-_, err := access.Tenants().EnsureTenant(ctx, connect.NewRequest(&latchkeyv1.EnsureTenantRequest{
+request := &latchkeyv1.EnsureTenantRequest{
     Tenant: tenantExternalID,
     FirstAdmin: &latchkeyv1.Subject{
         Type: latchkeyv1.SubjectType_SUBJECT_TYPE_USER,
         Id:   founderID,
     },
-}))
+}
+
+_, err := access.Tenants().EnsureTenant(ctx, connect.NewRequest(request))
 ```
 
 `EnsureTenant` does nothing for a tenant that exists, so it is safe to retry. When the call times out, keep the founder and retry instead of undoing the sign-up.

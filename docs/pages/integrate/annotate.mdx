@@ -95,7 +95,8 @@ That covers most services. The patterns below handle the rest.
     An RPC may carry several `requires`. All must pass, and they are answered together from one snapshot.
 
     ```proto ingestion.proto
-    rpc CreatePipelineVersion(CreatePipelineVersionRequest) returns (CreatePipelineVersionResponse) {
+    rpc CreatePipelineVersion(CreatePipelineVersionRequest)
+        returns (CreatePipelineVersionResponse) {
       option (latchkey.v1.requires) = {
         action: ACTION_UPDATE
         id_field: "pipeline_id"
@@ -138,7 +139,8 @@ That covers most services. The patterns below handle the rest.
     Some requests take an existing resource or the config for a new one. `if_set` and `unless_set` pick the check that fits.
 
     ```proto ingestion.proto
-    rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesResponse) {
+    rpc DiscoverResources(DiscoverResourcesRequest)
+        returns (DiscoverResourcesResponse) {
       option (latchkey.v1.requires) = {
         kind: "connection"
         action: ACTION_USE

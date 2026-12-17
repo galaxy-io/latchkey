@@ -19,7 +19,10 @@ Each [release](https://github.com/galaxy-io/latchkey/releases) also carries the 
 The CLI sends a bearer token from your identity provider, the same token the web app uses. `latchkey auth login` reads it from stdin, checks it against the server, and saves a context.
 
 ```sh Terminal
-latchkey auth login --server https://latchkey.example.com --tenant acme --context staging
+latchkey auth login \
+  --server https://latchkey.example.com \
+  --tenant acme \
+  --context staging
 latchkey auth status
 ```
 
