@@ -1,0 +1,175 @@
+---
+title: "Latchkey quickstart"
+sidebarTitle: "Quickstart"
+description: "Run Latchkey locally, register a kind, and watch a check go from deny to allow after you bind a role to a user on one resource."
+---
+
+In ten minutes you'll run Latchkey on your machine, ask it a question as a product would, and change the answer by granting a role.
+
+<Info>
+  **Before you start**
+
+  You need Go, Docker, `just`, jq, Node.js and pnpm. On macOS, `brew bundle` in the repository installs them.
+</Info>
+
+<Steps titleSize="h3">
+  <Step title="Start Latchkey">
+    Clone the repository, start the local token issuer and run the server.
+
+    ```sh Terminal
+    git clone https://github.com/galaxy-io/latchkey.git
+    cd latchkey
+    just infra
+    just dev
+    ```
+
+    The server listens on `localhost:8080` and the web app on `localhost:5175`. It starts with a tenant named `acme`, whose first Admin is `user:admin`, and it makes `service:filament` the owner of the `filament` domain.
+  </Step>
+
+  <Step title="Register a kind">
+    A product tells Latchkey what resources it has. In a real product the SDK does this at startup. Here you send the same call by hand, as `service:filament`.
+
+    ```sh Terminal
+    curl -s http://localhost:8080/latchkey.v1.DomainService/RegisterDomain \
+      -H "Authorization: Bearer $(just token filament)" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "domain": "filament",
+        "version": "0.1.0",
+        "kinds": [{
+          "name": "filament.pipeline",
+          "actions": ["ACTION_READ", "ACTION_CREATE", "ACTION_UPDATE", "ACTION_DELETE", "ACTION_INVOKE"],
+          "resource_scoped": true
+        }]
+      }'
+    ```
+  </Step>
+
+  <Step title="Ask before you grant anything">
+    Ask whether a user named `derek` may read pipelines, then whether he may update pipeline `orders-to-warehouse`.
+
+    <CodeGroup>
+    ```sh Read
+    curl -s http://localhost:8080/latchkey.v1.AuthorizationService/Check \
+      -H "Authorization: Bearer $(just token filament)" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "tenant": "acme",
+        "subject": {"type": "SUBJECT_TYPE_USER", "id": "derek"},
+        "kind": "filament.pipeline",
+        "action": "ACTION_READ"
+      }'
+    ```
+
+    ```sh Update
+    curl -s http://localhost:8080/latchkey.v1.AuthorizationService/Check \
+      -H "Authorization: Bearer $(just token filament)" \
+      -H 'Content-Type: application/json' \
+      -d '{
+        "tenant": "acme",
+        "subject": {"type": "SUBJECT_TYPE_USER", "id": "derek"},
+        "kind": "filament.pipeline",
+        "action": "ACTION_UPDATE",
+        "resourceId": "orders-to-warehouse"
+      }'
+    ```
+    </CodeGroup>
+
+    Read is allowed, because every tenant starts with a binding that gives everyone the Viewer role. Update is denied.
+
+    <CodeGroup>
+    ```json Read
+    {"allowed": true, "revision": "1", "bindingId": "b2ef55f0-…", "instanceRevision": "2"}
+    ```
+
+    ```json Update
+    {"revision": "1", "reason": "DENY_REASON_NO_BINDING", "instanceRevision": "2"}
+    ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Grant a role on one pipeline">
+    Create a role that can update and run pipelines, and bind it to Derek on `orders-to-warehouse` only. This takes an Admin of the tenant.
+
+    <Tabs>
+      <Tab title="CLI">
+        ```sh Terminal
+        latchkey roles create pipeline-editor \
+          --allow filament.pipeline:update \
+          --allow filament.pipeline:invoke
+        latchkey bindings add pipeline-editor user:derek filament.pipeline orders-to-warehouse
+        ```
+
+        ```text Output
+        Created role pipeline-editor at revision 2.
+        Added binding pipeline-editor for user:derek on filament.pipeline orders-to-warehouse at revision 3.
+        ```
+
+        The CLI needs an Admin's token. See [sign in with the CLI](/pages/manage/cli#signing-in).
+      </Tab>
+      <Tab title="Web app">
+        Open `localhost:5175` and sign in as `admin`. Create the role under **Roles**. Then open **Bindings** and grant it to `user:derek` on `filament.pipeline` with the id `orders-to-warehouse`.
+
+        <img className="shot" src="/images/screenshots/bindings.png" alt="The Bindings table with the new binding for Derek on one pipeline at the top" />
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Ask again">
+    Send the update check from step 3 again, then try a different pipeline.
+
+    ```json orders-to-warehouse
+    {"allowed": true, "revision": "3", "bindingId": "10021ee2-…", "instanceRevision": "2"}
+    ```
+
+    ```json def456
+    {"revision": "3", "reason": "DENY_REASON_NO_BINDING", "instanceRevision": "2"}
+    ```
+
+    The answer changed for the one pipeline you bound, and nothing else.
+  </Step>
+
+  <Step title="See why">
+    `latchkey explain` lists every binding that reaches a subject and gives the decision for one check.
+
+    ```sh Terminal
+    latchkey explain user:derek filament.pipeline update orders-to-warehouse
+    ```
+
+    ```text Output
+    > Access of user:derek in acme
+
+      Subject   known, active
+      Groups    Everyone
+      Revision  3
+
+      Role                Member             Scope
+      viewer              group:Everyone     Tenant
+      pipeline-editor     user:derek         filament.pipeline orders-to-warehouse
+
+    Allowed: update on filament.pipeline orders-to-warehouse, by pipeline-editor for user:derek.
+    ```
+  </Step>
+</Steps>
+
+When you are done, `just infra down` stops the local infrastructure.
+
+## What each step did
+
+| You did | Latchkey did |
+| --- | --- |
+| Registered a kind | Learned that `filament.pipeline` exists and which actions it supports |
+| Checked before granting | Allowed read through the default Viewer binding, and denied update |
+| Bound a role on one resource | Bumped the tenant's access revision from 1 to 3 and recorded both writes in the audit log |
+| Checked again | Allowed update on `orders-to-warehouse` only |
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Add it to your service" href="/pages/integrate/overview">
+    Let the SDK register your kinds and check every RPC for you.
+  </Card>
+  <Card title="The model" href="/pages/model/overview">
+    Kinds, actions, roles, groups and bindings in one picture.
+  </Card>
+</CardGroup>

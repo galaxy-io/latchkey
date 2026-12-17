@@ -1,0 +1,196 @@
+---
+title: "Annotate your protos for Latchkey"
+sidebarTitle: "Annotate your protos"
+description: "Declare the kinds your ConnectRPC services own and the permission each RPC needs, with Latchkey proto annotations."
+---
+
+Annotations are the only description you write. They tell Latchkey which kinds of resource your product has and which permission each RPC needs.
+
+| Annotation | Goes on | Says |
+| --- | --- | --- |
+| `kind` | A service | A kind of resource its RPCs act on |
+| `requires` | An RPC | A check the caller must pass |
+| `public` | An RPC | No caller is needed, as for sign-in |
+| `authenticated` | An RPC | Any signed-in caller of the tenant |
+| `domain` | A file | Your product's display name and logo |
+
+Every RPC carries exactly one of `requires`, `public` or `authenticated`. A product with an RPC that has none refuses to start.
+
+<Steps titleSize="h3">
+  <Step title="Add the options to your build">
+    Add the Latchkey module to `buf.yaml` and commit `buf.lock`. There is no generator to add.
+
+    ```yaml buf.yaml
+    version: v2
+    modules:
+      - path: protos
+    deps:
+      - buf.build/galaxy-io/latchkey
+    ```
+  </Step>
+
+  <Step title="Declare your kinds">
+    A service lists the kinds its RPCs act on. Write the type alone. Latchkey adds your domain, so `pipeline` becomes `filament.pipeline`.
+
+    ```proto ingestion.proto
+    service IngestionService {
+      option (latchkey.v1.kind) = {
+        name: "pipeline"
+        display_name: "Pipeline"
+        resource_scoped: true
+        actions: [
+          ACTION_READ,
+          ACTION_CREATE,
+          ACTION_UPDATE,
+          ACTION_DELETE,
+          ACTION_INVOKE
+        ]
+      };
+    }
+    ```
+
+    `resource_scoped` lets an Admin grant access to one pipeline instead of all of them.
+  </Step>
+
+  <Step title="Say what each RPC needs">
+    `read` and `create` are checked on the tenant. Every other action names the field that holds the resource id.
+
+    ```proto ingestion.proto
+    rpc GetPipeline(GetPipelineRequest) returns (GetPipelineResponse) {
+      option (latchkey.v1.requires) = {action: ACTION_READ};
+    }
+
+    rpc UpdatePipeline(UpdatePipelineRequest) returns (UpdatePipelineResponse) {
+      option (latchkey.v1.requires) = {
+        action: ACTION_UPDATE
+        id_field: "pipeline_id"
+      };
+    }
+    ```
+
+    A requirement with no `kind` uses the service's first declared kind.
+  </Step>
+
+  <Step title="Mark the RPCs that need no permission">
+    Sign-in needs no caller. A session lookup needs a caller and nothing more.
+
+    ```proto auth.proto
+    rpc SignIn(SignInRequest) returns (SignInResponse) {
+      option (latchkey.v1.public) = true;
+    }
+
+    rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
+      option (latchkey.v1.authenticated) = true;
+    }
+    ```
+  </Step>
+</Steps>
+
+That covers most services. The patterns below handle the rest.
+
+## Common patterns
+
+<Tabs>
+  <Tab title="Two checks on one RPC">
+    An RPC may carry several `requires`. All must pass, and they are answered together from one snapshot.
+
+    ```proto ingestion.proto
+    rpc CreatePipelineVersion(CreatePipelineVersionRequest)
+        returns (CreatePipelineVersionResponse) {
+      option (latchkey.v1.requires) = {
+        action: ACTION_UPDATE
+        id_field: "pipeline_id"
+      };
+      option (latchkey.v1.requires) = {
+        kind: "connection"
+        action: ACTION_USE
+        id_field: "graph.nodes[].connection_id"
+      };
+    }
+    ```
+
+    A path with `[]` checks every element of the list. Elements with an empty id are skipped, so your handler must treat an empty id as missing.
+  </Tab>
+
+  <Tab title="A child resource">
+    A run belongs to a pipeline and has no bindings of its own. Declare it with `parent_kind`, then check the parent.
+
+    ```proto ingestion.proto
+    option (latchkey.v1.kind) = {
+      name: "run"
+      parent_kind: "pipeline"
+      actions: [ACTION_READ]
+    };
+
+    rpc SignalRun(SignalRunRequest) returns (SignalRunResponse) {
+      option (latchkey.v1.requires) = {
+        kind: "pipeline"
+        action: ACTION_INVOKE
+        id_field: "run_id"
+        resolve_parent: "run"
+      };
+    }
+    ```
+
+    Your product tells the interceptor how to find a run's pipeline. See [parent resolvers](/pages/reference/sdk/interceptor#parent-resolvers).
+  </Tab>
+
+  <Tab title="Either an id or raw input">
+    Some requests take an existing resource or the config for a new one. `if_set` and `unless_set` pick the check that fits.
+
+    ```proto ingestion.proto
+    rpc DiscoverResources(DiscoverResourcesRequest)
+        returns (DiscoverResourcesResponse) {
+      option (latchkey.v1.requires) = {
+        kind: "connection"
+        action: ACTION_USE
+        id_field: "connection_id"
+        if_set: "connection_id"
+      };
+      option (latchkey.v1.requires) = {
+        kind: "connection"
+        action: ACTION_CREATE
+        unless_set: "connection_id"
+      };
+    }
+    ```
+  </Tab>
+
+  <Tab title="A name and logo">
+    The admin UI shows your product's display name and logo wherever it shows your kinds.
+
+    ```proto ingestion.proto
+    option (latchkey.v1.domain) = {
+      name: "filament"
+      display_name: "Filament"
+      logo_url: "https://cdn.example.com/filament/logo.svg"
+    };
+    ```
+
+    `name` must be the domain you register. The rest is optional.
+  </Tab>
+</Tabs>
+
+## Catch mistakes in CI
+
+`latchkey.NewRegistration` refuses annotations it cannot enforce. A test that builds your Registration fails CI on any of them, with no server running.
+
+| Mistake | Example |
+| --- | --- |
+| An RPC with no annotation | A new RPC added without `requires` |
+| A field path the request lacks | `id_field: "pipline_id"` |
+| A kind no service declares | `kind: "conection"` |
+| A kind written with its domain | `name: "filament.pipeline"` |
+
+The full list is in [registration rules](/pages/reference/sdk/registration#what-newregistration-refuses). To check a build against a running Latchkey, [dry run the push](/pages/reference/cli#registering-kinds).
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Register your kinds" href="/pages/integrate/register">
+    Build the Registration at startup.
+  </Card>
+  <Card title="Annotation reference" href="/pages/reference/annotations">
+    Every field of every annotation.
+  </Card>
+</CardGroup>

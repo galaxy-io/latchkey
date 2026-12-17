@@ -1,0 +1,114 @@
+---
+title: "Add authorization to your ConnectRPC services with Latchkey"
+sidebarTitle: "Welcome"
+description: "Latchkey is open source authorization for ConnectRPC services by Galaxy. Describe your resources in proto annotations and get roles, groups and bindings checked before every RPC."
+---
+
+Latchkey answers one question before an RPC reaches its handler. May this subject do this action on this resource? You describe your resources in proto annotations. Latchkey holds the roles, groups and bindings, and returns allow or deny.
+
+<div className="gx-flow" role="img" aria-label="A request reaches your service, the Latchkey interceptor asks Latchkey, and the handler runs only on allow">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">A caller</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Derek</div><div className="gx-node-sub">calls UpdatePipeline on one pipeline</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Your service</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Latchkey interceptor</div><div className="gx-node-sub">may derek update this pipeline?</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">The answer</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Allow</div><div className="gx-node-sub">the handler runs</div></div>
+      <div className="gx-node"><div className="gx-node-title">Deny</div><div className="gx-node-sub">permission denied</div></div>
+    </div>
+  </div>
+</div>
+
+## Where to start
+
+<CardGroup cols={1}>
+  <Card href="/pages/integrate/overview">
+    <span className="card-kicker">I build a product</span>
+    <span className="card-name">Add it to your service</span>
+    Annotate your protos, install one interceptor and roll out from shadow to enforcing.
+  </Card>
+  <Card href="/pages/manage/cli">
+    <span className="card-kicker">I am an Admin</span>
+    <span className="card-name">Manage access</span>
+    Create roles, group people and bind them across a tenant or on one resource.
+  </Card>
+  <Card href="/pages/deploy/overview">
+    <span className="card-kicker">I run it</span>
+    <span className="card-name">Deploy</span>
+    Run one shared service on Postgres, or embed it in a single Go product.
+  </Card>
+</CardGroup>
+
+## What you get
+
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">One model for every product</div>
+    <p>Roles, groups and bindings work the same across each service that registers, as they do for Filament and Alchemy.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Checks before the handler</div>
+    <p>A Connect interceptor checks each RPC from its annotation. Your handlers never evaluate policy.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Roles that fit</div>
+    <p>Built-in Admin, Creator and Viewer, plus custom roles each tenant defines.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Tenant-wide or one resource</div>
+    <p>Bind a role to a user, a group or a service, across the tenant or on a single pipeline.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Deny by default</div>
+    <p>Errors, timeouts and a missing annotation all deny. Nothing allows on failure.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Service or embedded</div>
+    <p>Share one instance across products, or run it inside one Go binary with nothing else to deploy.</p>
+  </div>
+</div>
+
+## What an Admin sees
+
+An Admin manages every role, group and binding from the [web app](/pages/manage/web), the [CLI](/pages/manage/cli) or the API.
+
+<img className="shot" src="/images/screenshots/access.png" alt="The Latchkey web app showing who can act on each Filament kind, and through which role" />
+
+## What it leaves out
+
+| Not included | What happens instead |
+| --- | --- |
+| Identity | Users and services come from your identity provider. Latchkey verifies their tokens and stores no passwords |
+| Row-level security | Read covers the whole tenant, and list results are never filtered |
+| Project scope | Scope is the tenant or one resource. A project scope can be added later as a new kind of scope |
+| A policy language | The model is fixed and evaluated in Go |
+
+<Warning>
+  Latchkey is in early development. APIs, the Helm chart and the database schema may change between releases before v1.0.0, so pin a version and read the release notes before you upgrade.
+</Warning>
+
+## Start here
+
+<CardGroup cols={2}>
+  <Card href="/pages/get-started/quickstart">
+    <span className="card-kicker">10 minutes</span>
+    <span className="card-name">Quickstart</span>
+    Run Latchkey locally, grant a role and watch a check go from deny to allow.
+  </Card>
+  <Card href="/pages/model/overview">
+    <span className="card-kicker">5 minute read</span>
+    <span className="card-name">The model</span>
+    Kinds, actions, roles, groups and bindings in one picture.
+  </Card>
+</CardGroup>

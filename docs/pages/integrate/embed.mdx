@@ -1,0 +1,117 @@
+---
+title: "Embed Latchkey in your product"
+sidebarTitle: "Embed Latchkey"
+description: "Run Latchkey in process with the embedded package, on SQLite or Postgres, with no service to deploy and no network call."
+---
+
+In embedded mode your product runs Latchkey itself, from the `embedded` package. There is no service to deploy and no network call. A check is a function call answered from memory.
+
+<Steps titleSize="h3">
+  <Step title="Open a store">
+    Use SQLite for a single process, or Postgres as the `latchkey_app` role.
+
+    ```go main.go
+    store, err := sqlite.Open(filepath.Join(dataDir, "latchkey.db"))
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Step>
+
+  <Step title="Start Latchkey">
+    `New` refuses a schema that is behind this build. `Run` keeps the snapshot current.
+
+    ```go main.go
+    lk, err := embedded.New(ctx, store, reg.Domain(), authenticator)
+    if err != nil {
+        log.Fatal(err)
+    }
+    go lk.Run(ctx)
+    go reg.PushUntilDone(ctx, lk)
+    ```
+  </Step>
+
+  <Step title="Mount the management API">
+    The admin UI and the CLI talk to this, behind your own authenticator.
+
+    ```go main.go
+    lk.Mount(mux)
+    ```
+  </Step>
+
+  <Step title="Build the interceptor">
+    The same interceptor as service mode, asking `lk` instead of the network.
+
+    ```go main.go
+    ic, err := reg.Interceptor(latchkey.ModeEmbedded, lk, callerFromContext,
+        latchkey.WithPurger(lk),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+    go ic.Run(ctx)
+    ```
+  </Step>
+</Steps>
+
+From here, [mount your services](/pages/integrate/enforce) through `latchkey.Handle` as in service mode.
+
+## Purge with the delete on Postgres
+
+On Postgres, Latchkey's tables live in their own `latchkey` schema in your database. Your product can remove a deleted resource's bindings in the same transaction as the delete, so the two commit or roll back together.
+
+<Steps titleSize="h3">
+  <Step title="Grant the purger role once">
+    ```sql grant.sql
+    GRANT latchkey_purger TO filament_app;
+    ```
+  </Step>
+
+  <Step title="Name your login role">
+    ```go main.go
+    store, err := postgres.Open(ctx, latchkeyAppDSN)
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    lk, err := embedded.New(ctx, store, reg.Domain(), authenticator,
+        embedded.WithDBRole("filament_app"),
+    )
+    ```
+  </Step>
+
+  <Step title="Purge last in your delete">
+    ```go delete.go
+    tx, err := pool.Begin(ctx)
+    if err != nil {
+        return err
+    }
+    defer tx.Rollback(context.WithoutCancel(ctx))
+
+    if err := deletePipeline(ctx, tx, id); err != nil {
+        return err
+    }
+
+    _, err = postgres.PurgeResource(ctx, tx, tenant, "filament.pipeline", id)
+    if err != nil {
+        return err
+    }
+    return tx.Commit(ctx)
+    ```
+
+    The purge locks the tenant's revision until the commit, so keep it last.
+  </Step>
+</Steps>
+
+On SQLite the purge cannot share the delete's transaction. The interceptor purges after the delete instead.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Embedded mode reference" href="/pages/reference/sdk/embedded">
+    What the embedded product may do, and the purge rules.
+  </Card>
+  <Card title="Service or embedded" href="/pages/deploy/overview">
+    How the two modes compare.
+  </Card>
+</CardGroup>

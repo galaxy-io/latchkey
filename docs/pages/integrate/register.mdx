@@ -1,0 +1,117 @@
+---
+title: "Register your kinds with Latchkey"
+sidebarTitle: "Register your kinds"
+description: "Build a Latchkey Registration from your annotated ConnectRPC services at startup, and learn how pushes and retirement work."
+---
+
+At startup your product builds a Registration from its annotated services. The Registration checks every annotation once, and it is what pushes your kinds to Latchkey. Latchkey never pulls.
+
+```go main.go
+services := []protoreflect.ServiceDescriptor{
+    ingestionv1.File_ingestion_v1_service_proto.Services().ByName("IngestionService"),
+    metricsv1.File_metrics_v1_metrics_proto.Services().ByName("MetricsService"),
+    authv1.File_auth_v1_service_proto.Services().ByName("AuthService"),
+}
+
+reg, err := latchkey.NewRegistration("filament", version, services)
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+| Argument | Is |
+| --- | --- |
+| `"filament"` | Your domain. Each product registers one |
+| `version` | The semver of this build, such as `1.4.2` |
+| `services` | Every service your product mounts. Nothing is scanned |
+
+The error lists every problem at once. Refuse to start on it, since a product with wrong annotations cannot be enforced.
+
+<Note>
+  The SDK is the module's root package, `github.com/galaxy-io/latchkey`.
+</Note>
+
+## How kinds reach Latchkey
+
+The [next step](/pages/integrate/enforce) starts the push with `access.Run`. It sends your kinds with `RegisterDomain` and retries until Latchkey accepts them.
+
+<div className="gx-flow" role="img" aria-label="Your annotated protos become a Registration, which pushes your kinds to Latchkey">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">In your protos</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Annotations</div><div className="gx-node-sub">kinds and requirements</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">At startup</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Registration</div><div className="gx-node-sub">checks every annotation</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">In Latchkey</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Your kinds</div><div className="gx-node-sub">stored by version</div></div>
+    </div>
+  </div>
+</div>
+
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">Ordered by version</div>
+    <p>Latchkey keeps the newest version it has seen. A push from an older version changes nothing, so old pods restarting during a rollout can't flip a kind back.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Only adds</div>
+    <p>A push can add kinds and actions and change a kind's attributes. Removing one is a separate, explicit step.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Free when nothing changed</div>
+    <p>An unchanged push writes nothing, so pushing on every boot costs nothing.</p>
+  </div>
+</div>
+
+## Wait for the first push
+
+Until Latchkey has your kinds, every check denies. Wire readiness into your probe so traffic waits.
+
+```go main.go
+mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+    if err := access.Ready(); err != nil {
+        http.Error(w, err.Error(), http.StatusServiceUnavailable)
+        return
+    }
+    w.WriteHeader(http.StatusOK)
+})
+```
+
+A failed push never crashes your product. It is logged and retried.
+
+## Retire a kind or an action
+
+Removing a kind or an action is explicit, so a typo can never drop one.
+
+```go main.go
+reg, err := latchkey.NewRegistration("filament", version, services,
+    latchkey.WithRetiredKinds("filament.legacy_job"),
+)
+```
+
+Latchkey refuses the retirement while a role or a binding still names the kind. The push then fails with `FAILED_PRECONDITION` and your product stays unready until an Admin removes them.
+
+<Tip>
+  Retire a kind or an action in the release after the one that stops using it. Old pods still serving during the rollout then see no errors.
+</Tip>
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Enforce with the interceptor" href="/pages/integrate/enforce">
+    Check every RPC before its handler.
+  </Card>
+  <Card title="Registration rules" href="/pages/reference/sdk/registration">
+    Everything a Registration and a push refuse.
+  </Card>
+</CardGroup>

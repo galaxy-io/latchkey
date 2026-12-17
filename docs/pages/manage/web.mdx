@@ -1,0 +1,109 @@
+---
+title: "The Latchkey web app"
+sidebarTitle: "Web app"
+description: "A tour of the Latchkey admin web app, where a tenant Admin sees who can do what, grants access, checks a decision and reads the audit log."
+---
+
+Latchkey ships an admin web app. Anyone who signs in can open it, but only an Admin of the tenant can read or change its roles, bindings, groups, members and audit log.
+
+<img className="shot" src="/images/screenshots/access.png" alt="The Access page, a tree from the Filament domain to its kinds, the roles on each kind and the members bound to them" />
+
+Everything here is also in the [CLI](/pages/manage/cli) and the API. The examples follow one tenant, Acme, which runs Filament.
+
+## See who can do what
+
+**Access** is the page the app opens to. It drills from each domain to its kinds, the roles that act on each kind, and the members bound to them.
+
+| Part | Shows |
+| --- | --- |
+| By domain | Who can act on each kind, and where each binding applies |
+| By member | The same bindings, starting from each person, group or service |
+| Shape | Bindings counted by scope, by holder and by role. Select one to narrow the tree |
+| Audit | The latest changes, below the tree |
+
+## Grant access
+
+**Bindings** lists every binding. **Grant access** takes a member, a scope and a role.
+
+<img className="shot" src="/images/screenshots/grant-access.png" alt="The Grant access dialog with a member, a resource scope of one pipeline and a role selected" />
+
+<Steps titleSize="h3">
+  <Step title="Pick a member">
+    A person, a group or a service account.
+  </Step>
+  <Step title="Pick a scope">
+    The whole tenant, or one resource by its kind and id.
+  </Step>
+  <Step title="Pick a role">
+    A built-in role or one of your own.
+  </Step>
+</Steps>
+
+<img className="shot" src="/images/screenshots/bindings.png" alt="The Bindings table with each member, role, scope and who granted it" />
+
+Select a binding to see what it grants on each kind, add the same role on another resource, or remove it.
+
+## Check a decision
+
+Open a member to see every binding that reaches them, directly or through a group. **Check access** answers one question and names the binding behind the answer.
+
+<Tabs>
+  <Tab title="Allowed">
+    <img className="shot" src="/images/screenshots/check-allowed.png" alt="A member drawer where a check for update on one pipeline is allowed through the pipeline-editor role" />
+  </Tab>
+  <Tab title="Denied">
+    <img className="shot" src="/images/screenshots/check-denied.png" alt="A member drawer where a check for delete on one pipeline is denied because no binding grants it" />
+  </Tab>
+</Tabs>
+
+This is the same answer [explain](/pages/manage/explain) gives in the CLI.
+
+## Manage roles
+
+**Roles** lists the three built-in roles and your custom ones. Open a role to see its permissions and every binding that uses it.
+
+<img className="shot" src="/images/screenshots/role-detail.png" alt="A custom role drawer listing its permissions on the Pipeline kind and its one binding" />
+
+## Manage members and groups
+
+**Members** has a card for every user and service account. **Groups** has a card for every group with the people in it.
+
+<img className="shot" src="/images/screenshots/members.png" alt="The Members page with a card for each user and service account" />
+
+| You can | Where |
+| --- | --- |
+| Add a subject by its IdP id | Members |
+| Edit a name or email, or deactivate a subject | Members, for subjects not synced from the directory |
+| Create and delete manual groups, and edit their members | Groups |
+| See directory groups | Groups, read only |
+
+<img className="shot" src="/images/screenshots/group-detail.png" alt="A group drawer listing its members and the role bound to the group" />
+
+## See what kinds exist
+
+**Kinds** lists what each product registered. Nothing here is edited by hand, since kinds come from each product's [annotations](/pages/integrate/annotate).
+
+<img className="shot" src="/images/screenshots/kinds.png" alt="The Kinds page listing each kind with its actions, how it can be scoped and its status" />
+
+## Read the audit log
+
+**Audit** lists every change, newest first. Each row says what changed in one sentence. Filter by actor, type or timeframe, and open an entry to see the change as a diff.
+
+<img className="shot" src="/images/screenshots/audit.png" alt="The Audit page with one row for each change, its revision, time and a sentence describing it" />
+
+## Signing in
+
+The web app signs in the same way the API does. Standalone, that is an OIDC login with your identity provider. In Galaxy Cloud you reach it through the cloud shell, which owns the account and sign-out.
+
+Locally, `just dev` runs the server and the web app together at `localhost:5175`. Sign in as `admin`, the first Admin of the `acme` tenant.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Explain a decision" href="/pages/manage/explain">
+    Ask why, from the CLI.
+  </Card>
+  <Card title="How the admin UI works" href="/pages/internals/admin-ui">
+    Sign-in, tokens and how it is served.
+  </Card>
+</CardGroup>

@@ -1,0 +1,96 @@
+---
+title: "Set up the Latchkey database"
+sidebarTitle: "Database"
+description: "Latchkey keeps its tables in their own schema behind their own Postgres roles. Set it up on Postgres or SQLite."
+---
+
+Latchkey keeps its tables in their own `latchkey` schema behind their own Postgres roles, in both modes. Product code can't read or write them.
+
+## The three roles
+
+| Role | Login | Used by | May |
+| --- | --- | --- | --- |
+| `latchkey_owner` | Yes | Migrations and audit pruning | Own the schema and every object in it |
+| `latchkey_app` | Yes | The running server | Read and write policy tables, and insert into the audit log. No update or delete on the log, and no DDL |
+| `latchkey_purger` | No | Each product role that shares the database, such as `filament_app` | Execute `latchkey.purge_resource` and nothing else |
+
+## Create the roles and schema
+
+Create the roles and the schema before the first migration. The release ships a script that does it.
+
+```sh Terminal
+psql "$ADMIN_DSN" -f datastore/postgres/install.sql
+```
+
+Terraform or a DBA runbook works as well, if it creates exactly this.
+
+| Object | Needs |
+| --- | --- |
+| `latchkey_owner` | `LOGIN` and `search_path` set to `latchkey` |
+| `latchkey_app` | `LOGIN` and `search_path` set to `latchkey` |
+| `latchkey_purger` | `NOLOGIN` |
+| Schema `latchkey` | Owned by `latchkey_owner` |
+
+The names are fixed, since the migrations grant to them by name.
+
+### Privileges the install needs
+
+Run it as a superuser or as a role with `CREATEROLE` that owns the database. On Postgres 16 and later such a role must hold `latchkey_owner` to create a schema that role owns, so `install.sql` grants it for that one statement and revokes it after.
+
+Latchkey's roles also need `CONNECT` on the database, which Postgres gives everyone unless you revoke it.
+
+## Migrations
+
+| Where | How migrations run |
+| --- | --- |
+| Helm | A Job runs `server -migrate` with owner credentials before every install and upgrade |
+| Docker Compose and other simple installs | Give the process owner credentials and migrate at startup |
+| Embedded on Postgres | Your own migration step calls `postgres.Migrate(ctx, ownerDB)`, never at boot |
+| Embedded on SQLite | Your product calls `Migrate` at startup, since it owns the file |
+
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">The owner migrates</div>
+    <p>Every run checks that it connects as <code>latchkey_owner</code> and that the role owns the schema, and refuses otherwise. A Postgres advisory lock keeps two runners from racing.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">The server checks the version</div>
+    <p>The runtime refuses to start if the schema is behind the version it expects. A newer schema is fine.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Rollback works</div>
+    <p>Every migration stays compatible with the previous release, so old replicas keep running during an upgrade and <code>helm rollback</code> works.</p>
+  </div>
+</div>
+
+## SQLite
+
+Embedded mode ships a SQLite store for products that run in one process, as standalone Filament does.
+
+| Topic | On SQLite |
+| --- | --- |
+| Where the data lives | Its own file, `latchkey.db`, next to your product's |
+| The boundary | The separate file and the package API, since SQLite has no schemas or roles |
+| Cleanup after a delete | The interceptor purges after the delete commits. It cannot share the transaction |
+| Audit log | Refuses updates. Pruning deletes rows older than the retention |
+
+A leftover binding never grants anything as long as resource ids are not reused.
+
+## What the boundary protects
+
+Product code cannot read or write Latchkey's tables. They live in their own schema behind their own roles, runtime code holds no DDL rights, and the audit log only accepts inserts, partitions included.
+
+The one crossing, `purge_resource()`, refuses a kind that does not belong to the calling product's database role, the one the product names with `embedded.WithDBRole`. The roles are listed above.
+
+`NOTIFY` is only a hint. Postgres has no privileges on notification channels, so any role could send one on the `latchkey` channel. Replicas treat a notification as a prompt to read the access revision, which only Latchkey roles can write, and reload from the tables only if it has moved. A forged notification costs at most one revision read.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Kubernetes" href="/pages/deploy/kubernetes">
+    Install the chart, which runs the migration job.
+  </Card>
+  <Card title="Security model" href="/pages/internals/security">
+    The rest of the security model.
+  </Card>
+</CardGroup>

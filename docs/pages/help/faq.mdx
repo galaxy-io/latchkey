@@ -1,0 +1,91 @@
+---
+title: "Latchkey frequently asked questions"
+sidebarTitle: "FAQ"
+description: "Short answers about Latchkey, covering what it is, how it compares with a policy engine, roles and bindings, performance, failure and deployment."
+---
+
+## About Latchkey
+
+<AccordionGroup>
+  <Accordion title="What is Latchkey?">
+    Open source authorization for ConnectRPC services. Before an RPC reaches its handler, it answers whether this subject may do this action on this resource.
+  </Accordion>
+  <Accordion title="Is it authentication too?">
+    No. Users and services come from your identity provider. Latchkey verifies their tokens and stores no passwords.
+  </Accordion>
+  <Accordion title="Is there a policy language?">
+    No. The model is fixed, with roles, groups and bindings, and it is evaluated in Go. You describe your resources in proto annotations.
+  </Accordion>
+  <Accordion title="Does it only work with ConnectRPC?">
+    The SDK enforces through a Connect interceptor and reads proto annotations. Routes outside Connect are wrapped with the interceptor's HTTP helper. See [enforce with the interceptor](/pages/integrate/enforce).
+  </Accordion>
+  <Accordion title="Is it open source?">
+    Yes, under Apache 2.0.
+  </Accordion>
+  <Accordion title="Is it ready for production?">
+    It is in early development. APIs, the Helm chart and the database schema may change before v1.0.0, so pin a version and read the release notes before you upgrade.
+  </Accordion>
+</AccordionGroup>
+
+## The model
+
+<AccordionGroup>
+  <Accordion title="What roles come built in?">
+    Admin, Creator and Viewer. Each tenant can add custom roles. See [roles](/pages/model/roles).
+  </Accordion>
+  <Accordion title="Can I grant access to one resource?">
+    Yes. A binding can cover the whole tenant or one resource of one kind, such as a single pipeline. See [bindings and scope](/pages/model/bindings-and-scope).
+  </Accordion>
+  <Accordion title="Can I hide some resources from a user?">
+    Not yet. Read covers the whole tenant, and list results are never filtered.
+  </Accordion>
+  <Accordion title="Why can every new user read everything?">
+    Each tenant starts with a binding that gives the Everyone group the Viewer role. Remove it to grant read explicitly.
+  </Accordion>
+  <Accordion title="Can groups contain groups?">
+    No. A group is a flat set of subjects.
+  </Accordion>
+  <Accordion title="Do service accounts get the default read access?">
+    No. Services are never in Everyone, so a service has only what it is bound to.
+  </Accordion>
+</AccordionGroup>
+
+## Deploying
+
+<AccordionGroup>
+  <Accordion title="Do I have to run another service?">
+    No. You can embed Latchkey in a single Go product, on SQLite or Postgres. See [embed Latchkey](/pages/integrate/embed).
+  </Accordion>
+  <Accordion title="What database does it need?">
+    Postgres 15 or later in service mode. Embedded, it runs on SQLite or Postgres.
+  </Accordion>
+  <Accordion title="Does every check hit the database?">
+    No. Every check is answered from an in-memory snapshot. See the [architecture](/pages/internals/architecture).
+  </Accordion>
+  <Accordion title="How fast does a revoke take effect?">
+    A write reaches every replica through a Postgres notification, with a poll every few seconds as a backstop. A caller that must see its own write passes the revision the write returned.
+  </Accordion>
+  <Accordion title="What happens if Latchkey is down?">
+    Callers deny. Nothing allows on failure. See [failure behavior](/pages/internals/failure-behavior).
+  </Accordion>
+  <Accordion title="Can I try it without enforcing anything?">
+    Yes. Shadow mode evaluates and logs every request and allows them all. See [roll out](/pages/integrate/roll-out).
+  </Accordion>
+</AccordionGroup>
+
+## Managing access
+
+<AccordionGroup>
+  <Accordion title="How do I find out why someone was denied?">
+    Run `latchkey explain` with the subject, the kind and the action. See [explain a decision](/pages/manage/explain).
+  </Accordion>
+  <Accordion title="Is every change recorded?">
+    Yes. Every management write lands in the [audit log](/pages/manage/audit) with its actor and the state before and after.
+  </Accordion>
+  <Accordion title="Can I lock myself out?">
+    Latchkey refuses a management write that would leave a tenant with no active Admin. If a directory deactivates the last one, an operator can bind a new Admin.
+  </Accordion>
+  <Accordion title="Where do users and groups come from?">
+    From your identity provider, through [directory sync](/pages/manage/directory-sync). A user can also appear just in time on their first check.
+  </Accordion>
+</AccordionGroup>

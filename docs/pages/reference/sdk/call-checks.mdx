@@ -1,0 +1,56 @@
+---
+title: "Latchkey call check reference"
+sidebarTitle: "Call checks"
+description: "Rules for CallCheckService, ic.AllowedCalls and ic.Allowed, the Latchkey calls a UI or a handler uses to ask what a caller may do."
+---
+
+A UI asks what its caller may do with `CallCheckService`. A handler asks with `ic.AllowedCalls` or `ic.Allowed`. This page is the detail behind [check access from your UI](/pages/integrate/check-access).
+
+## What the answer covers
+
+- An action is allowed only when every call it makes is. Name each RPC the action leads to, such as a form's validation before its save, or the action can show and then fail.
+- A call the interceptor would refuse for its request, such as one with an empty id, a child whose parent cannot be found or more than 1,000 checks, is `false`.
+- A check a handler makes itself, with `ic.Allowed`, is not part of the answer. An action guarded that way can show and then be refused.
+- `public` calls are allowed, and `authenticated` ones for any caller.
+
+## By mode
+
+| `LATCHKEY_MODE` | Answer | `enforced` |
+| --- | --- | --- |
+| `off` or `shadow` | Every call is allowed and Latchkey is not asked | False |
+| `remote` or `embedded` | Every call's checks go in one `CheckBatch`, each check once | True |
+
+No answer comes from the decision cache, so all of them come from one snapshot.
+
+## How fresh the answer is
+
+- `useCanCall` returns `undefined` until the answer is known. Hide an action only on `false`, so a slow answer hides nothing. A page that suspends uses `useSuspenseQuery` the same way.
+- A role change shows within a minute on an open page. Mount and window focus refetch too, once the answer is older than the query client's `staleTime`. Until then the server still decides every real call.
+
+## Errors
+
+| Situation | Code |
+| --- | --- |
+| A method the registration does not know | `INVALID_ARGUMENT` in every mode |
+| A request that is not the method's input type | `INVALID_ARGUMENT` in every mode |
+| More than 1,000 calls | `INVALID_ARGUMENT` in every mode |
+| Calls that together need more than 1,000 checks, counted before any parent is resolved | `INVALID_ARGUMENT` where access is enforced |
+| No caller, unless every call is `public` | `UNAUTHENTICATED` |
+| An answer Latchkey could not give | `UNAVAILABLE` |
+
+## Asking inside a handler
+
+- Each check gets one answer, in order. A deny is `false`, not an error.
+- A resource id may name a resource that is not saved yet. When the handler mints the id itself, no binding names it yet, so only a tenant-wide binding allows it.
+- Neither `Allowed` nor `AllowedCalls` logs, so in `shadow` a gate built on them does not show in the decision log.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Check access from your UI" href="/pages/integrate/check-access">
+    The four steps.
+  </Card>
+  <Card title="Interceptor" href="/pages/reference/sdk/interceptor">
+    How each request is checked.
+  </Card>
+</CardGroup>

@@ -1,0 +1,80 @@
+---
+title: "The Latchkey authorization model"
+sidebarTitle: "Overview"
+description: "The whole Latchkey model in one picture. A binding gives a subject or a group a role at a scope, and a role holds actions on kinds."
+---
+
+Deny is the default. A request is allowed only when a binding gives the caller a role that holds the exact kind and action the request needs, at a scope that covers the resource.
+
+<div className="gx-flow" role="img" aria-label="A binding joins a subject or group to a role at a scope, and the role holds actions on kinds">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Who</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Subject or group</div><div className="gx-node-sub">user derek, group data-eng</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">The grant</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Binding</div><div className="gx-node-sub">the only thing that grants access</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">What and where</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Role</div><div className="gx-node-sub">update and invoke on pipelines</div></div>
+      <div className="gx-node"><div className="gx-node-title">Scope</div><div className="gx-node-sub">the tenant, or one pipeline</div></div>
+    </div>
+  </div>
+</div>
+
+## Main concepts
+
+<CardGroup cols={2}>
+  <Card href="/pages/model/kinds-and-actions">
+    <span className="card-kicker">What can be protected</span>
+    <span className="card-name">Kinds and actions</span>
+    A kind is a type of resource a product registers. Six actions cover everything done to one.
+  </Card>
+  <Card href="/pages/model/roles">
+    <span className="card-kicker">What a grant holds</span>
+    <span className="card-name">Roles</span>
+    A named set of kind and action pairs. Three are built in, and each tenant adds its own.
+  </Card>
+  <Card href="/pages/model/subjects-and-groups">
+    <span className="card-kicker">Who is asking</span>
+    <span className="card-name">Subjects and groups</span>
+    Users and services, and the groups that hold them.
+  </Card>
+  <Card href="/pages/model/bindings-and-scope">
+    <span className="card-kicker">Who gets what, where</span>
+    <span className="card-name">Bindings and scope</span>
+    A binding gives a role to a subject or a group, across the tenant or on one resource.
+  </Card>
+</CardGroup>
+
+## Glossary
+
+| Concept | What it is | Example |
+| --- | --- | --- |
+| Kind | A domain and a resource type, written `domain.type` | `filament.pipeline` |
+| Action | One fixed vocabulary shared by every product | `read`, `update`, `invoke` |
+| Role | A named set of kind and action pairs | Pipeline editor |
+| Subject | A user or a service | `user:derek`, `service:ci-deployer` |
+| Group | A flat set of subjects | `data-eng` |
+| Scope | The whole tenant, or one resource of one kind | `filament.pipeline/orders-to-warehouse` |
+| Binding | Gives a role to a subject or group at a scope | `derek` → Pipeline editor → `orders-to-warehouse` |
+| Tenant | One customer's roles, groups, bindings and subjects, kept apart from every other tenant's | `acme` |
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="How a check decides" href="/pages/model/how-a-check-decides">
+    The steps from a request to allow or deny, with a worked example.
+  </Card>
+  <Card title="Quickstart" href="/pages/get-started/quickstart">
+    See the model answer real checks on your machine.
+  </Card>
+</CardGroup>

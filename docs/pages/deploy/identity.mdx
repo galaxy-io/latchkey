@@ -1,0 +1,52 @@
+---
+title: "Where users, groups and services come from"
+sidebarTitle: "Identity"
+description: "Latchkey stores no passwords. Users and groups arrive from your identity provider and services from a token issuer."
+---
+
+Latchkey stores no passwords and signs nobody in. Two things connect it to your identity provider.
+
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">Tokens say who is calling</div>
+    <p>Latchkey verifies each bearer token against your issuer's keys. Set the issuer, the audience and the tenant claim in <a href="/pages/deploy/configuration#server">configuration</a>.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">The directory says who exists</div>
+    <p>Users and groups reach Latchkey ahead of time, so an Admin can bind them before they first sign in.</p>
+  </div>
+</div>
+
+## How subjects arrive
+
+| Source | Brings | How |
+| --- | --- | --- |
+| Directory sync | Users, groups and memberships | Your directory owner calls [`DirectoryService`](/pages/manage/directory-sync) |
+| Just in time | Users | A user is saved the first time a check names them |
+| By hand | Users and services | An Admin adds a subject by its id |
+
+In Galaxy Cloud the directory owner is the Management Service, which takes SCIM from the IdP itself.
+
+## Two issuers
+
+| Issuer | Signs tokens for | Variable |
+| --- | --- | --- |
+| Your identity provider | People, in the admin UI and the CLI | `LATCHKEY_OIDC_ISSUER` |
+| A service issuer, the cluster's OIDC issuer in Kubernetes | Products and other services | `LATCHKEY_SERVICE_ISSUER` |
+
+The two must differ. See the [security model](/pages/internals/security#caller-authentication) for how each token is verified.
+
+<Note>
+  A SCIM 2.0 endpoint for standalone installs is planned, at `/scim/v2/Users` and `/scim/v2/Groups` on the same HTTP server.
+</Note>
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Sync from your IdP" href="/pages/manage/directory-sync">
+    Send users and groups to Latchkey.
+  </Card>
+  <Card title="Security model" href="/pages/internals/security">
+    How callers are authenticated.
+  </Card>
+</CardGroup>

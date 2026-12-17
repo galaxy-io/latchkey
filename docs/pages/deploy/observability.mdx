@@ -1,0 +1,75 @@
+---
+title: "Monitor Latchkey with health probes, metrics and traces"
+sidebarTitle: "Observability"
+description: "The health probes, OpenTelemetry metrics and traces the Latchkey server and SDK export."
+---
+
+Latchkey answers the Kubernetes health probes and exports metrics and traces through OpenTelemetry, from the server and from the SDK inside your product.
+
+## Health probes
+
+The server answers the Kubernetes probes on its API port.
+
+| Path | Answers 200 when |
+| --- | --- |
+| `/livez` | The process is running |
+| `/startupz` | The snapshot is loaded and the listener is open |
+| `/readyz` | Started, and not shutting down |
+
+Readiness does not check the database. Replicas answer from their snapshot, so a database outage would otherwise pull every replica out of service at once. The [revision rule](/pages/internals/architecture) handles an outage instead.
+
+On `SIGTERM` the server fails readiness, keeps serving for 5 seconds while Kubernetes stops routing to it, then waits up to 10 seconds for requests in flight. A second signal exits at once.
+
+## Metrics and traces
+
+The server records these through the OpenTelemetry API.
+
+| Metric | What it measures | Attributes |
+| --- | --- | --- |
+| `latchkey.server.check.duration` | Seconds a `Check` or `CheckBatch` call took in its handler. A call refused at authentication or by its access rule is counted in `check.errors` and not timed. | None |
+| `latchkey.server.check.decisions` | Decisions made | `kind`, `action`, `allowed` |
+| `latchkey.server.check.errors` | `Check` and `CheckBatch` calls that failed, or that denied because a requested revision never arrived or the tenant is not provisioned | `caller`, `reason` |
+| `latchkey.server.snapshot.reload.duration` | Seconds a snapshot load from the database took | `scope`, one of `full`, `tenant` or `kinds` |
+| `latchkey.server.snapshot.changes` | Changes made through other replicas that this one picked up | `source`, one of `notify`, `poll` or `resync` |
+| `latchkey.server.snapshot.age` | Seconds since the least recently confirmed tenant was confirmed against the database | None |
+| `latchkey.server.snapshot.tenants` | Tenants the snapshot holds | None |
+| `latchkey.server.jit.subjects` | Just-in-time users saved for the first time | None |
+
+No metric has a tenant attribute, so the number of series does not grow with the number of tenants. `caller` is the id of a configured owner or operator, `other` for anyone else, or `unauthenticated`.
+
+`reason` is the Connect code, `revision_timeout` or `tenant_not_provisioned`. A call in a tenant that is not provisioned denies, so its decisions are counted too. Errors from one caller point at a misconfigured product.
+
+## What to alert on
+
+`snapshot.age` is what to alert on. Checks in the stalest tenant answer `UNAVAILABLE` once it passes `LATCHKEY_MAX_STALENESS`.
+
+On Postgres nearly every change should arrive with source `notify`. A poll that overlaps a notification can count the same change, so an occasional `poll` means nothing.
+
+A count of `poll` that keeps pace with `notify`, or grows with no `notify` at all, is worth a look. Notifications may not be reaching the replica, as behind a connection pooler in transaction mode.
+
+The server binary exports them over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set, and reads the other standard `OTEL_*` variables. See [Configuration](/pages/deploy/configuration#metrics). In embedded mode they go to the global meter provider the product sets.
+
+## Metrics from the SDK
+
+The SDK inside your product records its own, through the OpenTelemetry API.
+
+| Metric | What it measures |
+| --- | --- |
+| `latchkey.sdk.check.duration` | Check latency |
+| `latchkey.sdk.check.timeouts` | Checks that timed out |
+| `latchkey.sdk.check.unavailable` | Requests denied because Latchkey could not be asked |
+| `latchkey.sdk.cache.lookups` | Decision cache lookups, by hit |
+| `latchkey.sdk.registration.failures` | Registration pushes that failed |
+
+It also emits spans for the interceptor, the check and the parent resolver. With no provider set they cost nothing.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Audit log" href="/pages/manage/audit">
+Every management write, and the decision log.
+  </Card>
+  <Card title="Failure behavior" href="/pages/internals/failure-behavior">
+What each failure does.
+  </Card>
+</CardGroup>

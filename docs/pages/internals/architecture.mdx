@@ -1,0 +1,78 @@
+---
+title: "How Latchkey answers a check from memory"
+sidebarTitle: "Architecture"
+description: "The in-memory snapshot each replica holds, the access revision that keeps it fresh, and reading your own writes."
+---
+
+Every check is answered from memory. Postgres holds the truth, each replica holds a snapshot of it, and one counter for each tenant keeps the snapshot honest.
+
+<div className="gx-flow" role="img" aria-label="Writes go to Postgres, a notification reaches each replica, and checks are answered from the replica snapshot">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Writes</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Admins, products, directory</div><div className="gx-node-sub">through the API</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">The truth</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Postgres</div><div className="gx-node-sub">bumps the revision, sends NOTIFY</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Each replica</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Snapshot in memory</div><div className="gx-node-sub">answers every check</div></div>
+    </div>
+  </div>
+</div>
+
+| Piece | What it does |
+| --- | --- |
+| Snapshot | Holds kinds, roles, bindings, subjects and group membership in memory. Checks never touch the database |
+| Access revision | One counter for each tenant that only goes up, bumped in the same transaction as any write that can change a decision |
+| `NOTIFY` | Tells every replica a revision moved. A poll every 5 seconds is the backstop |
+| `min_revision` | Lets a caller read its own write, by passing the revision the write returned |
+
+In embedded mode there is no separate service. The product runs the same package and holds the snapshot itself. See [service or embedded](/pages/deploy/overview).
+
+## The snapshot
+
+Each replica loads a full snapshot when it starts and evaluates against it.
+The snapshot holds kinds, roles, bindings, subjects and group membership, and
+checks never touch the database.
+
+Subjects and memberships set a tenant's size, not bindings. A tenant with 20,000 users in 100,000 group memberships takes roughly 10 to 20 MB. The snapshot interns ids as integers and shares kinds and built-in roles across tenants.
+
+Each replica exports its snapshot size per tenant, and the chart sets `GOMEMLIMIT`. A standalone instance that serves many large tenants should be split across instances. In embedded mode the snapshot lives in each product replica.
+
+## The access revision
+
+A write returns the tenant's new revision. Pass it back as `min_revision` on a check, and the replica that answers catches up first.
+
+```json Check
+{
+  "tenant": "acme",
+  "subject": {
+    "type": "SUBJECT_TYPE_USER",
+    "id": "derek"
+  },
+  "kind": "filament.pipeline",
+  "action": "ACTION_UPDATE",
+  "resourceId": "orders-to-warehouse",
+  "minRevision": "3"
+}
+```
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Access revisions" href="/pages/internals/revisions">
+    How a write reaches every replica, step by step.
+  </Card>
+  <Card title="Failure behavior" href="/pages/internals/failure-behavior">
+    What each failure does.
+  </Card>
+</CardGroup>

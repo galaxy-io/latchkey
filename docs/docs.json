@@ -1,38 +1,38 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "maple",
+  "theme": "mint",
   "name": "Latchkey",
   "description": "Open-source (Apache 2.0) authorization for ConnectRPC products by Galaxy. Roles, groups and bindings, run as a service or embedded in a Go product.",
   "colors": {
-    "primary": "#005EFF",
-    "light": "#005EFF",
-    "dark": "#005EFF"
+    "primary": "#015FFF",
+    "light": "#9CC0FF",
+    "dark": "#0149C7"
   },
   "background": {
     "color": {
-      "light": "#FFFFFF",
-      "dark": "#0A0A0A"
+      "light": "#F3F4F0",
+      "dark": "#1F2421"
     }
   },
   "appearance": {
-    "default": "dark",
-    "strict": false
+    "default": "light",
+    "strict": true
   },
   "logo": {
-    "light": "/assets/latchkey-light.svg",
-    "dark": "/assets/latchkey-dark.svg",
-    "href": "https://github.com/galaxy-io/latchkey"
+    "light": "/assets/logo/galaxy-mark.svg",
+    "dark": "/assets/logo/galaxy-mark.svg",
+    "href": "/"
   },
   "favicon": "/assets/favicon.svg",
   "fonts": {
-    "family": "ABC Diatype",
-    "weight": 400,
-    "source": "https://cdn.getgalaxy.io/fonts/Diatype/ABCDiatype-Regular.woff2",
-    "format": "woff2",
     "heading": {
+      "family": "Newsreader",
+      "weight": 300
+    },
+    "body": {
       "family": "ABC Diatype",
-      "weight": 500,
-      "source": "https://cdn.getgalaxy.io/fonts/Diatype/ABCDiatype-Medium.woff2",
+      "weight": 400,
+      "source": "https://cdn.getgalaxy.io/fonts/Diatype/ABCDiatype-Regular.woff2",
       "format": "woff2"
     }
   },
@@ -40,19 +40,19 @@
     "library": "fontawesome"
   },
   "styling": {
-    "eyebrows": "section",
+    "eyebrows": "breadcrumbs",
     "codeblocks": {
       "theme": {
-        "light": "github-light-default",
-        "dark": "github-dark-default"
+        "light": "github-light",
+        "dark": "github-dark"
       }
     }
   },
   "interaction": {
-    "drilldown": true
+    "drilldown": false
   },
   "search": {
-    "prompt": "Search"
+    "prompt": "Search or ask the docs"
   },
   "contextual": {
     "options": [
@@ -62,21 +62,37 @@
       "chatgpt",
       "cursor",
       "mcp"
-    ],
-    "display": "header"
+    ]
+  },
+  "seo": {
+    "indexing": "navigable"
+  },
+  "thumbnails": {
+    "appearance": "light"
+  },
+  "errors": {
+    "404": {
+      "redirect": false
+    }
   },
   "navbar": {
     "links": [
       {
-        "type": "github",
+        "label": "GitHub",
+        "icon": "github",
         "href": "https://github.com/galaxy-io/latchkey"
       },
       {
-        "label": "Join the Slack community",
+        "label": "Community Slack",
         "icon": "slack",
         "href": "https://join.slack.com/t/galaxy-io-community/shared_invite/zt-45qln0zg5-9CTvKVXugvh3sEhpD6KzJQ"
       }
-    ]
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Galaxy",
+      "href": "https://app.getgalaxy.io"
+    }
   },
   "footer": {
     "socials": {
@@ -85,65 +101,183 @@
       "website": "https://www.getgalaxy.io"
     }
   },
-  "seo": {
-    "indexing": "navigable",
-    "metatags": {
-      "canonical": "https://latchkey.getgalaxy.io"
-    }
-  },
-  "thumbnails": {
-    "appearance": "dark"
-  },
-  "errors": {
-    "404": {
-      "redirect": false
-    }
-  },
-  "navigation": {
-    "groups": [
-      {
-        "group": "Get started",
-        "pages": [
-          "pages/guides/get-started/introduction"
-        ]
-      },
-      {
-        "group": "Concepts",
-        "pages": [
-          "pages/guides/concepts/overview",
-          "pages/guides/concepts/architecture",
-          "pages/guides/concepts/security"
-        ]
-      },
-      {
-        "group": "Usage",
-        "pages": [
-          "pages/guides/usage/integrating",
-          "pages/guides/usage/web",
-          "pages/guides/usage/cli",
-          "pages/guides/usage/directory-sync"
-        ]
-      },
-      {
-        "group": "Deployment",
-        "pages": [
-          "pages/guides/deployment/overview",
-          "pages/guides/deployment/configuration",
-          "pages/guides/deployment/observability"
-        ]
-      },
-      {
-        "group": "API reference",
-        "pages": [
-          "pages/api-reference/service/introduction"
-        ]
-      }
-    ]
-  },
   "redirects": [
     {
       "source": "/",
-      "destination": "/pages/guides/get-started/introduction"
+      "destination": "/pages/get-started/introduction"
+    },
+    {
+      "source": "/pages/guides/get-started/introduction",
+      "destination": "/pages/get-started/introduction"
+    },
+    {
+      "source": "/pages/guides/concepts/overview",
+      "destination": "/pages/model/overview"
+    },
+    {
+      "source": "/pages/guides/concepts/architecture",
+      "destination": "/pages/internals/architecture"
+    },
+    {
+      "source": "/pages/guides/concepts/security",
+      "destination": "/pages/internals/security"
+    },
+    {
+      "source": "/pages/guides/usage/integrating",
+      "destination": "/pages/integrate/overview"
+    },
+    {
+      "source": "/pages/guides/usage/web",
+      "destination": "/pages/manage/web"
+    },
+    {
+      "source": "/pages/guides/usage/cli",
+      "destination": "/pages/manage/cli"
+    },
+    {
+      "source": "/pages/guides/usage/directory-sync",
+      "destination": "/pages/manage/directory-sync"
+    },
+    {
+      "source": "/pages/guides/deployment/overview",
+      "destination": "/pages/deploy/overview"
+    },
+    {
+      "source": "/pages/guides/deployment/configuration",
+      "destination": "/pages/deploy/configuration"
+    },
+    {
+      "source": "/pages/guides/deployment/observability",
+      "destination": "/pages/deploy/observability"
+    },
+    {
+      "source": "/pages/api-reference/service/introduction",
+      "destination": "/pages/reference/api"
     }
-  ]
+  ],
+  "navigation": {
+    "global": {
+      "products": [
+        {
+          "product": "Galaxy Cloud",
+          "description": "The Galaxy stack, run for you",
+          "href": "https://docs.getgalaxy.io"
+        },
+        {
+          "product": "Filament",
+          "description": "Move data from any source to any sink",
+          "href": "https://filament.getgalaxy.io"
+        },
+        {
+          "product": "Alchemy",
+          "description": "Deploy and run any code in your pipelines",
+          "href": "https://alchemy.getgalaxy.io"
+        }
+      ]
+    },
+    "products": [
+      {
+        "product": "Latchkey",
+        "description": "Decide who can do what, everywhere",
+        "groups": [
+          {
+            "group": "Docs",
+            "pages": [
+              {
+                "group": "Start here",
+                "pages": [
+                  "pages/get-started/introduction",
+                  "pages/get-started/quickstart"
+                ]
+              },
+              {
+                "group": "The model",
+                "pages": [
+                  "pages/model/overview",
+                  "pages/model/kinds-and-actions",
+                  "pages/model/roles",
+                  "pages/model/subjects-and-groups",
+                  "pages/model/bindings-and-scope",
+                  "pages/model/how-a-check-decides"
+                ]
+              },
+              {
+                "group": "Add it to your service",
+                "pages": [
+                  "pages/integrate/overview",
+                  "pages/integrate/annotate",
+                  "pages/integrate/register",
+                  "pages/integrate/enforce",
+                  "pages/integrate/identify-callers",
+                  "pages/integrate/check-access",
+                  "pages/integrate/test",
+                  "pages/integrate/roll-out",
+                  "pages/integrate/embed"
+                ]
+              },
+              {
+                "group": "Manage access",
+                "pages": [
+                  "pages/manage/web",
+                  "pages/manage/cli",
+                  "pages/manage/explain",
+                  "pages/manage/audit",
+                  "pages/manage/directory-sync"
+                ]
+              },
+              {
+                "group": "Deploy",
+                "pages": [
+                  "pages/deploy/overview",
+                  "pages/deploy/kubernetes",
+                  "pages/deploy/database",
+                  "pages/deploy/identity",
+                  "pages/deploy/configuration",
+                  "pages/deploy/observability",
+                  "pages/deploy/move-to-service",
+                  "pages/deploy/galaxy-cloud"
+                ]
+              },
+              {
+                "group": "How it works",
+                "pages": [
+                  "pages/internals/architecture",
+                  "pages/internals/revisions",
+                  "pages/internals/security",
+                  "pages/internals/caller-rules",
+                  "pages/internals/admin-ui",
+                  "pages/internals/failure-behavior"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "pages/reference/api",
+                  "pages/reference/cli",
+                  "pages/reference/annotations",
+                  {
+                    "group": "Go SDK",
+                    "pages": [
+                      "pages/reference/sdk/registration",
+                      "pages/reference/sdk/interceptor",
+                      "pages/reference/sdk/call-checks",
+                      "pages/reference/sdk/embedded"
+                    ]
+                  },
+                  "pages/reference/directory-sync"
+                ]
+              },
+              {
+                "group": "Help",
+                "pages": [
+                  "pages/help/faq",
+                  "pages/help/troubleshooting"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
 }

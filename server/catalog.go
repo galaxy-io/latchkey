@@ -57,7 +57,7 @@ var (
 )
 
 // Every metric the server records is declared here, once. The table in
-// docs/pages/guides/deployment/observability.mdx lists the same metrics,
+// docs/pages/deploy/observability.mdx lists the same metrics,
 // and a test keeps the two in step.
 var (
 	checkDuration = desc{

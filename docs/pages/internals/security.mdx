@@ -1,0 +1,88 @@
+---
+title: "Latchkey security model"
+sidebarTitle: "Security model"
+description: "Who may call the Latchkey API, how callers are authenticated, tenant isolation, impersonation and the admin UI."
+---
+
+Latchkey does not sign your users in. It receives a subject your product already verified. It does authenticate whoever calls its own API, and it denies whenever it is unsure.
+
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">Every caller is authenticated</div>
+    <p>An Admin, a product service, the directory owner or a subject asking about itself. Unauthenticated calls are rejected.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Every RPC has one rule</div>
+    <p>Who may call each RPC is one table in the server. An RPC with no entry is denied.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Tenants are kept apart in the schema</div>
+    <p>Isolation is enforced by the database, not only by handlers.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Product code can't touch the tables</div>
+    <p>They live in their own schema behind their own roles. See the <a href="/pages/deploy/database">database</a> page.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">It fails closed</div>
+    <p>Errors, timeouts and missing annotations deny. See <a href="/pages/internals/failure-behavior">failure behavior</a>.</p>
+  </div>
+</div>
+
+## Caller authentication
+
+A pluggable `identity.Authenticator` turns each incoming request into a
+caller, which is a subject and the tenant it belongs to.
+Two ship built in, and a deployment can supply its own.
+
+| Authenticator | Verifies | Subject from | Typical callers |
+| --- | --- | --- | --- |
+| OIDC token | Bearer JWT signature, issuer, audience and expiry, against the configured issuer's JWKS | The configured subject claim, `sub` by default. A token is a service token only when its issuer's service rule says so, never because it carries `client_id`. | Admin UI and CLI standalone, users asking about themselves, product services, Management |
+| Edge assertion | The caller assertion the Galaxy Cloud edge signs, against the edge's published keys | The platform user id in the assertion | Admin UI and users in Galaxy Cloud |
+| Mutual TLS (planned) | Client certificate against a configured CA | SPIFFE ID or certificate SAN, mapped to a service subject | Product services where a mesh issues certificates |
+| Custom | Whatever the deployer implements as `Authenticate(ctx, http.Header) (Caller, error)` | The deployer's choice | Galaxy Cloud, through `ResolveCaller` |
+
+## Who may do what
+
+| Caller | May |
+| --- | --- |
+| Tenant Admin | Manage roles, bindings, manual groups and subjects in the tenant, explain access for any subject in it, and read its audit log |
+| Any tenant subject | Check and explain its own access |
+| Domain owner, from `LATCHKEY_DOMAINS`, or in embedded mode the product itself, in process only | Register its own kinds, purge bindings on its own kinds, provision tenants with `EnsureTenant`, and check any subject with `Check` and `CheckBatch` |
+| Directory owner, from `LATCHKEY_DIRECTORY_OWNER` | Call `DirectoryService`, which accepts no other caller. Unset, nobody may call it. See [Directory sync](/pages/manage/directory-sync). |
+| Operator, from `LATCHKEY_OPERATORS` | Retire and restore kinds, create tenants by hand, bind an Admin to a tenant that has none with `EnsureTenant`, and read the instance-level audit log. A tenant Admin never writes domains or kinds, because every tenant on the instance shares them. |
+
+## Tenant isolation
+
+Tenant isolation holds in the schema, not only in handlers. Group members carry the group's tenant through a composite foreign key. A binding's custom role must belong to the binding's tenant, which is checked on write and again when the snapshot loads.
+
+A binding's member must already exist, either synced from the directory or added through `SubjectService.AddSubject`. That catches a mistyped IdP id at write time instead of as a silent deny.
+
+## Impersonation
+
+When staff act as a subject, the check carries an `actor`. Until capabilities are designed, a check with an actor allows only `read`. A caller acting as someone else may make read calls only.
+
+Every write is denied, whether it manages a tenant, registers a domain, provisions a tenant or purges a resource's bindings, and their checks never save a user seen for the first time. Management reads are allowed. The audit log records the staff member.
+
+## The last Admin
+
+The UI holds no authorization logic. Write-time validation, the guard against removing the last Admin and the read-only rules for directory records all come back from the server as errors.
+
+A management write that would leave a tenant with no active Admin is refused with `FAILED_PRECONDITION`, whether it deletes a binding, deactivates a subject or removes one from a group.
+
+A tenant that never had an Admin can still be written, so a product can purge its bindings. Directory sync is not held to the guard, since the directory is the source of truth.
+
+So the directory can leave a tenant with no Admin. Bind Admin to a directory group, so the directory can always name the next Admin. Otherwise only an operator can appoint one, by calling `EnsureTenant` with `first_admin` for a tenant that has no Admin.
+
+A domain owner's call never does, and a tenant that has an Admin is left alone.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Caller rules" href="/pages/internals/caller-rules">
+    Every rule for callers, services and operators.
+  </Card>
+  <Card title="The admin UI" href="/pages/internals/admin-ui">
+    How it signs in, holds its token and is served.
+  </Card>
+</CardGroup>

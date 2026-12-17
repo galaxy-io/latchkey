@@ -1,0 +1,143 @@
+---
+title: "Check access from your UI"
+sidebarTitle: "Check access from your UI"
+description: "Hide the actions a caller may not take by asking Latchkey with CallCheckService, from a React UI or from inside a Go handler."
+---
+
+Your UI should hide what the caller may not do, such as Run or Delete. It asks with the calls an action leads to, and the interceptor answers from the same annotations it enforces. The UI never disagrees with the server.
+
+<Steps titleSize="h3">
+  <Step title="Mount CallCheckService">
+    Mount it next to your own services. Every caller may call it, and it answers for that caller only.
+
+    ```go main.go
+    err = latchkey.HandleCallCheck(mux, ic,
+        connect.WithInterceptors(authInterceptor),
+    )
+    ```
+  </Step>
+
+  <Step title="Generate the client">
+    Your protos never import `calls.proto`, so name the file as an input.
+
+    ```yaml buf.gen.yaml
+    inputs:
+      - directory: ../protos
+      - module: buf.build/galaxy-io/latchkey
+        paths:
+          - latchkey/v1/calls.proto
+    ```
+  </Step>
+
+  <Step title="Add two helpers">
+    `call` pairs a method with the request the caller would send.
+
+    ```ts access.ts
+    import { create, toBinary } from "@bufbuild/protobuf";
+    import type { DescMethod, MessageInitShape } from "@bufbuild/protobuf";
+    import { type Call, CallSchema } from "@/gen/latchkey/v1/calls_pb";
+
+    export const call = <M extends DescMethod>(
+      method: M,
+      request: MessageInitShape<M["input"]>,
+    ): Call =>
+      create(CallSchema, {
+        procedure: `/${method.parent.typeName}/${method.name}`,
+        request: toBinary(method.input, create(method.input, request)),
+      });
+    ```
+
+    `useCanCall` is true only when every call is allowed. It refetches every minute, since a grant made elsewhere gives the page nothing to refetch on.
+
+    ```ts access.ts
+    import { useQuery } from "@connectrpc/connect-query";
+    import { CallCheckService } from "@/gen/latchkey/v1/calls_pb";
+
+    export const useCanCall = (calls: Call[]): boolean | undefined =>
+      useQuery(
+        CallCheckService.method.checkCalls,
+        { calls },
+        {
+          select: (response) => response.allowed.every(Boolean),
+          refetchInterval: 60_000,
+        },
+      ).data;
+    ```
+  </Step>
+
+  <Step title="Ask before you show an action">
+    Name each RPC the action leads to, such as a form's validation before its save.
+
+    ```tsx RunButton.tsx
+    const canRun = useCanCall([
+      call(IngestionService.method.runPipeline, { pipelineId }),
+      call(IngestionService.method.validatePipeline, { graph }),
+    ]);
+
+    return canRun !== false ? <RunButton /> : null;
+    ```
+
+    Hide an action only on `false`. The hook returns `undefined` until the answer is known, so a slow answer hides nothing.
+  </Step>
+</Steps>
+
+## Answers by situation
+
+| Situation | Answer |
+| --- | --- |
+| A role changes while a page is open | The page shows it within a minute. The server still decides every real call |
+| `LATCHKEY_MODE` is `off` or `shadow` | Every call is allowed and Latchkey is not asked |
+| A call is `public` or `authenticated` | Allowed |
+| A call the interceptor would refuse, such as an empty id | `false` |
+
+## Hide your own role controls
+
+Once Latchkey enforces access, your product's own role settings no longer apply. `enforced` tells the UI when to hide them.
+
+```ts access.ts
+export const useAccessEnforced = (): boolean | undefined =>
+  useQuery(
+    CallCheckService.method.checkCalls,
+    { calls: [] },
+    { select: (response) => response.enforced },
+  ).data;
+```
+
+## Inside a handler
+
+A handler that needs more than its annotation asks by kind and action.
+
+```go handler.go
+checks := []latchkey.Check{{
+    Kind:       "filament.pipeline",
+    Action:     latchkeyv1.Action_ACTION_INVOKE,
+    ResourceID: id,
+}}
+
+allowed, err := ic.Allowed(ctx, checks)
+if err != nil {
+    return nil, err
+}
+if !allowed[0] {
+    return nil, connect.NewError(connect.CodePermissionDenied, nil)
+}
+```
+
+Each check gets one answer, in order. `ic.AllowedCalls` answers the same question for a request message.
+
+## Create in one call
+
+Save everything a new resource needs in the call that creates it.
+
+A flow that creates a resource and then updates it needs `update` on an id the server just minted, which only a tenant-wide binding allows. A caller granted `create` alone would be left with a half-made resource.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Call check reference" href="/pages/reference/sdk/call-checks">
+    Every rule, by mode and error.
+  </Card>
+  <Card title="Test it" href="/pages/integrate/test">
+    Run real Latchkey in memory.
+  </Card>
+</CardGroup>
