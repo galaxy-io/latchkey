@@ -58,3 +58,9 @@ html:root {
 #content .steps + .callout,
 #content .steps + .accordion-group,
 #content .steps + .code-group { margin-top: 24px !important; }
+
+/* Checklists. The boxes sit on the content's left edge, in line with the
+   heading above, and the text lines up down the list. */
+#content ul.contains-task-list { margin-left: 0 !important; }
+#content li.task-list-item { padding-left: 26px !important; }
+#content li.task-list-item > input[type="checkbox"] { left: 0 !important; }
