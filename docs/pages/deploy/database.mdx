@@ -14,7 +14,7 @@ Latchkey keeps its tables in their own `latchkey` schema behind their own Postgr
 | `latchkey_app` | Yes | The running server | Read and write policy tables, and insert into the audit log. No update or delete on the log, and no DDL |
 | `latchkey_purger` | No | Each product role that shares the database, such as `filament_app` | Execute `latchkey.purge_resource` and nothing else |
 
-## Create them once
+## Create the roles and schema
 
 Create the roles and the schema before the first migration. The release ships a script that does it.
 
@@ -76,7 +76,7 @@ Embedded mode ships a SQLite store for products that run in one process, as stan
 
 A leftover binding never grants anything as long as resource ids are not reused.
 
-## Why the boundary exists
+## What the boundary protects
 
 Product code cannot read or write Latchkey's tables. They live in their own schema behind their own roles, runtime code holds no DDL rights, and the audit log only accepts inserts, partitions included.
 

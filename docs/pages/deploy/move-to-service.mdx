@@ -11,7 +11,7 @@ A product that started with embedded Latchkey can move to a shared service witho
 | Postgres | Dump and restore the `latchkey` schema, then set the product's `LATCHKEY_MODE` to `remote` |
 | SQLite | Copy `latchkey.db` into the service's Postgres with `latchkey export` |
 
-## From SQLite
+## Move from SQLite
 
 Embedded SQLite keeps its data in `latchkey.db`, which has no schema to dump. The export copies it across in one transaction.
 

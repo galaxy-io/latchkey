@@ -104,7 +104,7 @@ In `shadow` and `remote`, `ServiceFromEnv` also reads `LATCHKEY_TOKEN_FILE`, the
 
 The file must be readable and not empty at startup. It is read again on every call, so a token rotated in place is picked up. Calls must authenticate as your product's service, since only a domain owner may check other subjects or purge.
 
-### Building the pieces yourself
+### Without ServiceFromEnv
 
 A product with its own HTTP client for Latchkey builds the same pieces from `ConfigFromEnv`, `NewRemote` and `reg.Interceptor`. A product that must build handlers itself passes `ic.HandlerOption()` last.
 

@@ -39,7 +39,7 @@ No metric has a tenant attribute, so the number of series does not grow with the
 
 `reason` is the Connect code, `revision_timeout` or `tenant_not_provisioned`. A call in a tenant that is not provisioned denies, so its decisions are counted too. Errors from one caller point at a misconfigured product.
 
-## What to watch
+## What to alert on
 
 `snapshot.age` is what to alert on. Checks in the stalest tenant answer `UNAVAILABLE` once it passes `LATCHKEY_MAX_STALENESS`.
 

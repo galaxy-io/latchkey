@@ -6,7 +6,7 @@ description: "How a Latchkey write bumps a tenant's access revision, reaches eve
 
 One counter for each tenant keeps every replica's snapshot honest. This page is the detail behind the [architecture](/pages/internals/architecture).
 
-## Step by step
+## How a write reaches every replica
 
 1. Each tenant has one counter that only goes up. It is incremented in the same transaction as any write that can change a decision, which covers roles, bindings, groups, group membership and subject activation. Saving a just-in-time subject does not bump it, and neither does a write that changes nothing. Domains and kinds, which every tenant shares, bump a separate instance revision.
 2. `NOTIFY` carries the tenant and its new revision, or the instance and its new revision, and is only a hint. The replica reads the revision again and does nothing if it has not moved. Reloads run one at a time, and one that an earlier reload already satisfied is skipped. Each replica listens on one connection of its own, outside its pool. A connection pooler in transaction mode does not deliver notifications, so a replica behind one relies on its poll, which runs every 5 seconds.

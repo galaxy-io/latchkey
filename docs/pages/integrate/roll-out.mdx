@@ -30,7 +30,7 @@ One environment variable, `LATCHKEY_MODE`, takes your product from no checks to 
   </div>
 </div>
 
-## The modes
+## Modes
 
 | Value | Behavior |
 | --- | --- |
@@ -39,7 +39,7 @@ One environment variable, `LATCHKEY_MODE`, takes your product from no checks to 
 | `remote` | Calls the service at `LATCHKEY_ADDR` and enforces its decisions. |
 | `embedded` | Evaluates in process against Latchkey embedded in the product, and enforces its decisions. See [Embed Latchkey](/pages/integrate/embed). `LATCHKEY_ADDR` is ignored. |
 
-## It can't be turned off by accident
+## Safeguards against turning it off
 
 In `shadow` and `remote`, `ServiceFromEnv` also reads `LATCHKEY_TOKEN_FILE`,
 and refuses to start when it is unset, unreadable or empty.

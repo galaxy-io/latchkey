@@ -35,12 +35,12 @@ In Galaxy Cloud the directory owner is the Management Service. Nobody else can c
 Send the ids the authenticator produces for each user. If they differ, a deactivation lands on a row nobody signs in as, and the real user is still created on their first check. See [Security](/pages/internals/security#caller-authentication).
 </Warning>
 
-## Before the first call
+## Prerequisites
 
 - Set `LATCHKEY_DIRECTORY_OWNER` to the caller's service identity, as in [Configuration](/pages/deploy/configuration). With it unset, every call is refused.
 - Provision the tenant with `TenantService.EnsureTenant`. Being the directory owner gives no right to, so call it as an operator or a domain owner.
 
-## Changes
+## Change types
 
 `ApplyDirectoryChanges` applies 1 to 1,000 changes in order, in one transaction. Every change lands or none does.
 

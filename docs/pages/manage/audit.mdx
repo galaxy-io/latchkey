@@ -34,7 +34,7 @@ Every write that manages access is recorded with who made it, the state before a
   </Tab>
 </Tabs>
 
-## Narrow it down
+## Filter the log
 
 | Flag | Keeps |
 | --- | --- |
@@ -43,11 +43,11 @@ Every write that manages access is recorded with who made it, the state before a
 | `--entity <entity>` | Entries for one entity, the part of an operation before the dot, such as `binding` |
 | `--instance` | The instance's log, for operators |
 
-## Who can read it
+## Who can read the log
 
 A tenant's Admin reads that tenant's entries. An operator reads the instance's log. Neither reads the other's.
 
-## Keep it or prune it
+## Retention
 
 `latchkey audit prune` removes old entries. On Postgres it drops whole
 months with owner credentials. On SQLite it deletes old rows and needs write
@@ -55,7 +55,7 @@ access to `latchkey.db`. See
 [the CLI](/pages/reference/cli#operator-commands). Retention is a Helm
 value, 400 days by default.
 
-## Good to know
+## Storage and paging
 
 <AccordionGroup>
 <Accordion title="How the log is stored">

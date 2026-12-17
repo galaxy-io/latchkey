@@ -22,7 +22,7 @@ A UI asks what its caller may do with `CallCheckService`. A handler asks with `i
 
 No answer comes from the decision cache, so all of them come from one snapshot.
 
-## Freshness in a UI
+## How fresh the answer is
 
 - `useCanCall` returns `undefined` until the answer is known. Hide an action only on `false`, so a slow answer hides nothing. A page that suspends uses `useSuspenseQuery` the same way.
 - A role change shows within a minute on an open page. Mount and window focus refetch too, once the answer is older than the query client's `staleTime`. Until then the server still decides every real call.

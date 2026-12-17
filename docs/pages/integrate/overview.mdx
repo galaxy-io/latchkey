@@ -14,7 +14,7 @@ rpc GetPipeline(GetPipelineRequest) returns (GetPipelineResponse) {
 
 Your handlers never evaluate policy. They describe the domain, and Latchkey decides.
 
-## The path
+## From protos to production
 
 <div className="gx-flow" role="img" aria-label="Annotate your protos, register your kinds at startup, enforce with the interceptor, then roll out">
   <div className="gx-flow-group">
@@ -40,7 +40,7 @@ Your handlers never evaluate policy. They describe the domain, and Latchkey deci
   </div>
 </div>
 
-## Step by step
+## The seven steps
 
 <CardGroup cols={2}>
   <Card href="/pages/integrate/annotate">
@@ -80,7 +80,7 @@ Your handlers never evaluate policy. They describe the domain, and Latchkey deci
   </Card>
 </CardGroup>
 
-## Two ways to run it
+## Service or embedded
 
 | | Call a service | Embed it |
 | --- | --- | --- |

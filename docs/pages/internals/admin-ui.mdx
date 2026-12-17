@@ -20,7 +20,7 @@ Standalone, Sign out is in the command palette. In Galaxy Cloud the cloud shell 
 
 Locally, `just infra` starts an issuer with a sign-in page and `just serve` trusts it and makes `admin` the first Admin of the `acme` tenant. `just ui` then runs the UI against that server. Sign in as `admin`.
 
-## Tokens and the page
+## Token storage and page security
 
 The UI signs in as a public client with PKCE, so it holds no client secret. It keeps its access token in memory and sends it as a bearer header.
 
