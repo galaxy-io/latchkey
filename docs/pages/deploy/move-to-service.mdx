@@ -1,0 +1,62 @@
+---
+title: "Move Latchkey from embedded to a service"
+sidebarTitle: "Move to a service"
+description: "Move an embedded Latchkey to a shared service, with a dump and restore on Postgres or latchkey export from SQLite."
+---
+
+A product that started with embedded Latchkey can move to a shared service without losing a role, a binding or an audit entry.
+
+| Embedded on | How it moves |
+| --- | --- |
+| Postgres | Dump and restore the `latchkey` schema, then set the product's `LATCHKEY_MODE` to `remote` |
+| SQLite | Copy `latchkey.db` into the service's Postgres with `latchkey export` |
+
+## From SQLite
+
+Embedded SQLite keeps its data in `latchkey.db`, which has no schema to dump. The export copies it across in one transaction.
+
+<Steps titleSize="h3">
+  <Step title="Stop the product">
+    The export reads `latchkey.db` as the product left it, so nothing may write to it.
+  </Step>
+
+  <Step title="Prepare the database">
+    Create Latchkey's [roles and schema](/pages/deploy/database), then migrate with the same Latchkey version the product embeds.
+  </Step>
+
+  <Step title="Export">
+    Connect as `latchkey_app`, with the password in `PGPASSWORD` and not on the command line.
+
+    ```sh Terminal
+    PGPASSWORD=... latchkey export \
+      --from sqlite:data/latchkey.db \
+      --to postgres://latchkey_app@db/filament
+    ```
+
+    It copies every domain, kind, tenant, subject, role, group, binding and audit entry, with their revisions and timestamps. A running service picks it up within 5 seconds.
+  </Step>
+
+  <Step title="Switch the product">
+    Start the service. Then set the product's `LATCHKEY_MODE` to `remote`, point `LATCHKEY_ADDR` at the service, and start the product.
+  </Step>
+</Steps>
+
+## What the export refuses
+
+| Situation | Why |
+| --- | --- |
+| The database is at another migration | Migrate with the same Latchkey version the product embeds |
+| The database already holds a policy | Start the service without `LATCHKEY_BOOTSTRAP_TENANT`, since a tenant it creates counts |
+
+A service may already run against the database. The export keeps the owners it wrote from `LATCHKEY_DOMAINS`.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Service or embedded" href="/pages/deploy/overview">
+    How the two modes compare.
+  </Card>
+  <Card title="Database" href="/pages/deploy/database">
+    Create the roles and the schema.
+  </Card>
+</CardGroup>

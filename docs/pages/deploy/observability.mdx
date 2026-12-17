@@ -16,14 +16,9 @@ The server answers the Kubernetes probes on its API port.
 | `/startupz` | The snapshot is loaded and the listener is open |
 | `/readyz` | Started, and not shutting down |
 
-Readiness does not check the database. Replicas answer from their snapshot,
-so a database outage would otherwise pull every replica out of service at
-once. The [revision rule](/pages/internals/architecture) handles an
-outage instead.
+Readiness does not check the database. Replicas answer from their snapshot, so a database outage would otherwise pull every replica out of service at once. The [revision rule](/pages/internals/architecture) handles an outage instead.
 
-On `SIGTERM` the server fails readiness, keeps serving for 5 seconds while
-Kubernetes stops routing to it, then waits up to 10 seconds for requests in
-flight. A second signal exits at once.
+On `SIGTERM` the server fails readiness, keeps serving for 5 seconds while Kubernetes stops routing to it, then waits up to 10 seconds for requests in flight. A second signal exits at once.
 
 ## Metrics and traces
 
@@ -44,37 +39,37 @@ No metric has a tenant attribute, so the number of series does not grow with the
 
 `reason` is the Connect code, `revision_timeout` or `tenant_not_provisioned`. A call in a tenant that is not provisioned denies, so its decisions are counted too. Errors from one caller point at a misconfigured product.
 
-`snapshot.age` is what to alert on. Checks in the stalest tenant answer
-`UNAVAILABLE` once it passes `LATCHKEY_MAX_STALENESS`.
+## What to watch
 
-On Postgres nearly every change should arrive with source `notify`. A poll
-that overlaps a notification can count the same change, so an occasional
-`poll` means nothing. A count of `poll` that keeps pace with `notify`, or
-grows with no `notify` at all, is worth a look. Notifications may not be
-reaching the replica, as behind a connection pooler in transaction mode.
+`snapshot.age` is what to alert on. Checks in the stalest tenant answer `UNAVAILABLE` once it passes `LATCHKEY_MAX_STALENESS`.
 
-The server binary exports them over OTLP when
-`OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is
-set, and reads the other standard `OTEL_*` variables. See
-[Configuration](/pages/deploy/configuration#metrics). In
-embedded mode they go to the global meter provider the product sets.
+On Postgres nearly every change should arrive with source `notify`. A poll that overlaps a notification can count the same change, so an occasional `poll` means nothing.
 
-The SDK exports, through the OpenTelemetry API, check latency
-(`latchkey.sdk.check.duration`), timeouts (`latchkey.sdk.check.timeouts`),
-requests denied because Latchkey could not be asked
-(`latchkey.sdk.check.unavailable`), decision cache lookups by hit
-(`latchkey.sdk.cache.lookups`) and registration failures
-(`latchkey.sdk.registration.failures`). It also emits spans for the
-interceptor, the check and the parent resolver. With no provider set they
-cost nothing.
+A count of `poll` that keeps pace with `notify`, or grows with no `notify` at all, is worth a look. Notifications may not be reaching the replica, as behind a connection pooler in transaction mode.
+
+The server binary exports them over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set, and reads the other standard `OTEL_*` variables. See [Configuration](/pages/deploy/configuration#metrics). In embedded mode they go to the global meter provider the product sets.
+
+## Metrics from the SDK
+
+The SDK inside your product records its own, through the OpenTelemetry API.
+
+| Metric | What it measures |
+| --- | --- |
+| `latchkey.sdk.check.duration` | Check latency |
+| `latchkey.sdk.check.timeouts` | Checks that timed out |
+| `latchkey.sdk.check.unavailable` | Requests denied because Latchkey could not be asked |
+| `latchkey.sdk.cache.lookups` | Decision cache lookups, by hit |
+| `latchkey.sdk.registration.failures` | Registration pushes that failed |
+
+It also emits spans for the interceptor, the check and the parent resolver. With no provider set they cost nothing.
 
 ## Next
 
 <CardGroup cols={2}>
   <Card title="Audit log" href="/pages/manage/audit">
-    Every management write, and the decision log.
+Every management write, and the decision log.
   </Card>
   <Card title="Failure behavior" href="/pages/internals/failure-behavior">
-    What each failure does.
+What each failure does.
   </Card>
 </CardGroup>

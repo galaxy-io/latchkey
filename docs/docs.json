@@ -232,9 +232,10 @@
                   "pages/deploy/kubernetes",
                   "pages/deploy/database",
                   "pages/deploy/identity",
-                  "pages/deploy/galaxy-cloud",
                   "pages/deploy/configuration",
-                  "pages/deploy/observability"
+                  "pages/deploy/observability",
+                  "pages/deploy/move-to-service",
+                  "pages/deploy/galaxy-cloud"
                 ]
               },
               {

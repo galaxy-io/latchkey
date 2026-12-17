@@ -1,39 +1,58 @@
 ---
 title: "Latchkey on Galaxy Cloud"
 sidebarTitle: "On Galaxy Cloud"
-description: "How Galaxy Cloud runs Latchkey for each organization."
+description: "How Galaxy Cloud runs Latchkey for each organization, from the edge to the instance in each tenant namespace."
 ---
 
-Galaxy Cloud runs Latchkey for you, one instance for each organization. Filament and Alchemy call it, and you manage access from the cloud shell.
+Galaxy Cloud runs Latchkey for you, one instance for each organization. Filament and Alchemy call it, and you manage access from the cloud shell. There is nothing to install.
+
+<div className="gx-flow" role="img" aria-label="A request passes the edge, reaches a product in the tenant namespace, and the product asks that namespace Latchkey instance">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Galaxy Cloud</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Edge</div><div className="gx-node-sub">validates the session, signs a caller assertion</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Your tenant namespace</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Filament and Alchemy</div><div className="gx-node-sub">verify the assertion</div></div>
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Latchkey</div><div className="gx-node-sub">two replicas, one for your organization</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Your database</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">RDS</div><div className="gx-node-sub">the latchkey schema</div></div>
+    </div>
+  </div>
+</div>
 
 ## How it is set up
 
-- Each tenant namespace runs one instance in service mode. It has two
-  replicas with a PodDisruptionBudget of `maxUnavailable: 1`, and its database
-  lives on the tenant's existing RDS. Filament and Alchemy call the instance
-  in their own namespace.
-- The edge validates the session and calls the Management Service's
-  `ResolveCaller` for the caller and tenant. It forwards the request with a
-  caller assertion it signs for the target service, and Latchkey verifies
-  that assertion the same way products do. The edge never calls Latchkey.
-- Network policy lets only the tenant's product pods and the Management
-  Service reach the instance.
-- Management puts the tenant id and the tenant creator's platform id in the
-  deployment intent. Latchkey reads them from `LATCHKEY_BOOTSTRAP_TENANT` and
-  `LATCHKEY_BOOTSTRAP_ADMIN`, and on first boot provisions the tenant and binds
-  the creator to Admin. No provisioning step waits for Latchkey to come up.
-- Identity, tenants and provisioning are specified in the Management Service
-  proposal. Latchkey replaces that proposal's Permissions section, so
-  Management stores no roles or grants and its Caller carries no grants.
-- Galaxy Cloud sets resource requests for each instance, and a fleet upgrade
-  rolls tenant by tenant. Migrations stay compatible with the previous
-  release, so tenants can run mixed versions during the rollout.
+| Part | In Galaxy Cloud |
+| --- | --- |
+| Instance | One in each tenant namespace, in service mode, with two replicas |
+| Database | The tenant's existing RDS |
+| Callers | The tenant's product pods and the Management Service only, by network policy |
+| Identity | The edge resolves the caller and signs an assertion. Latchkey verifies it the same way products do |
+| First Admin | The person who created the organization, bound on first boot |
+| Directory | The Management Service sends users and groups |
+| Upgrades | Rolled tenant by tenant. Migrations stay compatible with the previous release |
+
+The edge never calls Latchkey. Each product asks the instance in its own namespace.
+
+## What you manage
+
+You manage roles, groups and bindings, the same as anywhere else. Galaxy Cloud handles the instance, its database, sign-in and upgrades.
 
 ## Next
 
 <CardGroup cols={2}>
-  <Card title="Manage access" href="/pages/manage/cli">
-    Create roles and bind them.
+  <Card title="Manage access" href="/pages/manage/web">
+    See who can do what, and grant access.
   </Card>
   <Card title="Service or embedded" href="/pages/deploy/overview">
     Run Latchkey yourself.

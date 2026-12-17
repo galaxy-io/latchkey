@@ -1,21 +1,92 @@
 ---
 title: "Deploy Latchkey on Kubernetes with Helm"
 sidebarTitle: "Kubernetes"
-description: "Install the Latchkey Helm chart, which runs the server and a migration job."
+description: "Install the Latchkey Helm chart, which runs the server and a migration job against your Postgres database."
 ---
 
-Each release publishes a Helm chart that runs Latchkey as a service.
+Each release publishes a Helm chart that runs Latchkey as a service. It runs the server and a migration Job that runs before every install and upgrade.
+
+<div className="gx-flow" role="img" aria-label="The migration Job connects as latchkey_owner and the server as latchkey_app, both to your Postgres">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">On install and upgrade</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Migration Job</div><div className="gx-node-sub">connects as latchkey_owner</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Always running</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Server</div><div className="gx-node-sub">connects as latchkey_app</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Your database</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Postgres</div><div className="gx-node-sub">the latchkey schema</div></div>
+    </div>
+  </div>
+</div>
+
+<Steps titleSize="h3">
+  <Step title="Create the roles and the schema">
+    Once, before the first install. See [database](/pages/deploy/database).
+  </Step>
+
+  <Step title="Store both connection strings">
+    The Job and the server connect as different roles, so the Secret holds one string for each.
+
+    ```sh Terminal
+    kubectl create secret generic latchkey-db \
+      --from-literal=postgres-dsn='postgresql://latchkey_app:PASSWORD@HOST:5432/latchkey?sslmode=require' \
+      --from-literal=postgres-owner-dsn='postgresql://latchkey_owner:PASSWORD@HOST:5432/latchkey?sslmode=require'
+    ```
+  </Step>
+
+  <Step title="Install the chart">
+    ```sh Terminal
+    helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
+      --set existingSecret=latchkey-db \
+      --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
+      --set identity.oidc.audience=latchkey
+    ```
+  </Step>
+</Steps>
+
+## The values you will set
+
+| Value | Sets |
+| --- | --- |
+| `existingSecret` | The Secret with `postgres-dsn` and `postgres-owner-dsn` |
+| `identity.oidc.issuer` | Your users' identity provider |
+| `identity.oidc.audience` | The audience every token must carry. Required |
+| `identity.oidc.tenantClaim` | The claim that names the caller's tenant |
+| `identity.serviceIssuer` | The issuer of product tokens, the cluster's OIDC issuer in Kubernetes |
+| `domains` | Which service owns each domain, such as `filament` |
+| `operators` | Instance operators |
+| `directoryOwner` | The only caller directory sync accepts |
+| `bootstrap.tenant` and `bootstrap.admin` | A tenant to provision at startup, with its first Admin |
+| `ui.oidcClientId` | The admin UI's client at your identity provider |
+
+Each maps to an [environment variable](/pages/deploy/configuration). The chart's README lists every value.
+
+## Rotate the database password
+
+The server reads `postgres-dsn` when it starts. After changing it in the Secret, restart the server and wait for the rollout before revoking the old credential.
 
 ```sh Terminal
-helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
-  --set existingSecret=latchkey-db \
-  --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
-  --set identity.oidc.audience=latchkey
+kubectl rollout restart deployment/latchkey-server
+kubectl rollout status deployment/latchkey-server
 ```
 
-It runs the server and a migration Job that runs before every install and upgrade. The Job connects as `latchkey_owner` and the server as `latchkey_app`, so the Secret holds both connection strings, as `postgres-owner-dsn` and `postgres-dsn`.
+## Try it on a local cluster
 
-Only the Job reads the owner one. Create the roles and schema once before the first install, as [Database boundary](/pages/deploy/database) describes. For a local or test cluster, `postgresql.enabled` runs a vendored PostgreSQL that does this itself. The chart's README lists every value.
+Set `postgresql.enabled` to run a vendored PostgreSQL. The chart then creates the roles, builds both connection strings and migrates after the install.
+
+<Note>
+  Install without `--wait` or `--atomic` in this mode. The database does not exist before the release does, so the server restarts until the first migration finishes.
+</Note>
 
 ## Next
 

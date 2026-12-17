@@ -30,54 +30,18 @@ Latchkey runs two ways from the same Go module. The products, the annotations, t
 | Upgrades | Independent of products | Ship with product releases |
 | Cleanup after a delete | The `PurgeResource` RPC after the delete | `postgres.PurgeResource` inside the product's delete transaction on Postgres, and a purge after the delete on SQLite |
 
-<AccordionGroup>
-<Accordion title="More on choosing and moving between modes">
+## The server image
 
-On Postgres, moving from embedded to service mode is a dump and restore of
-the `latchkey` schema, then switching the product's `LATCHKEY_MODE` to
-`remote`. Embedded SQLite keeps its data in `latchkey.db`, which has no
-schema to dump, so `latchkey export` copies it into the service's Postgres.
-
-<Steps titleSize="h3">
-  <Step title="Stop the product">
-    The export reads `latchkey.db` as the product left it, so nothing may
-    write to it.
-  </Step>
-  <Step title="Prepare the database">
-    Create Latchkey's roles and schema, then migrate with the same Latchkey
-    version the product embeds. The export refuses a database at another migration, or one that
-    already holds a policy. A service may already run against it, with the
-    owners it wrote from `LATCHKEY_DOMAINS`, which the export keeps. Start it
-    without `LATCHKEY_BOOTSTRAP_TENANT`, since a tenant it creates makes the
-    export refuse.
-  </Step>
-  <Step title="Export">
-    Connect as `latchkey_app`, with the password in `PGPASSWORD` rather than
-    the command line.
-    ```sh Terminal
-    PGPASSWORD=... latchkey export --from sqlite:data/latchkey.db --to postgres://latchkey_app@db/filament
-    ```
-    It copies every domain, kind, tenant, subject, role, group, binding and
-    audit entry in one transaction, with their revisions and timestamps. A
-    running service picks it up by its next poll, which runs every 5 seconds.
-  </Step>
-  <Step title="Switch the product">
-    Start the service, then set the product's `LATCHKEY_MODE` to `remote`
-    with `LATCHKEY_ADDR` pointing at it, and start the product.
-  </Step>
-</Steps>
-
-</Accordion>
-</AccordionGroup>
-
-## Server image
-
-Each release publishes the server as `ghcr.io/galaxy-io/latchkey/server`, tagged with the version, such as `0.1.0`, with `latest` and with the commit, such as `sha-1a2b3c4`, for amd64 and arm64. The image holds one static binary with the admin UI embedded and listens on port 8080.
-
-It runs as user 65532, not root, so a volume for a SQLite database must be writable by that user. Run it with `-migrate` to apply migrations and exit.
-
-`GET /version` on the server answers with its version, commit and build
-date, without a token.
+| | |
+| --- | --- |
+| Image | `ghcr.io/galaxy-io/latchkey/server` |
+| Tags | The version, such as `0.1.0`, `latest`, and the commit, such as `sha-1a2b3c4` |
+| Platforms | amd64 and arm64 |
+| Contents | One static binary with the admin UI embedded |
+| Port | 8080 |
+| User | 65532, not root. A volume for a SQLite database must be writable by that user |
+| Migrate | Run it with `-migrate` to apply migrations and exit |
+| Version | `GET /version` answers with the version, commit and build date, without a token |
 
 ## What to set up
 
@@ -93,5 +57,11 @@ date, without a token.
   </Card>
   <Card title="Observability" href="/pages/deploy/observability">
     Health probes, metrics and traces.
+  </Card>
+  <Card title="Kubernetes" href="/pages/deploy/kubernetes">
+    Install the Helm chart.
+  </Card>
+  <Card title="Move to a service" href="/pages/deploy/move-to-service">
+    Go from embedded to a shared service.
   </Card>
 </CardGroup>
