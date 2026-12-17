@@ -136,7 +136,7 @@ func TestMigrateOverV010Install(t *testing.T) {
 }
 
 // assertBoundary checks each row of the database boundary table in
-// docs/pages/guides/deployment/overview.mdx:
+// docs/pages/deploy/database.mdx:
 //
 //   - latchkey_owner owns the latchkey schema and every object in it.
 //   - latchkey_app reads and writes policy tables, reads and inserts the

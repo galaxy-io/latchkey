@@ -1,0 +1,42 @@
+---
+title: "Test your integration against real Latchkey"
+sidebarTitle: "Test it"
+description: "Use latchkeytest to run real Latchkey in memory in your tests, grant and revoke access, and assert every route is covered."
+---
+
+`latchkeytest` runs real Latchkey in memory, so your tests and production evaluate the same code. Grant and revoke in a line, then call your service.
+
+`latchkeytest.NewEngine(t, reg)` is real Latchkey, embedded over an
+in-memory database, so a product's tests and production evaluate the same
+code. It registers the product's kinds, and `Grant` and `Revoke` change
+what it allows. A tenant exists once something is granted in it, with
+Everyone bound to Viewer as in any new tenant. A grant Latchkey would refuse
+fails the test.
+
+```go server_test.go
+engine := latchkeytest.NewEngine(t, reg)
+engine.Grant(t, "acme", "user:alice", "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "p1")
+ic, err := reg.Interceptor(latchkey.ModeEmbedded, engine, caller,
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+    latchkey.WithPurger(engine),
+)
+if err != nil { t.Fatal(err) }
+go ic.Run(t.Context()) // purges arrive in engine.Purged() shortly after a delete
+```
+
+## Assert every route is covered
+
+`latchkeytest.AssertMuxCovered(t, mux, reg)` probes every service linked into the test binary and fails when the mux serves one that is not registered. Connect refuses the probe's content type with 415 before any interceptor or handler runs, so no handler runs, and a catch-all such as an SPA at `/` does not count.
+
+It checks registration, not that every handler has the interceptor. Mount through `latchkey.Handle` for that. Services mounted on purpose without Latchkey, such as health checks, are passed to it to ignore.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Roll out" href="/pages/integrate/roll-out">
+    Turn it on in stages.
+  </Card>
+  <Card title="Enforce with the interceptor" href="/pages/integrate/enforce">
+    What the interceptor does on each request.
+  </Card>
+</CardGroup>

@@ -20,7 +20,7 @@ import (
 
 // Config is everything the server reads from the environment. Load reads
 // and checks it in one place, and nothing else in the server reads the
-// environment. docs/pages/guides/deployment/configuration.mdx lists the
+// environment. docs/pages/deploy/configuration.mdx lists the
 // same variables.
 type Config struct {
 	Addr      string           // LATCHKEY_SERVER_ADDR, ":8080" by default

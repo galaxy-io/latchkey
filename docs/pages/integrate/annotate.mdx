@@ -1,0 +1,186 @@
+---
+title: "Annotate your protos for Latchkey"
+sidebarTitle: "Annotate your protos"
+description: "Declare the kinds your ConnectRPC services own and the permission each RPC needs, with Latchkey proto annotations."
+---
+
+Annotations on your protos tell Latchkey two things. Which kinds of resource your product has, and which permission each RPC needs. They are the only description you write.
+
+| Annotation | Goes on | Says |
+| --- | --- | --- |
+| `kind` | A service | A kind of resource its RPCs act on |
+| `requires` | An RPC | A check the caller must pass |
+| `public` | An RPC | No caller is needed, as for sign-in |
+| `authenticated` | An RPC | Any signed-in caller of the tenant, with no permission |
+| `domain` | A file | Your product's display name and logo |
+
+Every RPC carries exactly one of `requires`, `public` or `authenticated`. An RPC with none stops the product from starting.
+
+## Add the options to your build
+
+Add the Latchkey module to the product's `buf.yaml` and commit `buf.lock`.
+
+```yaml buf.yaml
+version: v2
+modules:
+  - path: protos
+deps:
+  - buf.build/galaxy-io/latchkey   # latchkey/v1/options.proto
+```
+
+<Note>
+Each release publishes the module to the Buf Schema Registry.
+</Note>
+
+Products do not generate Go code for the Latchkey protos. They import the
+Latchkey Go module for the extension descriptors `latchkeyv1.E_Domain`,
+`latchkeyv1.E_Kind`, `latchkeyv1.E_Requires`, `latchkeyv1.E_Public` and
+`latchkeyv1.E_Authenticated`, so every product uses the same generated types.
+Go needs no new generator, because `protoc-gen-go` already embeds the full
+descriptors in the generated files, custom options included.
+
+## Name your domain
+
+Every kind is named `domain.type`, such as `filament.pipeline`. Annotations write the type alone, such as `pipeline`, and Latchkey adds the domain your product passes to `NewRegistration`. A shared proto is annotated once, and each product that registers it gets its own kinds, so Filament registers `filament.member` and Alchemy `alchemy.member` from the same `member`. Go code, the API and the CLI name kinds in full.
+
+The file that holds your services can say how people see it. The admin UI shows the display name and
+logo wherever it shows your kinds, and each kind's own display name beside
+the logo.
+
+```proto ingestion.proto
+option (latchkey.v1.domain) = {
+  name: "filament"
+  display_name: "Filament"
+  logo_url: "https://cdn.example.com/filament/logo.svg"
+};
+```
+
+`name` is the domain your product passes to `NewRegistration`, which refuses any other. The rest is optional, and Latchkey invents nothing for what you leave out. A push that leaves a field out keeps the stored one.
+
+If several of your files set the option, they must all say the same thing. A shared proto that several products register leaves it out.
+
+| Unset | The UI shows |
+| --- | --- |
+| A domain's `display_name` | The domain as it is, such as `acme` |
+| A domain's `logo_url`, or a logo that fails to load | No logo |
+| A kind's `display_name` | The kind's name as it is, such as `acme.invoice_batch` |
+
+A logo is an escaped https URL of at most 2048 bytes. A display name is at
+most 64 characters with no leading or trailing spaces and no invisible
+characters, such as a zero width space. `NewRegistration` refuses anything
+else, so the product does not start with a push the server would refuse.
+
+## Annotate services and RPCs
+
+Every service declares its kinds. Every RPC carries one of three annotations.
+`requires` names the checks it needs. `public: true` means no caller is
+needed, as for sign-in. `authenticated: true` admits any authenticated caller
+of the tenant with no permission, as for GetSession.
+
+```proto ingestion.proto
+service IngestionService {
+  option (latchkey.v1.kind) = {
+    name: "pipeline"
+    display_name: "Pipeline"
+    resource_scoped: true
+    actions: [ACTION_READ, ACTION_CREATE, ACTION_UPDATE, ACTION_DELETE, ACTION_INVOKE]
+  };
+  option (latchkey.v1.kind) = {
+    name: "run"
+    parent_kind: "pipeline"
+    actions: [ACTION_READ]
+  };
+
+  rpc GetPipeline(GetPipelineRequest) returns (GetPipelineResponse) {
+    option (latchkey.v1.requires) = {action: ACTION_READ};
+  }
+
+  rpc CreatePipelineVersion(CreatePipelineVersionRequest) returns (CreatePipelineVersionResponse) {
+    option (latchkey.v1.requires) = {
+      action: ACTION_UPDATE
+      id_field: "pipeline_id"
+    };
+    option (latchkey.v1.requires) = {
+      kind: "connection"
+      action: ACTION_USE
+      id_field: "graph.nodes[].connection_id"
+    };
+  }
+
+  rpc SignalRun(SignalRunRequest) returns (SignalRunResponse) {
+    option (latchkey.v1.requires) = {
+      kind: "pipeline"
+      action: ACTION_INVOKE
+      id_field: "run_id"
+      resolve_parent: "run"
+    };
+  }
+}
+```
+
+- A requirement's `kind` defaults to the service's first declared kind.
+- A method may carry several `requires`. All must pass, and they are
+  evaluated in one `CheckBatch` against one snapshot.
+- `id_field` is a field path. A repeated path such as `graph.nodes[]` expands
+  to one requirement per element with an id. Elements with an empty id are
+  skipped, so the handler must treat an empty id in a list as missing, never
+  as a default to act on.
+- `resolve_parent` names a child kind whose id is in `id_field`. The
+  requirement's kind is the top of that child's parent chain, the kind that
+  holds resource bindings, however deep the child sits. For
+  `flow > job > step` a step or job id is checked on `flow`, never on `job`.
+  The product's parent resolver for the child kind maps its id to the flow.
+
+`if_set` and `unless_set` cover requests that take either an existing
+resource or raw input. Filament's DiscoverResources needs `use` on a
+connection when the caller names one, and `create` on connections when the
+caller sends raw config instead.
+
+```proto ingestion.proto
+rpc DiscoverResources(DiscoverResourcesRequest) returns (DiscoverResourcesResponse) {
+  option (latchkey.v1.requires) = {
+    kind: "connection"
+    action: ACTION_USE
+    id_field: "connection_id"
+    if_set: "connection_id"
+  };
+  option (latchkey.v1.requires) = {
+    kind: "connection"
+    action: ACTION_CREATE
+    unless_set: "connection_id"
+  };
+}
+```
+
+## Catch mistakes in CI
+
+`latchkey.NewRegistration` refuses annotations it cannot enforce, such as an
+RPC with none of `requires`, `public` or `authenticated`, a field path the
+request does not have, a requirement that names an undeclared kind, or a kind
+named with its domain. A test that builds the product's
+Registration, as [Register at startup](/pages/integrate/register) does, fails CI
+on any of them without a server.
+
+To check a build against a running Latchkey, write its push to a file and
+dry run it as the domain's owner.
+
+```go Go
+manifest, err := reg.Manifest() // the push as protobuf JSON, the same bytes for the same push
+if err != nil { log.Fatal(err) }
+err = os.WriteFile("latchkey.manifest.json", manifest, 0o644)
+```
+
+`latchkey register -f latchkey.manifest.json --dry-run` then lists what the
+push would add, change and retire, and fails if the server would refuse it.
+See [the CLI](/pages/reference/cli#registering-kinds).
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Register at startup" href="/pages/integrate/register">
+    Push your kinds when the product starts.
+  </Card>
+  <Card title="Annotations reference" href="/pages/reference/annotations">
+    Every option and field.
+  </Card>
+</CardGroup>

@@ -232,7 +232,7 @@ func needsOn(kind string, action latchkeyv1.Action, idField string) *latchkeyv1.
 }
 
 // ingestion is a valid service modelled on Filament's IngestionService in
-// docs/pages/guides/usage/integrating.mdx, with the connection kind it uses
+// docs/pages/integrate/annotate.mdx, with the connection kind it uses
 // declared by a second service.
 func ingestion() []svc {
 	return []svc{

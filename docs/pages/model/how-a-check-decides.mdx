@@ -1,0 +1,104 @@
+---
+title: "How a Latchkey check decides"
+sidebarTitle: "How a check decides"
+description: "The steps Latchkey takes from a request to allow or deny, what counts as an error, and a worked example with one custom role."
+---
+
+Every check asks the same question and walks the same steps. The first step that settles it wins.
+
+<div className="gx-flow" role="img" aria-label="A check is refused as an error, denied for a reason, or allowed by a binding">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Is the question valid?</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Kind and action</div><div className="gx-node-sub">unknown kind or unsupported action is an error</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Is anything in the way?</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Tenant, kind, subject</div><div className="gx-node-sub">missing tenant, retired kind or inactive subject denies</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Does a binding allow it?</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Tenant scope, then resource scope</div><div className="gx-node-sub">one match allows, none denies</div></div>
+    </div>
+  </div>
+</div>
+
+## Step by step
+
+| Step | Outcome |
+| --- | --- |
+| The kind is unknown, or does not support the action | Error |
+| A resource id is missing for `update`, `delete`, `invoke` or `use` | Error |
+| The tenant has not been provisioned | Deny |
+| The kind is retired | Deny, whatever role the subject holds |
+| The subject is an unknown service, or is inactive | Deny |
+| Someone is acting as the subject and the action is not `read` | Deny |
+| A tenant-scoped binding for the subject or one of its groups holds the kind and action | Allow |
+| A resource-scoped binding for this kind and id holds the kind and action | Allow |
+| Nothing matched | Deny |
+
+An unseen user of the tenant is treated as known and active. Users are always in Everyone, and services never are.
+
+## Errors are not denies
+
+An error means no snapshot could answer the check, which is a bug in the product that asked. The interceptor refuses the request with `UNAVAILABLE`. A deny comes with its reason, and an allow with the binding that allowed it, for the audit trail and [explain](/pages/manage/explain). Products return a plain `PERMISSION_DENIED` to end users.
+
+Every decision also carries the [access revision](/pages/internals/architecture#the-access-revision) it was made at.
+
+<AccordionGroup>
+<Accordion title="The full check, in order">
+
+Every decision carries the access revision it was made at.
+
+```text Output
+Check(tenant, subject, kind, action, resource_id?, min_revision?, min_instance_revision?, actor?)
+  → error  if kind is unknown or does not support action
+  → error  if resource_id is missing for update/delete/invoke/use (ignored for read/create)
+  → wait   until the snapshot reaches min_revision and min_instance_revision (bounded, deny on timeout)
+  → deny   if the tenant has not been provisioned
+  → deny   if kind is retired, whatever role the subject holds, Admin included
+  → treat  an unseen user of this tenant as known and active (saved in the background, no revision bump)
+  → deny   if subject is an unknown service or is inactive
+  → deny   anything but read when an actor (impersonation) is set
+  → load   bindings for the subject and its groups in this tenant
+           (user subjects are always in Everyone, service subjects never are)
+  → allow  if a tenant-scoped binding's role holds (kind, action)
+  → allow  if a resource-scoped binding for (kind, resource_id) holds (kind, action)
+  → deny
+```
+
+</Accordion>
+</AccordionGroup>
+
+## A worked example
+
+One custom role, bound to one resource, lets Derek edit and run pipeline
+`abc123` and only read everything else.
+
+- The custom role **Pipeline editor** holds `update` and `invoke` on
+  `filament.pipeline`.
+- A binding gives `user:derek` the Pipeline editor role on
+  `filament.pipeline/abc123`. It is valid because `update` and `invoke` can be
+  held on one resource.
+- Derek is an active user synced from the directory, so he is in Everyone
+  and holds Viewer through the default binding. He has no other bindings and
+  no access to the connection `prod-db`.
+
+| Call | Checks | Result | Why |
+| --- | --- | --- | --- |
+| UpdatePipeline abc123 | pipeline update abc123 | Allow | Binding scope and role match |
+| RunPipeline abc123 | pipeline invoke abc123 | Allow | Binding scope and role match |
+| GetPipeline abc123 | pipeline read | Allow | Everyone → Viewer |
+| SignalRun r-9, a run of abc123 | resolver finds abc123, then pipeline invoke abc123 | Allow | Checked on the parent pipeline |
+| DeletePipeline abc123 | pipeline delete abc123 | Deny | Delete is not in the role |
+| UpdatePipeline def456 | pipeline update def456 | Deny | The binding is on a different pipeline |
+| CreatePipelineVersion abc123 with a graph that uses prod-db | pipeline update abc123 and connection use prod-db | Deny | No `use` on prod-db |
+| CreatePipelineSchedule on abc123 | pipeline update and invoke abc123 | Allow | The role holds both |
+| ListHosts | host read | Deny | Hosts are admin only, which Viewer excludes |
+| GetPipeline abc123 as `service:ci-deployer` | pipeline read | Deny | Services are never in Everyone |

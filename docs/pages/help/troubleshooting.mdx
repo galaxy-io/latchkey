@@ -1,0 +1,103 @@
+---
+title: "Troubleshoot Latchkey"
+sidebarTitle: "Troubleshooting"
+description: "Find a Latchkey problem by what you see, from a product that won't start to a check that denies right after a grant."
+---
+
+Find what you are seeing in the table, then open the matching section.
+
+<div className="gx-table-fit">
+
+| You see | Likely cause | Go to |
+| --- | --- | --- |
+| The product refuses to start | An RPC with no annotation, or a bad `LATCHKEY_MODE` | [Startup](#startup) |
+| The product starts but stays unready | A push Latchkey refuses | [Startup](#startup) |
+| Every request fails with `UNAVAILABLE` | A check Latchkey can't answer, or Latchkey can't be reached | [Checks](#checks) |
+| A user is denied and should not be | No binding reaches them at that scope | [Checks](#checks) |
+| A check denies right after a grant | The replica has not seen the write yet | [Checks](#checks) |
+| `permission_denied` from the CLI or API | The caller may not make that call | [Managing access](#managing-access) |
+| A role won't delete or update | It has bindings, or someone else edited it | [Managing access](#managing-access) |
+
+</div>
+
+## Startup
+
+<AccordionGroup>
+  <Accordion title="The product refuses to start">
+    `NewRegistration` checks every annotation once. It refuses an RPC with none of `requires`, `public` or `authenticated`, a field path the request does not have, a requirement that names an undeclared kind, and a kind named with its domain. Fix the annotation the error names. See [annotate your protos](/pages/integrate/annotate).
+
+    The product also refuses to start on an unknown `LATCHKEY_MODE`, on `remote` or `shadow` with no `LATCHKEY_ADDR`, and when `LATCHKEY_TOKEN_FILE` is unset, unreadable or empty. See [roll out](/pages/integrate/roll-out).
+  </Accordion>
+  <Accordion title="The product starts but stays unready">
+    Its push of kinds is failing with `FAILED_PRECONDITION` and being retried. That happens when the build retires a kind or an action that a role or a binding still names. Remove those roles and bindings with the CLI or the web app, and the next retry goes through. See [register at startup](/pages/integrate/register).
+  </Accordion>
+  <Accordion title="A push changes nothing">
+    A push from a version older than the newest one Latchkey has seen is ignored, so old pods restarting during a rollout can't flip a kind back.
+  </Accordion>
+</AccordionGroup>
+
+## Checks
+
+<AccordionGroup>
+  <Accordion title="Every request fails with UNAVAILABLE">
+    `UNAVAILABLE` means the answer is unknown, which is different from a deny. The usual causes are below.
+
+    | Cause | Fix |
+    | --- | --- |
+    | The check names a kind Latchkey does not know, or an action the kind does not support | Check that the product registered, and that its annotations match the build that is running |
+    | A resource id is missing for `update`, `delete`, `invoke` or `use` | Set `id_field` on the requirement |
+    | The product can't reach Latchkey | Check `LATCHKEY_ADDR` and the token in `LATCHKEY_TOKEN_FILE` |
+    | A replica has not confirmed the tenant against the database within `LATCHKEY_MAX_STALENESS` | Check the database and the replica's readiness |
+  </Accordion>
+  <Accordion title="A user is denied and should not be">
+    Ask Latchkey why.
+
+    ```sh Terminal
+    latchkey explain user:derek filament.pipeline update abc123
+    ```
+
+    It lists every binding that reaches the subject and the decision for that check. The common causes are a binding on a different resource, a role that lacks the action, and a role bound on one resource that is expected to grant `read` or `create`, which only tenant bindings do.
+  </Accordion>
+  <Accordion title="A service is denied read">
+    Services are never in the Everyone group, so the default Viewer binding does not reach them. Bind the service to a role.
+  </Accordion>
+  <Accordion title="A check denies right after a grant">
+    The replica that answered may not have loaded the write yet. Pass the revision the write returned as `min_revision` on the check, and the replica catches up before it answers.
+  </Accordion>
+  <Accordion title="A check denies with a reason other than no binding">
+    | Reason | Fix |
+    | --- | --- |
+    | `DENY_REASON_TENANT_NOT_PROVISIONED` | Create the tenant with `latchkey tenants ensure <tenant> --admin <subject>` |
+    | `DENY_REASON_SUBJECT_UNKNOWN` | The subject is a service nobody added. Add it with `latchkey members add service:<name>` |
+    | `DENY_REASON_SUBJECT_INACTIVE` | The subject was deactivated, in your directory or by an Admin |
+    | `DENY_REASON_KIND_RETIRED` | The product retired the kind |
+    | `DENY_REASON_IMPERSONATION_NOT_ALLOWED` | Someone acting as the subject asked for more than `read` |
+  </Accordion>
+  <Accordion title="A deactivated user still has access">
+    Directory sync must send the same ids the authenticator produces for each user. If they differ, the deactivation lands on a row nobody signs in as. See [sync from your IdP](/pages/manage/directory-sync).
+  </Accordion>
+</AccordionGroup>
+
+## Managing access
+
+<AccordionGroup>
+  <Accordion title="permission_denied, the caller may not call an RPC">
+    Each RPC has one rule for who may call it. Managing roles, bindings, groups and members takes an Admin of the tenant. A service belongs to no tenant, so a service token can't act as a tenant's Admin. Sign in as a user who holds Admin.
+  </Accordion>
+  <Accordion title="A role won't delete">
+    A role with bindings can't be deleted. Remove its bindings first.
+  </Accordion>
+  <Accordion title="A role update is refused with ABORTED">
+    Someone else changed the role since you read it. Read it again and retry. With the CLI, run the command again.
+  </Accordion>
+  <Accordion title="A write is refused with FAILED_PRECONDITION">
+    The write conflicts with what is stored. The two common cases are a write that would leave the tenant with no active Admin, and deleting a role that still has bindings. The message says which.
+  </Accordion>
+  <Accordion title="The tenant has no Admin left">
+    A directory can deactivate a tenant's only Admin. An operator binds a new one with `latchkey tenants ensure <tenant> --admin <subject>`.
+  </Accordion>
+</AccordionGroup>
+
+## Still stuck
+
+Ask in the [Galaxy community Slack](https://join.slack.com/t/galaxy-io-community/shared_invite/zt-45qln0zg5-9CTvKVXugvh3sEhpD6KzJQ) or open a [GitHub issue](https://github.com/galaxy-io/latchkey/issues).

@@ -20,7 +20,7 @@ var (
 	newcomer   = Subject{Type: User, ID: "first-sign-in"}
 )
 
-// fixture is the worked example from docs/pages/guides/concepts/overview.mdx.
+// fixture is the worked example from docs/pages/model/how-a-check-decides.mdx.
 // Derek holds a resource-scoped Pipeline editor role on pipeline abc123 and
 // reads everything else through the default Everyone -> Viewer binding.
 func fixture() *Snapshot {

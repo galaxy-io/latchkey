@@ -1,0 +1,29 @@
+---
+title: "Deploy Latchkey on Kubernetes with Helm"
+sidebarTitle: "Kubernetes"
+description: "Install the Latchkey Helm chart, which runs the server and a migration job."
+---
+
+Each release publishes a Helm chart that runs Latchkey as a service.
+
+```sh Terminal
+helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
+  --set existingSecret=latchkey-db \
+  --set identity.serviceIssuer=https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE \
+  --set identity.oidc.audience=latchkey
+```
+
+It runs the server and a migration Job that runs before every install and upgrade. The Job connects as `latchkey_owner` and the server as `latchkey_app`, so the Secret holds both connection strings, as `postgres-owner-dsn` and `postgres-dsn`.
+
+Only the Job reads the owner one. Create the roles and schema once before the first install, as [Database boundary](/pages/deploy/database) describes. For a local or test cluster, `postgresql.enabled` runs a vendored PostgreSQL that does this itself. The chart's README lists every value.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Database" href="/pages/deploy/database">
+    Create the roles and the schema first.
+  </Card>
+  <Card title="Configuration" href="/pages/deploy/configuration">
+    Every environment variable.
+  </Card>
+</CardGroup>

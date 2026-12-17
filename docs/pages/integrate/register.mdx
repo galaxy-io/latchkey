@@ -1,0 +1,159 @@
+---
+title: "Register your kinds with Latchkey at startup"
+sidebarTitle: "Register at startup"
+description: "Build a Registration from your annotated services and push your product's kinds to Latchkey when it starts."
+---
+
+At startup your product builds a Registration from its annotated services and pushes its kinds to Latchkey. Latchkey never pulls.
+
+```go main.go
+reg, err := latchkey.NewRegistration("filament", version, []protoreflect.ServiceDescriptor{
+    ingestionv1.File_ingestion_v1_service_proto.Services().ByName("IngestionService"),
+    metricsv1.File_metrics_v1_metrics_proto.Services().ByName("MetricsService"),
+    authv1.File_auth_v1_service_proto.Services().ByName("AuthService"),
+})
+if err != nil { log.Fatal(err) } // the annotations are wrong, so refuse to start
+go reg.PushUntilDone(ctx, domains) // a DomainServiceClient, retried until it succeeds
+```
+
+The SDK is the module's root package, `github.com/galaxy-io/latchkey`. You pass your service list explicitly, so it never scans protos pulled in from dependencies. Each product registers one domain, such as `filament`, with the semver of its build.
+
+## What the two calls do
+
+| Call | Does | On failure |
+| --- | --- | --- |
+| `NewRegistration` | Checks every annotation once | Returns an error that lists every problem. Refuse to start |
+| `reg.PushUntilDone` | Pushes your kinds with `RegisterDomain` and retries until it succeeds | Logs and keeps retrying. It never crashes the product |
+| `reg.Ready()` | Reports whether a push has succeeded | Wire it into your readiness probe |
+
+`reg.Push` pushes once, for a product that handles retries itself.
+
+## Pushes are safe to repeat
+
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">Ordered by version</div>
+    <p>Latchkey keeps the newest version it has seen. A push from an older version changes nothing, so old pods restarting during a rollout can't flip a kind back.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Only adds</div>
+    <p>A push can add kinds and actions and change a kind's attributes. Removing one is a separate, explicit step.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Free when nothing changed</div>
+    <p>An unchanged push writes nothing, so pushing on every boot costs nothing.</p>
+  </div>
+</div>
+
+## Retire a kind or an action
+
+Kinds are retired with `latchkey.WithRetiredKinds` and actions with `latchkey.WithRetiredActions`. Latchkey refuses either while a role or a binding still names it. The push then fails with `FAILED_PRECONDITION`, `PushUntilDone` keeps retrying and the product stays unready until those roles and bindings are removed.
+
+<Tip>
+  Retire a kind or an action in the release after the one that stops using it. Old pods still serving during the rollout then see no errors.
+</Tip>
+
+## More detail
+
+<AccordionGroup>
+<Accordion title="Every annotation NewRegistration refuses">
+
+Annotations are judged against the domain, so with an empty or invalid domain it checks no service or retirement, and reports those problems once the domain is fixed.
+
+- A method has none of `requires`, `public: true` and `authenticated: true`,
+  or more than one.
+- A kind's `name` or `parent_kind`, or a requirement's `kind` or
+  `resolve_parent`, includes a domain, such as `filament.pipeline` or
+  `acme.pipeline`, or is not a lowercase type matching `^[a-z][a-z0-9_]*$`.
+  Write the type alone, such as `pipeline`.
+- A kind has no actions, names an action outside the vocabulary, sets
+  `retired`, or is declared twice with different attributes. Declaring the same kind identically in two services is fine.
+- A child kind is resource scoped, is its own parent, names a parent no
+  service declares, or sits in a parent loop.
+- A requirement has no kind and its service declares none to default to.
+- A requirement names a kind no service declares, or an action its kind does
+  not support.
+- `update`, `delete`, `invoke` or `use` has no `id_field`, or `read` or
+  `create` has one. Those two are checked on the tenant.
+- `update`, `delete`, `invoke` or `use` names a child kind directly. Check the
+  top of its parent chain with `resolve_parent` naming the child instead.
+- A field path names a missing field, enters a map, uses `[]` on a field that
+  is not a list, or crosses a repeated field without `[]`. An `id_field` ends
+  in a string. `if_set` and `unless_set` take no `[]`, and a requirement sets
+  at most one of them.
+- Every requirement of a method has `if_set` or `unless_set`, unless an
+  `if_set` and an `unless_set` name the same field. Otherwise a request could
+  meet no requirement at all.
+- A client or bidirectional stream has an `id_field`, `if_set` or
+  `unless_set`. The stream is checked on its first message, so only tenant
+  checks fit it.
+- `resolve_parent` names a kind no service declares or a kind that does not
+  descend from the requirement's kind, or sits on `read` or `create`.
+- An annotation carries fields the SDK does not know, or a file, service or
+  method carries a Latchkey option it does not know (field numbers 50001 to
+  50099), because the product's protos were built against a newer
+  `options.proto`. Upgrade the SDK.
+- A retired kind or action is still declared or belongs to another domain,
+  `WithRetiredActions` names no actions, or a kind is given to both
+  `WithRetiredKinds` and `WithRetiredActions`.
+- The domain, version or service list is empty, a service is nil, the
+  domain is not a lowercase name or is `latchkey`, or the version is not
+  semver (`1.4.2` or `v1.4.2`).
+- Two different descriptors of one service are passed, as when an older
+  vendored copy of a proto is loaded next to the current one. The same
+  descriptor passed twice is fine.
+
+</Accordion>
+<Accordion title="How PushUntilDone retries">
+
+`PushUntilDone` calls `RegisterDomain` and retries every failure, waiting 1 second and then twice as long each time, up to 30 seconds. It returns once a push succeeds or its context ends, and makes no call once the context has ended.
+
+Each attempt gets 10 seconds, so a server that takes the call and never answers costs one attempt. A registrar of your own must return once its context ends, or `PushUntilDone`, and a shutdown waiting for it, cannot return.
+
+A failed push never crashes the product, even one whose registrar panics. A failure that needs a fix, such as a domain with no owner, an invalid push or a panicking registrar, is logged as an error, and other failures as warnings.
+
+`reg.Ready()` reports whether a push has succeeded, so the product's readiness probe waits for it. `reg.Push` pushes once, for a product that handles retries itself.
+
+</Accordion>
+<Accordion title="What RegisterDomain accepts">
+
+`RegisterDomain` accepts a push only when the caller owns the domain, every
+kind is `<domain>.<type>`, every action is in the shared vocabulary
+and every parent kind exists. Pushes only add, and they are ordered by version.
+
+- Each push carries the product's `version`. Latchkey keeps the newest
+  version it has seen, and a push from an older version changes nothing, so
+  old pods restarting during a rollout cannot flip a kind back.
+- A push from the newest version can add kinds and actions and change a
+  kind's attributes. Actions are removed only through
+  `latchkey.WithRetiredActions`, and never while a custom role names them.
+  Kinds are retired with `latchkey.WithRetiredKinds`, and never while a
+  role or binding names them. Until those are removed in the admin UI or CLI,
+  the push fails with `FAILED_PRECONDITION`, `PushUntilDone` keeps retrying
+  and the product stays unready. A binding left granting nothing denies.
+- Retire an action in the release after the one that stops using it. The
+  first new pod's push retires it while old pods still serve, and Latchkey
+  refuses a whole `CheckBatch` that names an action its kind no longer
+  supports. Retired in the same release, every check those old pods batch
+  with it is `UNAVAILABLE` until the rollout ends. A retired kind only
+  denies, so old pods still checking it are refused that kind alone. Retire
+  a kind in the next release too, so its users see no denies mid-rollout.
+- Retiring a kind Latchkey has never stored changes nothing, so a product
+  that once retired a kind still registers on a fresh install.
+- An unchanged push writes nothing, so the push on every boot is free.
+- A push that leaves a display name or logo empty keeps the stored one.
+  Changing one is audited like any other change to a domain.
+
+</Accordion>
+</AccordionGroup>
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Enforce with the interceptor" href="/pages/integrate/enforce">
+    Check every RPC before it reaches its handler.
+  </Card>
+  <Card title="Annotations reference" href="/pages/reference/annotations">
+    Every option and field.
+  </Card>
+</CardGroup>

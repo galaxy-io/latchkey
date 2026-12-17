@@ -1,0 +1,77 @@
+---
+title: "Latchkey CLI reference"
+sidebarTitle: "CLI"
+description: "Every latchkey command, including registering kinds and the operator commands."
+---
+
+The `latchkey` CLI is a thin client of the management API, plus operator commands that work on the database directly.
+
+```sh Terminal
+latchkey members list|add|update|deactivate|activate
+latchkey groups list|create|rename|delete|members|add|remove
+latchkey bindings list|add|remove <role> <member> [<kind> <id>]
+latchkey roles list|show|create|update|delete
+latchkey explain <subject> [<kind> <action> [<id>]]                     # why a subject can or cannot act
+latchkey audit [--since <time>] [--actor <subject>] [--entity <entity>] [--instance] [--limit <n>] [--next <cursor>]
+latchkey register -f latchkey.manifest.json [--dry-run]
+latchkey tenants ensure <tenant> --admin <subject>                      # operators
+latchkey audit prune --db <postgres-dsn|sqlite:path> --older-than <time> [--force] # operators
+latchkey export --from sqlite:<path> --to <postgres-dsn>                # operators
+```
+
+For everyday use, see [manage access with the CLI](/pages/manage/cli).
+
+## Global flags
+
+| Flag | Does |
+| --- | --- |
+| `--context NAME` | Runs against the named context |
+| `--layout boxed` or `plain` | Draws tables boxed or plain. `LATCHKEY_LAYOUT` sets it too |
+| `LATCHKEY_TOKEN` | Sent instead of the stored token when set, for CI and scripts |
+
+## Registering kinds
+
+`latchkey register -f` pushes a domain's kinds the way the product does when
+it starts, and only the domain's owner may run it. The manifest is a
+`RegisterDomainRequest` in protobuf JSON, which the SDK's `reg.Manifest()`
+returns.
+
+A push lists what the server says it changed. Each kind, and the domain
+itself, has one row behind `+` for new, `~` for changed or `-` for retired.
+
+With `--dry-run` the server checks the push as it would a real one and keeps nothing, and the rows are what the push would change. The command fails when the server would refuse the push, so a CI step catches that before the build ships.
+
+It succeeds whether or not the push would change anything. A push older than the newest version the server has seen is ignored, so its kinds are not checked.
+
+```sh Terminal
+LATCHKEY_TOKEN=$(just token filament) latchkey register -f latchkey.manifest.json --dry-run
+```
+
+## Operator commands
+
+`latchkey tenants ensure` creates a tenant and binds its first Admin. For a
+tenant that exists, `--admin` is bound only when the tenant has no Admin,
+such as after the directory deactivated its last one, and only when an
+operator runs it. A tenant that has an Admin is left alone.
+
+`latchkey audit prune` works on the database directly, so it takes no
+context and needs no login. `--older-than` is a duration back from now, such
+as `9600h` for 400 days, or an RFC 3339 time. It asks first, and a scheduled
+job passes `--force`.
+
+On Postgres it connects as `latchkey_owner`, with the password in `PGPASSWORD`. The log is kept by month in UTC, so it drops the months that ended before the month the cutoff is in, and an entry can outlive the cutoff by up to a month.
+
+A drop waits for anything reading the log, so the command gives up after five seconds rather than hold audit writes behind it, and can be run again. SQLite has no roles, so there it needs write access to `latchkey.db` and deletes every entry older than the cutoff.
+
+Stop the product first. One process owns the file, and a management write the product makes at the same moment can fail and need trying again.
+
+```sh Terminal
+PGPASSWORD=... latchkey audit prune --db postgres://latchkey_owner@db/latchkey --older-than 9600h --force
+latchkey audit prune --db sqlite:data/latchkey.db --older-than 9600h
+```
+
+`latchkey export` moves an embedded install into a service, as described in
+[Deployment](/pages/deploy/overview#service-or-embedded).
+
+Migrations are not a CLI command. The server applies them with `-migrate`,
+as described in [Deployment](/pages/deploy/database).

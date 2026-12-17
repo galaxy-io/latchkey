@@ -11,7 +11,7 @@ The repository ships its conventions as skills under `.agents/skills/` (`.claude
 Work in `ui/` follows the `latchkey-ui` skill, loaded with the org's `galaxy-ui` skill for the Galaxy app architecture and the design system.
 
 - React 18, Vite, TanStack Router, ConnectRPC through `@connectrpc/connect-query`, Linaria and `@galaxy-io/dls`, the Galaxy app stack.
-- The UI is the minimum an Admin needs (`docs/pages/guides/usage/web.mdx`). It holds no authorization logic. Validation and guards come back from the server as errors.
+- The UI is the minimum an Admin needs (`docs/pages/manage/web.mdx`). It holds no authorization logic. Validation and guards come back from the server as errors.
 - The server embeds `ui/build` when built with `-tags embedui`, so `go build ./...` needs no Node. The Go package in `ui/` mirrors Alchemy's: the embed and its placeholder stub, the SPA fallback, and the runtime config written into `index.html`. It also sets the Content Security Policy.
 
 ## Services
@@ -19,7 +19,7 @@ Work in `ui/` follows the `latchkey-ui` skill, loaded with the org's `galaxy-ui`
 There are two binaries under `cmd/`, sharing wiring in `cmd/internal/`. `cmd` is its own Go module, so what only the binaries need (cobra, the OTLP exporters) stays out of the module products import. It and the root form a workspace (`go.work`). `tests` is a third module and stays out of the workspace, so `go work sync` never raises the root's versions to what Testcontainers needs. Build one module with `GOWORK=off go build ./...` inside it (`tests` needs `-tags integration`), and use `just lint` and `just tidy`, which run in each.
 
 - `cmd/server` serves the ConnectRPC API and the embedded admin UI. `-migrate` applies datastore migrations and exits. `LATCHKEY_BOOTSTRAP_TENANT` with `LATCHKEY_BOOTSTRAP_ADMIN` provisions the first tenant and binds its first Admin when the tenant is created. Who may call each RPC is one table, `rules` in `server/rules.go`. An RPC with no entry is denied, and a test fails for any served RPC that lacks one.
-- `cmd/latchkey` is the CLI, a thin client of the management API plus operator commands such as `export` (`docs/pages/guides/usage/cli.mdx`). It is built on cobra, with a `cliApp` holding the writers, `rootCommand` in `root.go` and one file per command. Its contexts, credential store and table style are in `cmd/internal/cli`.
+- `cmd/latchkey` is the CLI, a thin client of the management API plus operator commands such as `export` (`docs/pages/manage/cli.mdx`). It is built on cobra, with a `cliApp` holding the writers, `rootCommand` in `root.go` and one file per command. Its contexts, credential store and table style are in `cmd/internal/cli`.
 
 Embedded mode is the same Go packages called in process by a product. `embedded` calls the server's handlers through `server.Local`, which applies each RPC's rule as `Mount` does and skips authentication and the request size limit, which only matter on the wire.
 
@@ -42,7 +42,7 @@ Release Please keeps a release PR open from the Conventional Commits on `main` (
 
 ## Runtime configuration
 
-Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. The exception is a variable the Galaxy products already share, which keeps its shared name. `GALAXY_<PRODUCT>_URL` says where each product's UI is served and is read through `ui.ProductURLsFromEnv`, as in Alchemy and Filament. Where those two already agree on a convention, match it exactly rather than inventing a Latchkey one. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them, apart from the standard `OTEL_*` variables, which `cmd/internal/otel` reads: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/guides/deployment/configuration.mdx` is the user-facing list and must change with `config.go`, and so must the chart's `values.yaml` and `templates/configmap.yaml`. `LATCHKEY_DOMAINS` is the only source of domain owners.
+Configuration is explicit environment variables, one per value, prefixed `LATCHKEY_`. The exception is a variable the Galaxy products already share, which keeps its shared name. `GALAXY_<PRODUCT>_URL` says where each product's UI is served and is read through `ui.ProductURLsFromEnv`, as in Alchemy and Filament. Where those two already agree on a convention, match it exactly rather than inventing a Latchkey one. Do not add a config file format. `cmd/server/config.go` is the only place the server reads them, apart from the standard `OTEL_*` variables, which `cmd/internal/otel` reads: `Load` parses every variable into one `Config` and reports every problem at once. `docs/pages/deploy/configuration.mdx` is the user-facing list and must change with `config.go`, and so must the chart's `values.yaml` and `templates/configmap.yaml`. `LATCHKEY_DOMAINS` is the only source of domain owners.
 
 ## Repository
 

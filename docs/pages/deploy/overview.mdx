@@ -1,0 +1,97 @@
+---
+title: "Deploy Latchkey as a service or embedded"
+sidebarTitle: "Service or embedded"
+description: "Choose between running Latchkey as a shared service and embedding it in one Go product, and get the server image."
+---
+
+Latchkey runs two ways from the same Go module. The products, the annotations, the API and the data are the same in both, and neither is tied to Galaxy.
+
+<CardGroup cols={2}>
+  <Card href="/pages/deploy/kubernetes">
+    <span className="card-kicker">Several products, one policy</span>
+    <span className="card-name">Run it as a service</span>
+    One server on Postgres that every product calls. Install it with the Helm chart.
+  </Card>
+  <Card href="/pages/integrate/embed">
+    <span className="card-kicker">One product owns the policy</span>
+    <span className="card-name">Embed it</span>
+    Latchkey runs inside your Go binary, on SQLite or Postgres, with nothing else to deploy.
+  </Card>
+</CardGroup>
+
+## Service or embedded
+
+| | Service mode | Embedded mode |
+| --- | --- | --- |
+| Use for | Several products share one policy, or a team runs it as its own service, as Galaxy Cloud does | One Go product owns the policy, as standalone Filament does |
+| Deploy | A separate binary, with 2 replicas in Galaxy Cloud and 1 elsewhere by default | Nothing extra, each product replica holds a snapshot |
+| Check | A network call plus a short decision cache | A function call, and the snapshot is the cache |
+| If Latchkey fails | Callers deny | It fails only with the product |
+| Upgrades | Independent of products | Ship with product releases |
+| Cleanup after a delete | The `PurgeResource` RPC after the delete | `postgres.PurgeResource` inside the product's delete transaction on Postgres, and a purge after the delete on SQLite |
+
+<AccordionGroup>
+<Accordion title="More on choosing and moving between modes">
+
+On Postgres, moving from embedded to service mode is a dump and restore of
+the `latchkey` schema, then switching the product's `LATCHKEY_MODE` to
+`remote`. Embedded SQLite keeps its data in `latchkey.db`, which has no
+schema to dump, so `latchkey export` copies it into the service's Postgres.
+
+<Steps titleSize="h3">
+  <Step title="Stop the product">
+    The export reads `latchkey.db` as the product left it, so nothing may
+    write to it.
+  </Step>
+  <Step title="Prepare the database">
+    Create Latchkey's roles and schema, then migrate with the same Latchkey
+    version the product embeds. The export refuses a database at another migration, or one that
+    already holds a policy. A service may already run against it, with the
+    owners it wrote from `LATCHKEY_DOMAINS`, which the export keeps. Start it
+    without `LATCHKEY_BOOTSTRAP_TENANT`, since a tenant it creates makes the
+    export refuse.
+  </Step>
+  <Step title="Export">
+    Connect as `latchkey_app`, with the password in `PGPASSWORD` rather than
+    the command line.
+    ```sh Terminal
+    PGPASSWORD=... latchkey export --from sqlite:data/latchkey.db --to postgres://latchkey_app@db/filament
+    ```
+    It copies every domain, kind, tenant, subject, role, group, binding and
+    audit entry in one transaction, with their revisions and timestamps. A
+    running service picks it up by its next poll, which runs every 5 seconds.
+  </Step>
+  <Step title="Switch the product">
+    Start the service, then set the product's `LATCHKEY_MODE` to `remote`
+    with `LATCHKEY_ADDR` pointing at it, and start the product.
+  </Step>
+</Steps>
+
+</Accordion>
+</AccordionGroup>
+
+## Server image
+
+Each release publishes the server as `ghcr.io/galaxy-io/latchkey/server`, tagged with the version, such as `0.1.0`, with `latest` and with the commit, such as `sha-1a2b3c4`, for amd64 and arm64. The image holds one static binary with the admin UI embedded and listens on port 8080.
+
+It runs as user 65532, not root, so a volume for a SQLite database must be writable by that user. Run it with `-migrate` to apply migrations and exit.
+
+`GET /version` on the server answers with its version, commit and build
+date, without a token.
+
+## What to set up
+
+<CardGroup cols={2}>
+  <Card title="Database" href="/pages/deploy/database">
+    The schema and the three roles Latchkey uses.
+  </Card>
+  <Card title="Identity" href="/pages/deploy/identity">
+    Where users, groups and services come from.
+  </Card>
+  <Card title="Configuration" href="/pages/deploy/configuration">
+    Every environment variable.
+  </Card>
+  <Card title="Observability" href="/pages/deploy/observability">
+    Health probes, metrics and traces.
+  </Card>
+</CardGroup>

@@ -199,7 +199,7 @@ func TestChangeAlreadyHeldReadsNothing(t *testing.T) {
 	}
 }
 
-// docs/pages/guides/concepts/security.mdx: "Replicas treat a notification
+// docs/pages/deploy/database.mdx: "Replicas treat a notification
 // as a prompt to read the access revision ... A forged notification costs
 // at most one revision read." Forged changes, for a held tenant, an unknown
 // one and the instance, each read the revisions once, load nothing and

@@ -1,0 +1,157 @@
+---
+title: "Check what the caller may do"
+sidebarTitle: "Check access from your UI"
+description: "Let your UI ask what the caller may do with CallCheckService, and check access inside a handler."
+---
+
+Your UI should hide what the caller may not do, such as Run or Delete. It asks with the calls an action leads to, and the interceptor answers from the same annotations it enforces, so the UI never disagrees with the server.
+
+<Steps titleSize="h3">
+  <Step title="Mount CallCheckService">
+    Mount it next to your own services. Every caller may call it, and it answers for that caller only.
+
+    ```go main.go
+    err = latchkey.HandleCallCheck(mux, ic, connect.WithInterceptors(authInterceptor))
+    ```
+  </Step>
+
+  <Step title="Generate the client">
+    The UI generates the `CallCheckService` client from the Latchkey module you already depend on. Your protos never import `calls.proto`, so name the file as an input.
+
+    ```yaml buf.gen.yaml
+    inputs:
+      - directory: ../protos
+      - module: buf.build/galaxy-io/latchkey
+        paths:
+          - latchkey/v1/calls.proto
+    ```
+  </Step>
+
+  <Step title="Add two hooks">
+    `call` pairs a method with the request the caller would send. `useCanCall` is true only when every call is allowed.
+
+    ```ts access.ts
+    import { create, type DescMethod, type MessageInitShape, toBinary } from "@bufbuild/protobuf";
+    import { useQuery } from "@connectrpc/connect-query";
+
+    import { type Call, CallCheckService, CallSchema } from "@/gen/latchkey/v1/calls_pb";
+
+    export const call = <M extends DescMethod>(method: M, request: MessageInitShape<M["input"]>): Call =>
+      create(CallSchema, {
+        procedure: `/${method.parent.typeName}/${method.name}`,
+        request: toBinary(method.input, create(method.input, request)),
+      });
+
+    // refetches every minute while shown, since a grant made in Latchkey's admin
+    // UI gives this page nothing to refetch on
+    export const useCanCall = (calls: Call[]): boolean | undefined =>
+      useQuery(CallCheckService.method.checkCalls, { calls }, {
+        select: (response) => response.allowed.every(Boolean),
+        refetchInterval: 60_000,
+      }).data;
+
+    // true in remote and embedded mode, so the product hides its own role controls
+    export const useAccessEnforced = (): boolean | undefined =>
+      useQuery(CallCheckService.method.checkCalls, { calls: [] }, {
+        select: (response) => response.enforced,
+      }).data;
+    ```
+  </Step>
+
+  <Step title="Ask before you show an action">
+    Name each RPC the action leads to, such as a form's validation before its save.
+
+    ```tsx RunButton.tsx
+    const canRun = useCanCall([
+      call(IngestionService.method.runPipeline, { pipelineId }),
+      call(IngestionService.method.validatePipeline, { graph }),
+    ]);
+    {canRun !== false && <RunButton />}
+    ```
+
+    Hide an action only on `false`. `useCanCall` is `undefined` until the answer is known, so a slow answer hides nothing.
+  </Step>
+</Steps>
+
+In Go, `ic.AllowedCalls(ctx, []latchkey.Call{...})` answers the same question for a request message.
+
+## Good to know
+
+| Situation | Answer |
+| --- | --- |
+| A role changes while a page is open | The page shows it within a minute. The server still decides every real call |
+| `LATCHKEY_MODE` is `off` or `shadow` | Every call is allowed and Latchkey is not asked |
+| A call is `public` or `authenticated` | Allowed |
+| A call the interceptor would refuse for its request, such as an empty id | `false` |
+
+<AccordionGroup>
+<Accordion title="Every rule for CallCheckService">
+
+- An action is allowed only when every call it makes is. Name each RPC the
+  action leads to, such as a form's validation before its save, or the action
+  can show and then fail.
+- `useCanCall` returns `undefined` until the answer is known. Hide an action
+  only on `false`, so a slow answer hides nothing. A page that suspends uses
+  `useSuspenseQuery` the same way.
+- A role change shows within a minute on an open page. Mount and window
+  focus refetch too, once the answer is older than the query client's
+  `staleTime`. Until then the server still decides every real call.
+- A call the interceptor would refuse for its request, such as one with an
+  empty id, a child whose parent cannot be found or more than 1,000 checks,
+  is `false`.
+- A check a handler makes itself, with `ic.Allowed`, is not part of the
+  answer. An action guarded that way can show and then be refused.
+- `public` calls are allowed, and `authenticated` ones for any caller.
+- In `off` and `shadow` every call is allowed and Latchkey is not asked.
+  `enforced` in the answer is true only in `remote` and `embedded`.
+- Otherwise every call's checks go in one `CheckBatch`, each check once, so
+  they come from one snapshot. None is answered from the decision cache.
+- A method the registration does not know, a request that is not its input
+  type, or more than 1,000 calls is `INVALID_ARGUMENT` in every mode. Where
+  access is enforced, calls that together need more than 1,000 checks are too,
+  counted before any parent is resolved. No caller is `UNAUTHENTICATED` unless
+  every call is `public`, and an answer Latchkey could not give is
+  `UNAVAILABLE`.
+
+</Accordion>
+</AccordionGroup>
+
+## Inside a handler
+
+A handler that needs more than its annotation asks with `ic.Allowed`, by kind
+and action.
+
+```go Go
+allowed, err := ic.Allowed(ctx, []latchkey.Check{
+    {Kind: "filament.pipeline", Action: latchkeyv1.Action_ACTION_INVOKE, ResourceID: id},
+})
+if err != nil { return nil, err } // already a Connect error
+```
+
+- Each check gets one answer, in order. A deny is `false`, not an error, and
+  the rules above for modes, batching and errors apply.
+- A resource id may name a resource that is not saved yet. When the handler
+  mints the id itself, never taking it from the request, no binding names it
+  yet, so only a tenant-wide binding allows it. A handler can use that to
+  require `invoke` on a pipeline it is about to create with a schedule.
+- Neither `Allowed` nor `AllowedCalls` logs, so in `shadow` a gate built on
+  them does not show in the decision log.
+
+## Create in one call
+
+Save everything a new resource needs in the call that creates it. A flow that
+creates a resource and then updates it, such as saving its first version,
+needs `update` on an id the server just minted, which only a tenant-wide
+binding allows. A caller granted `create` alone would be left with a
+half-made resource.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Test it" href="/pages/integrate/test">
+    Run real Latchkey in memory in your tests.
+  </Card>
+  <Card title="Roll out" href="/pages/integrate/roll-out">
+    Turn it on in stages.
+  </Card>
+</CardGroup>

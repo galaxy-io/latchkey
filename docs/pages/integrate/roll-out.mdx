@@ -1,0 +1,67 @@
+---
+title: "Roll out from shadow to enforcing"
+sidebarTitle: "Roll out"
+description: "Turn Latchkey on in stages with LATCHKEY_MODE, from off to shadow to enforcing, and tick off the adoption checklist."
+---
+
+One environment variable, `LATCHKEY_MODE`, takes your product from no checks to enforcing. Run in shadow first and read what it would have denied.
+
+<div className="gx-flow" role="img" aria-label="Roll out from off, to shadow, to enforcing">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Today</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">off</div><div className="gx-node-sub">every request passes</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Measure</div>
+    <div className="gx-flow-row">
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">shadow</div><div className="gx-node-sub">checks and logs, allows everything</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Enforce</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">remote</div><div className="gx-node-sub">asks a Latchkey service</div></div>
+      <div className="gx-node"><div className="gx-node-title">embedded</div><div className="gx-node-sub">asks Latchkey in process</div></div>
+    </div>
+  </div>
+</div>
+
+## The modes
+
+| Value | Behavior |
+| --- | --- |
+| `off` | The interceptor passes everything, and the product behaves as it does today. The default only when no identity provider is configured. |
+| `shadow` | Evaluates every request against the service at `LATCHKEY_ADDR`, logs each decision, and allows everything. Used to measure a rollout before enforcing it. Each request still waits for its check, up to the check timeout. Purges still run. |
+| `remote` | Calls the service at `LATCHKEY_ADDR` and enforces its decisions. |
+| `embedded` | Evaluates in process against Latchkey embedded in the product, and enforces its decisions. See [Embed Latchkey](/pages/integrate/embed). `LATCHKEY_ADDR` is ignored. |
+
+## It can't be turned off by accident
+
+In `shadow` and `remote`, `ServiceFromEnv` also reads `LATCHKEY_TOKEN_FILE`,
+and refuses to start when it is unset, unreadable or empty.
+
+The product refuses to start on an unknown value, on `remote` or `shadow`
+with no `LATCHKEY_ADDR`, on any mode but `off` with no identity provider,
+and on an unset value while an identity provider is configured. A typo or a
+missing variable can never silently turn enforcement off.
+
+With no identity provider, as for Filament with `AUTH_PROVIDER` unset, every
+request uses a default tenant with no caller. There is nothing to authorize,
+so the mode is `off` and the SDK passes every request through, exactly as
+today.
+
+## Adoption checklist
+
+- [ ] Every service declares its kinds, and every RPC has `requires`, `public` or `authenticated`.
+- [ ] A parent resolver for every child kind used with `resolve_parent`.
+- [ ] The caller function maps machine users to `service:` subjects and returns the platform or IdP tenant id.
+- [ ] Every service is mounted with `latchkey.Handle`, and `go access.Run(ctx)` and `go ic.Run(ctx)` run.
+- [ ] `CallCheckService` is mounted with `latchkey.HandleCallCheck`, and the UI asks with the calls each action makes.
+- [ ] Every create flow saves in one call.
+- [ ] Every route outside Connect is wrapped with `ic.HTTP`.
+- [ ] `latchkeytest.AssertMuxCovered` runs in the server's tests.
+- [ ] The rollout ran in `shadow` and the decision log was reviewed before `remote`.

@@ -1,0 +1,55 @@
+---
+title: "Bindings and scope in Latchkey"
+sidebarTitle: "Bindings and scope"
+description: "A Latchkey binding gives a role to a user, a service or a group, across the whole tenant or on one resource. It is the only thing that grants access."
+---
+
+A binding gives a role to a subject or a group at a scope. It is the only thing that grants access.
+
+```sh Terminal
+latchkey bindings add pipeline-editor user:derek filament.pipeline abc123
+```
+
+<div className="gx-facts">
+  <div><span>Role</span><span><code>pipeline-editor</code></span></div>
+  <div><span>Member</span><span><code>user:derek</code>. A member can also be <code>service:name</code> or <code>group:name</code></span></div>
+  <div><span>Scope</span><span>One resource, pipeline <code>abc123</code>. Leave the kind and id off to bind across the tenant</span></div>
+</div>
+
+## Two scopes
+
+| Scope | Covers | Applies |
+| --- | --- | --- |
+| Tenant | Every resource in the tenant, for the kinds the role holds | Every permission in the role |
+| Resource | One resource of one kind, by id | Only the role's `update`, `delete`, `invoke` and `use` for that resource's kind |
+
+`read` and `create` are granted across the tenant only. Read covers the whole tenant, and a resource that does not exist yet has no id to bind.
+
+A kind takes bindings on one resource only if its product declared it resource scoped.
+
+## The default binding
+
+Every tenant starts with one binding that gives the Everyone group the Viewer role. It is why a new user can read without anyone granting anything. A tenant that wants read to be granted explicitly removes it.
+
+## When a resource is deleted
+
+When a product deletes a resource, the SDK asks Latchkey to purge the bindings on it. A leftover binding grants nothing, because resource ids are never reused.
+
+## Keeping an Admin
+
+Latchkey refuses a management write that would leave a tenant with no active Admin. Bind Admin to a group from your directory, so the directory can always name the next one.
+
+## Every change is recorded
+
+Adding or removing a binding bumps the tenant's access revision and lands in the [audit log](/pages/manage/audit) with who did it.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="How a check decides" href="/pages/model/how-a-check-decides">
+    Follow one request through to allow or deny.
+  </Card>
+  <Card title="Explain a decision" href="/pages/manage/explain">
+    See which bindings reach a subject.
+  </Card>
+</CardGroup>
