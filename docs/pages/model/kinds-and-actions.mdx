@@ -33,6 +33,10 @@ Each product declares its own kinds in [proto annotations](/pages/integrate/anno
   </div>
 </div>
 
+In the web app, **Kinds** shows what each product registered.
+
+<img className="shot" src="/images/screenshots/kinds.png" alt="The Kinds page listing each kind with its actions, how it can be scoped and its status" />
+
 Latchkey's own resources are kinds too, under `latchkey.*`. Only Admin holds them.
 
 ## Actions
@@ -50,7 +54,7 @@ Every product shares one fixed set of six actions.
 
 ## Child resources
 
-A child resource, such as a Filament run or an Alchemy invocation, is its own kind at tenant scope. Control over one child goes through its parent. Signalling a run of pipeline `abc123` is checked as `invoke` on `abc123`, which the product's parent resolver finds.
+A child resource, such as a Filament run or an Alchemy invocation, is its own kind at tenant scope. Control over one child goes through its parent. Signalling a run of pipeline `orders-to-warehouse` is checked as `invoke` on `orders-to-warehouse`, which the product's parent resolver finds.
 
 ## Retired kinds
 

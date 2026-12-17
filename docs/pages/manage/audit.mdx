@@ -24,6 +24,11 @@ Every write that manages access is recorded with who made it, the state before a
     > Showing 4 of 12. To display the next page, run `latchkey audit --limit 4 --next NA==`
     ```
   </Tab>
+  <Tab title="Web app">
+    Open **Audit**. Filter by actor, type or timeframe, and open an entry to see the change as a diff.
+
+    <img className="shot" src="/images/screenshots/audit.png" alt="The Audit page with one row for each change, its revision, time and a sentence describing it" />
+  </Tab>
   <Tab title="API">
     Call `AuditService.ListAuditEntries`. It returns entries newest first, at most 1000 to a page.
   </Tab>

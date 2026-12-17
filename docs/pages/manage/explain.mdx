@@ -9,7 +9,7 @@ When someone can't do something, or can and should not, ask Latchkey why. Explai
 <Tabs>
   <Tab title="CLI">
     ```sh Terminal
-    latchkey explain user:derek filament.pipeline update abc123
+    latchkey explain user:derek filament.pipeline update orders-to-warehouse
     ```
 
     ```text Output
@@ -21,10 +21,15 @@ When someone can't do something, or can and should not, ask Latchkey why. Explai
 
       Role                Member             Scope
       viewer              group:Everyone     Tenant
-      pipeline-editor     user:derek         filament.pipeline abc123
+      pipeline-editor     user:derek         filament.pipeline orders-to-warehouse
 
-    Allowed: update on filament.pipeline abc123, by pipeline-editor for user:derek.
+    Allowed: update on filament.pipeline orders-to-warehouse, by pipeline-editor for user:derek.
     ```
+  </Tab>
+  <Tab title="Web app">
+    Open the member under **Members** and use **Check access**.
+
+    <img className="shot" src="/images/screenshots/check-allowed.png" alt="A member drawer where a check for update on one pipeline is allowed through the pipeline-editor role" />
   </Tab>
   <Tab title="API">
     Call `AuthorizationService.ExplainAccess` with the tenant and the subject, and optionally a kind, an action and a resource id. See the [API reference](/pages/reference/api).
@@ -44,11 +49,11 @@ When someone can't do something, or can and should not, ask Latchkey why. Explai
 ## A deny looks like this
 
 ```sh Terminal
-latchkey explain user:derek filament.pipeline delete abc123
+latchkey explain user:derek filament.pipeline delete orders-to-warehouse
 ```
 
 ```text Output
-Denied: delete on filament.pipeline abc123, no binding allows it.
+Denied: delete on filament.pipeline orders-to-warehouse, no binding allows it.
 ```
 
 Leave the kind and action off to list a subject's access without checking anything.

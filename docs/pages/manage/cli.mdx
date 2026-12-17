@@ -60,12 +60,12 @@ Managing a tenant takes its Admin. This gives a group edit access to every pipel
 
     ```sh Terminal
     latchkey bindings add editor group:platform
-    latchkey bindings add pipeline-editor user:derek filament.pipeline abc123
+    latchkey bindings add pipeline-editor user:derek filament.pipeline orders-to-warehouse
     ```
 
     ```text Output
     Added binding editor for group:platform on the tenant at revision 9.
-    Added binding pipeline-editor for user:derek on filament.pipeline abc123 at revision 3.
+    Added binding pipeline-editor for user:derek on filament.pipeline orders-to-warehouse at revision 3.
     ```
   </Step>
 
@@ -77,11 +77,11 @@ Managing a tenant takes its Admin. This gives a group edit access to every pipel
     ```text Output
     > Bindings in acme
 
-      Role                Member             Scope                        Granted by     Granted
-      viewer              group:Everyone     Tenant                       bootstrap      2026-12-16
-      admin               user:admin         Tenant                       bootstrap      2026-12-16
-      pipeline-editor     user:derek         filament.pipeline abc123     user:admin     2026-12-16
-      editor              group:platform     Tenant                       user:admin     2026-12-16
+      Role                Member             Scope                                    Granted by     Granted
+      viewer              group:Everyone     Tenant                                   bootstrap      2026-12-16
+      admin               user:admin         Tenant                                   bootstrap      2026-12-16
+      pipeline-editor     user:derek         filament.pipeline orders-to-warehouse    user:admin     2026-12-16
+      editor              group:platform     Tenant                                   user:admin     2026-12-16
     ```
   </Step>
 </Steps>

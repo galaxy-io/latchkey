@@ -1,42 +1,71 @@
 ---
-title: "Test your integration against real Latchkey"
+title: "Test Latchkey access in your product"
 sidebarTitle: "Test it"
-description: "Use latchkeytest to run real Latchkey in memory in your tests, grant and revoke access, and assert every route is covered."
+description: "Run real Latchkey in memory with the latchkeytest package, grant access in one line, and assert that every mounted service is registered."
 ---
 
-`latchkeytest` runs real Latchkey in memory, so your tests and production evaluate the same code. Grant and revoke in a line, then call your service.
+`latchkeytest` runs real Latchkey in memory, so your tests and production evaluate the same code. Grant in a line, then call your service.
 
-`latchkeytest.NewEngine(t, reg)` is real Latchkey, embedded over an
-in-memory database, so a product's tests and production evaluate the same
-code. It registers the product's kinds, and `Grant` and `Revoke` change
-what it allows. A tenant exists once something is granted in it, with
-Everyone bound to Viewer as in any new tenant. A grant Latchkey would refuse
-fails the test.
+<Steps titleSize="h3">
+  <Step title="Start an engine">
+    The engine registers your kinds over an in-memory database.
 
-```go server_test.go
-engine := latchkeytest.NewEngine(t, reg)
-engine.Grant(t, "acme", "user:alice", "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "p1")
-ic, err := reg.Interceptor(latchkey.ModeEmbedded, engine, caller,
-    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
-    latchkey.WithPurger(engine),
-)
-if err != nil { t.Fatal(err) }
-go ic.Run(t.Context()) // purges arrive in engine.Purged() shortly after a delete
-```
+    ```go server_test.go
+    engine := latchkeytest.NewEngine(t, reg)
+    ```
+  </Step>
+
+  <Step title="Grant what the test needs">
+    A tenant exists once something is granted in it, with Everyone bound to Viewer as in any new tenant.
+
+    ```go server_test.go
+    engine.Grant(t, "acme", "user:derek",
+        "filament.pipeline", latchkeyv1.Action_ACTION_UPDATE, "orders-to-warehouse")
+    ```
+
+    A grant Latchkey would refuse fails the test. `Revoke` takes it back.
+  </Step>
+
+  <Step title="Build the interceptor on it">
+    Use the same options as production.
+
+    ```go server_test.go
+    ic, err := reg.Interceptor(latchkey.ModeEmbedded, engine, caller,
+        latchkey.WithPurger(engine),
+    )
+    if err != nil {
+        t.Fatal(err)
+    }
+    go ic.Run(t.Context())
+    ```
+  </Step>
+
+  <Step title="Call your service">
+    Mount your handlers through `latchkey.Handle` and call them as the caller your test names. Purges arrive in `engine.Purged()` shortly after a delete.
+  </Step>
+</Steps>
 
 ## Assert every route is covered
 
-`latchkeytest.AssertMuxCovered(t, mux, reg)` probes every service linked into the test binary and fails when the mux serves one that is not registered. Connect refuses the probe's content type with 415 before any interceptor or handler runs, so no handler runs, and a catch-all such as an SPA at `/` does not count.
+One assertion fails the build when a mounted service was never registered.
 
-It checks registration, not that every handler has the interceptor. Mount through `latchkey.Handle` for that. Services mounted on purpose without Latchkey, such as health checks, are passed to it to ignore.
+```go server_test.go
+latchkeytest.AssertMuxCovered(t, mux, reg)
+```
+
+| It does | It does not |
+| --- | --- |
+| Probe every service linked into the test binary | Run any handler. Connect refuses the probe with 415 first |
+| Fail when the mux serves a service that is not registered | Count a catch-all, such as an SPA at `/` |
+| Take services to ignore, such as health checks | Check that a handler has the interceptor. Mount through `latchkey.Handle` for that |
 
 ## Next
 
 <CardGroup cols={2}>
   <Card title="Roll out" href="/pages/integrate/roll-out">
-    Turn it on in stages.
+    Measure in shadow mode, then enforce.
   </Card>
-  <Card title="Enforce with the interceptor" href="/pages/integrate/enforce">
-    What the interceptor does on each request.
+  <Card title="Interceptor reference" href="/pages/reference/sdk/interceptor">
+    How each request is checked.
   </Card>
 </CardGroup>

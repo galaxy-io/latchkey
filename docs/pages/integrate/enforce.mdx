@@ -4,178 +4,143 @@ sidebarTitle: "Enforce with the interceptor"
 description: "Install the Latchkey Connect interceptor so every RPC is checked before it reaches its handler."
 ---
 
-One interceptor checks every RPC before it reaches its handler. It reads what each method needs from the annotations you wrote, asks Latchkey, and lets the request through only on allow.
+One interceptor checks every RPC before it reaches its handler. It reads what each method needs from your annotations, asks Latchkey, and lets the request through only on allow.
 
-```go main.go
-access, err := latchkey.ServiceFromEnv(reg, os.Getenv, authConfigured)
-if err != nil { log.Fatal(err) } // see Roll out
-ic, err := access.Interceptor(callerFromContext, // CallerFunc, tenant and subject
-    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
-)
-if err != nil { log.Fatal(err) } // a resolve_parent with no resolver fails here, at startup
-go access.Run(ctx) // pushes the kinds, retried until Latchkey accepts them
-go ic.Run(ctx) // purges deleted resources in the background
-err = latchkey.Handle(mux, ic, ingestionv1connect.NewIngestionServiceHandler, svc,
-    connect.WithInterceptors(authInterceptor)) // the product's own options run first
-if err != nil { log.Fatal(err) } // a service missing from the registration is refused
-```
+<div className="gx-flow" role="img" aria-label="A request passes your authentication, then the Latchkey interceptor, and reaches the handler only on allow">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">A caller</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Request</div><div className="gx-node-sub">any RPC</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Your service</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Your auth</div><div className="gx-node-sub">who is calling</div></div>
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Latchkey interceptor</div><div className="gx-node-sub">may they do this</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">On allow</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Handler</div><div className="gx-node-sub">runs</div></div>
+    </div>
+  </div>
+</div>
 
-## What each call does
+<Steps titleSize="h3">
+  <Step title="Connect to Latchkey">
+    `ServiceFromEnv` reads `LATCHKEY_MODE` and `LATCHKEY_ADDR` and connects as your product's own service.
 
-| Call | Does |
-| --- | --- |
-| `latchkey.ServiceFromEnv` | Reads `LATCHKEY_MODE` and `LATCHKEY_ADDR` and connects to Latchkey as your product's own service |
-| `access.Interceptor` | Builds the interceptor from your caller function, which names each request's tenant and subject |
-| `latchkey.WithParentResolver` | Tells it how to find a child's parent, such as the pipeline a run belongs to |
-| `access.Run` | Pushes your kinds, retried until Latchkey accepts them |
-| `ic.Run` | Purges the bindings of deleted resources in the background |
-| `latchkey.Handle` | Mounts a service with the interceptor after your own options, so your authentication runs first |
+    ```go main.go
+    access, err := latchkey.ServiceFromEnv(reg, os.Getenv, identityConfigured)
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+
+    `identityConfigured` is whether your product has an identity provider. See [roll out](/pages/integrate/roll-out) for what each mode does.
+  </Step>
+
+  <Step title="Build the interceptor">
+    Pass the function that names each request's caller. See [identify the caller](/pages/integrate/identify-callers).
+
+    ```go main.go
+    ic, err := access.Interceptor(callerFromContext)
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Step>
+
+  <Step title="Start the background work">
+    One goroutine pushes your kinds. The other removes the bindings of resources your product deletes.
+
+    ```go main.go
+    go access.Run(ctx)
+    go ic.Run(ctx)
+    ```
+  </Step>
+
+  <Step title="Mount your services through it">
+    `latchkey.Handle` adds the interceptor after your own options, so your authentication runs first.
+
+    ```go main.go
+    err = latchkey.Handle(mux, ic,
+        ingestionv1connect.NewIngestionServiceHandler, svc,
+        connect.WithInterceptors(authInterceptor),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Step>
+</Steps>
 
 <Warning>
-  A handler mounted without `latchkey.Handle` is not checked at all. `latchkeytest.AssertMuxCovered` fails a test when a mounted Connect path belongs to a service that was not registered. See [test it](/pages/integrate/test).
+  A handler mounted without `latchkey.Handle` is not checked at all. [Test it](/pages/integrate/test) with `latchkeytest.AssertMuxCovered`, which fails when a mounted service was never registered.
 </Warning>
 
 ## What a caller sees
 
-| Outcome | Code |
+| Outcome | Connect code |
 | --- | --- |
 | Allowed | The handler runs |
 | Denied | `PERMISSION_DENIED` |
-| No caller, or a subject with no type | `UNAUTHENTICATED` |
+| No caller | `UNAUTHENTICATED` |
 | Latchkey can't answer in time | `UNAVAILABLE` |
 | An empty id, or more than 1,000 checks in one request | `INVALID_ARGUMENT` |
 
-A method the interceptor knows nothing about is denied, so anything the startup check missed fails closed.
+Nothing allows on failure. A method the interceptor knows nothing about is denied too.
 
-## How it behaves
+## Child resources
 
-<AccordionGroup>
-  <Accordion title="How each request is checked">
-    The SDK looks the method up by procedure. `public` passes with no
-    caller. `authenticated` needs a caller. `requires` needs a caller, reads
-    ids by field path, resolves parents and asks Latchkey for every check in
-    one `CheckBatch`. An unknown method is denied, so anything the startup
-    check missed fails closed. Empty ids in a `[]` list are skipped, so a
-    product still gets to say what an unfinished list is missing, such as a
-    graph node with no connection yet. Any other empty id, or a request that
-    needs more than 1,000 checks, is rejected with `INVALID_ARGUMENT`.
-    Repeated ids are counted once. A request that yields no checks at all,
-    such as one whose only requirement expands an empty list, is denied with
-    `PERMISSION_DENIED`, as is any deny. No caller, or a subject with no
-    type, is `UNAUTHENTICATED`.
+A `resolve_parent` requirement needs a resolver, which maps a child's id to its parent's. The interceptor refuses to build without one.
 
-    `if_set` and `unless_set` follow protobuf presence. A field with explicit
-    presence, such as a singular message field, an `optional` field or a
-    `oneof` member, is set when present, even at its zero value, so a `oneof` member
-    set to `""` counts as set. Any other field is set when it is not empty, so
-    an empty string, zero, false and an empty list or map count as unset.
-  </Accordion>
-  <Accordion title="How a child resource finds its parent">
-    For a `resolve_parent` requirement the SDK calls the product's resolver
-    for the child kind, `func(ctx, tenant, childID) (parentID, error)`, and
-    checks the id it returns. The resolver returns the id of the kind the
-    requirement checks, the top of the chain for a grandchild.
-    Any error or empty result denies. The resolver describes the domain and
-    never evaluates policy. Callers cannot lie about a child's parent,
-    because the product looks it up within the tenant.
-  </Accordion>
-  <Accordion title="How streams are checked">
-    A stream is checked before the handler sees its first message. A client
-    or bidirectional stream checks the tenant only, before the handler
-    starts. A server stream may read ids from its request. In `remote` mode,
-    every open stream with `requires` is checked again every 60 seconds,
-    configurable up to 5 minutes with `WithRecheckInterval`, and closed with
-    `PERMISSION_DENIED` on a definite deny. A recheck that cannot reach
-    Latchkey is retried at the next interval, and the stream is closed with
-    `UNAVAILABLE` if that fails too. Once closed, the handler's context ends
-    and its sends fail, even in a handler that ignores its context.
-  </Accordion>
-  <Accordion title="What happens after a delete">
-    After a unary handler succeeds on a `delete` requirement of a
-    resource-scoped kind, the SDK queues `PurgeResource` for that kind and id,
-    and `ic.Run` sends it, retrying with backoff from 1 to 30 seconds, up to
-    10 attempts. A purge that fails every attempt is logged and dropped, as
-    is one Latchkey refuses for good, such as one the caller may not make. A
-    failed purge never fails the user's request. The queue holds 1,000 purges
-    and drops new ones when full. A leftover binding grants nothing, because
-    resource ids are never reused. Without `WithPurger` nothing is purged.
-  </Accordion>
-  <Accordion title="How decisions are cached">
-    A request that needs one check is cached by tenant, subject, kind, action
-    and resource id for the time to live, 2 seconds by default and at most
-    30, set with `WithDecisionCacheTTL`. Zero turns the cache off. The SDK
-    tracks the newest revision it has seen per tenant, and the newest
-    instance revision, and never serves a decision made at an older one. A
-    request that needs several checks skips the cache, so all of them come
-    from one snapshot. The cache holds 10,000 decisions.
-  </Accordion>
-  <Accordion title="What happens when a check fails">
-    Errors, timeouts and an unreachable service all deny with `UNAVAILABLE`.
-    A check times out after 500 milliseconds by default, set with
-    `WithCheckTimeout`. A tenant that is not provisioned and a retired kind
-    are not errors. They deny with `PERMISSION_DENIED`, naming
-    `tenant_not_provisioned` or `kind_retired`.
-  </Accordion>
-</AccordionGroup>
+```go main.go
+ic, err := access.Interceptor(callerFromContext,
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+)
+```
 
-## More about the setup calls
+```go runs.go
+func PipelineIDForRun(ctx context.Context, tenant, runID string) (string, error) {
+    run, err := store.GetRun(ctx, tenant, runID)
+    if err != nil {
+        return "", err
+    }
+    return run.PipelineID, nil
+}
+```
 
-<AccordionGroup>
-<Accordion title="Tokens, readiness and building the pieces yourself">
+An error or an empty id denies. Look the parent up inside the tenant, so a caller can never lie about it.
 
-`ServiceFromEnv` reads `LATCHKEY_MODE` and `LATCHKEY_ADDR` as `ConfigFromEnv` does, and in `shadow` and `remote` `LATCHKEY_TOKEN_FILE`, the file holding the token the product calls Latchkey with as its own service, such as a projected Kubernetes service account token. The file must be readable and not empty at startup, and is read again on every call, so a token rotated in place is picked up.
+## Go deeper
 
-`access.Interceptor` asks the service and purges through it. `access.Run` is `PushUntilDone` with the service's `DomainService`, and returns at once in `off`. `access.Ready()` is the readiness check, which in `remote` fails until Latchkey has accepted the kinds, since until then every check denies.
-
-`access.Tenants()` is the service's `TenantService`, for provisioning tenants on sign-up. It is set in `shadow` too, so shadow's decisions match what `remote` would enforce, and is nil in `off`.
-
-A product with its own HTTP client for Latchkey builds the same pieces from
-`ConfigFromEnv`, `NewRemote` and `reg.Interceptor`. A product that runs
-embedded passes the `embedded.Latchkey` for `ModeEmbedded` as
-[Embed Latchkey](/pages/integrate/embed) shows, since `ServiceFromEnv` refuses
-`embedded`.
-
-`reg.Interceptor` enforces the annotations `NewRegistration` compiled, so a method it knows nothing about is denied. `latchkey.Handle` builds a service's handler with the interceptor and mounts it in one call, so every handler mounted through it is checked.
-
-It adds the interceptor after the product's own options, so the product's authentication runs first and the caller function finds the caller, and it refuses a service that was not registered. A product that must build handlers itself passes `ic.HandlerOption()` last.
-
-A handler mounted without it is not checked at all. `latchkeytest.AssertMuxCovered` fails a test when a mounted Connect path belongs to a service that was not registered. Calls to Latchkey must authenticate as the product's service, since only a domain owner may check other subjects or purge.
-
-</Accordion>
-</AccordionGroup>
-
-## Tenant and subject
-
-<div className="gx-points">
-  <div>
-    <div className="gx-point-label">Tenant per request</div>
-    <p>The caller function returns each request's tenant with its subject, so one product process can serve many tenants. The tenant must be the platform or IdP tenant id that provisioning uses. Filament passes <code>caller.TenantExternalID</code>, not its own tenant UUID.</p>
-  </div>
-  <div>
-    <div className="gx-point-label">Reuse the product's identity</div>
-    <p>A product that already authenticates its callers maps that caller to a Latchkey subject instead of adding a second authenticator. Filament's <code>identity.Authenticator</code> already yields a provider user id or service name and a tenant, from Zitadel, Keycloak or the trusted <code>X-Forwarded-User</code>, <code>X-Forwarded-Tenant</code> and <code>X-Forwarded-Service</code> headers.</p>
-  </div>
-  <div>
-    <div className="gx-point-label">Provisioning on sign-up</div>
-    <p>A product that creates tenants calls <code>EnsureTenant</code> with the founder as <code>first_admin</code>. When that call times out or its answer is lost, the outcome is unknown, so keep the founder and retry rather than undo the sign-up. <code>EnsureTenant</code> does nothing for a tenant that exists, so a retry after a lost success answers <code>created</code> and <code>admin_bound</code> false, the same as for a tenant someone else holds.</p>
-  </div>
-  <div>
-    <div className="gx-point-label">Machine users</div>
-    <p>The caller function returns a <code>service:</code> subject for machine users. Filament's Zitadel and Keycloak service accounts arrive as user ids, so its caller function checks the provider's machine-user marker first. Otherwise they would land in Everyone.</p>
-  </div>
-  <div>
-    <div className="gx-point-label">Routes outside Connect</div>
-    <p>Annotations cover Connect handlers only. Wrap a plain HTTP route, such as Alchemy's <code>POST /functions/&lt;id&gt;/invoke</code>, with <code>ic.HTTP(requirement, idFrom, handler)</code>. The requirement names its kind in full, such as <code>alchemy.function</code>, and its action, and <code>idFrom</code> reads the resource id from the request, or is nil for <code>read</code> and <code>create</code>. It answers 401, 403, 400 or 503.</p>
-  </div>
-</div>
+<CardGroup cols={2}>
+  <Card title="How a request is checked" href="/pages/reference/sdk/interceptor#how-a-request-is-checked">
+    The order of checks, and what counts as set.
+  </Card>
+  <Card title="Streams" href="/pages/reference/sdk/interceptor#streams">
+    When a stream is checked and rechecked.
+  </Card>
+  <Card title="Deletes and purging" href="/pages/reference/sdk/interceptor#deletes-and-purging">
+    What happens to bindings after a delete.
+  </Card>
+  <Card title="Caching and timeouts" href="/pages/reference/sdk/interceptor#the-decision-cache">
+    Defaults, limits and the options that change them.
+  </Card>
+</CardGroup>
 
 ## Next
 
 <CardGroup cols={2}>
+  <Card title="Identify the caller" href="/pages/integrate/identify-callers">
+    Map your own identity to a tenant and subject.
+  </Card>
   <Card title="Check access from your UI" href="/pages/integrate/check-access">
     Hide what the caller may not do.
-  </Card>
-  <Card title="Roll out" href="/pages/integrate/roll-out">
-    Turn it on in stages.
   </Card>
 </CardGroup>

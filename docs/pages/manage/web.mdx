@@ -1,42 +1,95 @@
 ---
-title: "Manage access in the Latchkey web app"
-sidebarTitle: "With the web app"
-description: "What the Latchkey admin web app shows, how to sign in, and what each screen does."
+title: "The Latchkey web app"
+sidebarTitle: "Web app"
+description: "A tour of the Latchkey admin web app, where a tenant Admin sees who can do what, grants access, checks a decision and reads the audit log."
 ---
 
-Latchkey ships a small admin web app. Anyone who signs in can open it, but only an Admin of the tenant can read or change its roles, bindings, groups, members and audit log.
+Latchkey ships an admin web app. Anyone who signs in can open it, but only an Admin of the tenant can read or change its roles, bindings, groups, members and audit log.
 
-<div className="shot-slot">Screenshot of the Access page in the Latchkey web app</div>
+<img className="shot" src="/images/screenshots/access.png" alt="The Access page, a tree from the Filament domain to its kinds, the roles on each kind and the members bound to them" />
 
-It is a thin client of the management API, so every rule lives on the server and the [CLI](/pages/manage/cli) can do everything it does.
+Everything here is also in the [CLI](/pages/manage/cli) and the API. The examples follow one tenant, Acme, which runs Filament.
 
-## Screens
+## See who can do what
 
-| Screen | Shows |
+**Access** is the page the app opens to. It drills from each domain to its kinds, the roles that act on each kind, and the members bound to them.
+
+| Part | Shows |
 | --- | --- |
-| Access | Who can do what, as a tree from each domain to its kinds, roles and members |
-| Kinds | The kinds each domain registered, with their actions and how they can be scoped |
-| Roles | The built-in roles and what each allows, plus your custom roles |
-| Members | Every user and service account, with its access and status |
-| Groups | Every group and the people in it |
-| Bindings | Every binding in one table, and a form to grant access |
-| Audit | Every change, newest first |
+| By domain | Who can act on each kind, and where each binding applies |
+| By member | The same bindings, starting from each person, group or service |
+| Shape | Bindings counted by scope, by holder and by role. Select one to narrow the tree |
+| Audit | The latest changes, below the tree |
 
-<AccordionGroup>
-<Accordion title="Each screen in detail, and what is planned">
+## Grant access
 
-| Screen | What it does | Planned |
-| --- | --- | --- |
-| Access | The page the UI opens to. A tree of who can do what that drills from each domain to its kinds, the roles that act on each kind and the members bound to them with where each binding applies. A second view starts from each member and drills to the domains, kinds and roles they hold. Beside it a Shape panel counts bindings by scope, by who holds them and by role, each section drawn as one bar split by share. Selecting one narrows the tree to those bindings. Below it the audit runs the full width of the page and loads more as you scroll, and selecting a change opens it. Selecting a binding opens it | None planned |
-| Kinds | The kinds each domain registered, with their actions, how a binding can scope them and whether they are admin only or retired | None planned |
-| Roles | Built-in roles and what each allows, plus creating and editing custom roles | Wildcard previews |
-| Members | A card for every user and service account with its name, email and status. Add a subject by IdP id, see its effective access and check a decision, and edit the name and email of, or deactivate, a subject that was not synced from the directory. | An org chart, bulk actions and filters beyond search |
-| Groups | A wide card for every group with a stack of the people in it. Create and delete manual groups and edit their members. Directory groups are shown read only. | Nested groups |
-| Bindings | Every binding in one table, filtered by member, role or resource. A Grant access form takes a member, a role and then either the whole tenant or a kind plus a pasted resource id. Selecting a binding opens what it grants on each kind, every scope where the member holds that role, the group's members and who granted it. From there you add the same role on another resource or remove the binding. Removing the Everyone → Viewer binding first warns that users then read only what another binding grants. | Resource search |
-| Audit | Every change, newest first. Each row leads with its revision and time, then says what changed in one sentence, such as 1 member added to platform by Alice Park. Filter by actor, by type and by timeframe, which starts at the last 24 hours. Open an entry to see what changed as a diff. | A volume chart, which needs the server to count entries |
+**Bindings** lists every binding in one table. **Grant access** takes a member, a scope and a role.
 
-</Accordion>
-</AccordionGroup>
+<img className="shot" src="/images/screenshots/grant-access.png" alt="The Grant access dialog with a member, a resource scope of one pipeline and a role selected" />
+
+<Steps titleSize="h3">
+  <Step title="Pick a member">
+    A person, a group or a service account.
+  </Step>
+  <Step title="Pick a scope">
+    The whole tenant, or one resource by its kind and id.
+  </Step>
+  <Step title="Pick a role">
+    A built-in role or one of your own.
+  </Step>
+</Steps>
+
+<img className="shot" src="/images/screenshots/bindings.png" alt="The Bindings table with each member, role, scope and who granted it" />
+
+Select a binding to see what it grants on each kind, add the same role on another resource, or remove it.
+
+## Check a decision
+
+Open a member to see every binding that reaches them, directly or through a group. **Check access** answers one question and names the binding behind the answer.
+
+<Tabs>
+  <Tab title="Allowed">
+    <img className="shot" src="/images/screenshots/check-allowed.png" alt="A member drawer where a check for update on one pipeline is allowed through the pipeline-editor role" />
+  </Tab>
+  <Tab title="Denied">
+    <img className="shot" src="/images/screenshots/check-denied.png" alt="A member drawer where a check for delete on one pipeline is denied because no binding grants it" />
+  </Tab>
+</Tabs>
+
+This is the same answer [explain](/pages/manage/explain) gives in the CLI.
+
+## Manage roles
+
+**Roles** lists the three built-in roles and your custom ones. Open a role to see its permissions and every binding that uses it.
+
+<img className="shot" src="/images/screenshots/role-detail.png" alt="A custom role drawer listing its permissions on the Pipeline kind and its one binding" />
+
+## Manage members and groups
+
+**Members** has a card for every user and service account. **Groups** has a card for every group with the people in it.
+
+<img className="shot" src="/images/screenshots/members.png" alt="The Members page with a card for each user and service account" />
+
+| You can | Where |
+| --- | --- |
+| Add a subject by its IdP id | Members |
+| Edit a name or email, or deactivate a subject | Members, for subjects not synced from the directory |
+| Create and delete manual groups, and edit their members | Groups |
+| See directory groups | Groups, read only |
+
+<img className="shot" src="/images/screenshots/group-detail.png" alt="A group drawer listing its members and the role bound to the group" />
+
+## See what kinds exist
+
+**Kinds** lists what each product registered. Nothing here is edited by hand, since kinds come from each product's [annotations](/pages/integrate/annotate).
+
+<img className="shot" src="/images/screenshots/kinds.png" alt="The Kinds page listing each kind with its actions, how it can be scoped and its status" />
+
+## Read the audit log
+
+**Audit** lists every change, newest first. Each row says what changed in one sentence. Filter by actor, type or timeframe, and open an entry to see the change as a diff.
+
+<img className="shot" src="/images/screenshots/audit.png" alt="The Audit page with one row for each change, its revision, time and a sentence describing it" />
 
 ## Signing in
 
@@ -44,45 +97,13 @@ The web app signs in the same way the API does. Standalone, that is an OIDC logi
 
 Locally, `just dev` runs the server and the web app together at `localhost:5175`. Sign in as `admin`, the first Admin of the `acme` tenant.
 
-<AccordionGroup>
-<Accordion title="How sign-in works">
-
-The UI signs in through the same caller authenticator as the API. Standalone that is an OIDC login using the authorization code flow with PKCE, with the client in [`LATCHKEY_UI_OIDC_CLIENT_ID`](/pages/deploy/configuration#admin-ui). Without it the standalone UI says sign-in is not configured and loads nothing, so it never guesses a tenant.
-
-The server writes the issuer and client into the page. When the identity provider's discovery document lists `offline_access`, the UI also asks for a refresh token and renews an expired session with it before its next request, so it signs in again only when it has no refresh token or the provider refuses it.
-
-A provider that refuses `offline_access` for the client gets a second sign-in request without it. In Galaxy Cloud the UI is reached through the edge and uses the caller assertion the edge signs. The UI has no account menu of its own.
-
-Standalone, Sign out is in the command palette. In Galaxy Cloud the cloud shell owns the account, sign-out and theme. See [Security](/pages/internals/security#admin-ui) for how the UI handles its token.
-
-Locally, `just infra` starts an issuer with a sign-in page and `just serve`
-trusts it and makes `admin` the first Admin of the `acme` tenant. `just ui`
-then runs the UI against that server. Sign in as `admin`.
-
-</Accordion>
-<Accordion title="How the web app is built and served">
-
-The UI is a React app in `ui/`, scaffolded with `pnpm create @galaxy-io/galaxy-app`. It uses Vite with the DLS Linaria preset, TanStack Router file routes, ConnectRPC queries through `@connectrpc/connect-query`, and Biome with the DLS rules.
-
-Components and tokens come from `@galaxy-io/dls`. Built with `-tags embedui`, the server embeds `ui/build` with `go:embed` and serves it at `/` beside the API, the same arrangement as Alchemy, so `go build ./...` needs no Node.
-
-`just dev` runs the server and the UI together, with the UI at
-`localhost:5175`, and
-`just build` builds the UI and then a server that embeds it. A server built
-without the tag serves a placeholder page at `/`. The server tells the UI
-where the other Galaxy products are served through the
-[Galaxy product variables](/pages/deploy/configuration#galaxy-products).
-
-</Accordion>
-</AccordionGroup>
-
 ## Next
 
 <CardGroup cols={2}>
-  <Card title="Manage access with the CLI" href="/pages/manage/cli">
-    Do the same from a terminal.
+  <Card title="Explain a decision" href="/pages/manage/explain">
+    Ask why, from the CLI.
   </Card>
-  <Card title="Security model" href="/pages/internals/security">
-    How the web app handles its token.
+  <Card title="How the admin UI works" href="/pages/internals/admin-ui">
+    Sign-in, tokens and how it is served.
   </Card>
 </CardGroup>

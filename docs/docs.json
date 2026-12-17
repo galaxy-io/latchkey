@@ -185,8 +185,6 @@
             "pages": [
               {
                 "group": "Start here",
-                "icon": "/assets/icons/start.svg",
-                "expanded": true,
                 "pages": [
                   "pages/get-started/introduction",
                   "pages/get-started/quickstart"
@@ -194,8 +192,6 @@
               },
               {
                 "group": "The model",
-                "icon": "/assets/icons/concepts.svg",
-                "expanded": false,
                 "pages": [
                   "pages/model/overview",
                   "pages/model/kinds-and-actions",
@@ -207,45 +203,30 @@
               },
               {
                 "group": "Add it to your service",
-                "icon": "/assets/icons/guides.svg",
-                "expanded": false,
                 "pages": [
                   "pages/integrate/overview",
                   "pages/integrate/annotate",
                   "pages/integrate/register",
                   "pages/integrate/enforce",
+                  "pages/integrate/identify-callers",
                   "pages/integrate/check-access",
-                  "pages/integrate/embed",
                   "pages/integrate/test",
-                  "pages/integrate/roll-out"
+                  "pages/integrate/roll-out",
+                  "pages/integrate/embed"
                 ]
               },
               {
                 "group": "Manage access",
-                "icon": "/assets/icons/use.svg",
-                "expanded": false,
                 "pages": [
-                  "pages/manage/cli",
                   "pages/manage/web",
-                  "pages/manage/directory-sync",
+                  "pages/manage/cli",
                   "pages/manage/explain",
-                  "pages/manage/audit"
-                ]
-              },
-              {
-                "group": "How it works",
-                "icon": "/assets/icons/connectors.svg",
-                "expanded": false,
-                "pages": [
-                  "pages/internals/architecture",
-                  "pages/internals/security",
-                  "pages/internals/failure-behavior"
+                  "pages/manage/audit",
+                  "pages/manage/directory-sync"
                 ]
               },
               {
                 "group": "Deploy",
-                "icon": "/assets/icons/deploy.svg",
-                "expanded": false,
                 "pages": [
                   "pages/deploy/overview",
                   "pages/deploy/kubernetes",
@@ -257,19 +238,36 @@
                 ]
               },
               {
+                "group": "How it works",
+                "pages": [
+                  "pages/internals/architecture",
+                  "pages/internals/revisions",
+                  "pages/internals/security",
+                  "pages/internals/caller-rules",
+                  "pages/internals/admin-ui",
+                  "pages/internals/failure-behavior"
+                ]
+              },
+              {
                 "group": "Reference",
-                "icon": "/assets/icons/reference.svg",
-                "expanded": false,
                 "pages": [
                   "pages/reference/api",
                   "pages/reference/cli",
-                  "pages/reference/annotations"
+                  "pages/reference/annotations",
+                  {
+                    "group": "Go SDK",
+                    "pages": [
+                      "pages/reference/sdk/registration",
+                      "pages/reference/sdk/interceptor",
+                      "pages/reference/sdk/call-checks",
+                      "pages/reference/sdk/embedded"
+                    ]
+                  },
+                  "pages/reference/directory-sync"
                 ]
               },
               {
                 "group": "Help",
-                "icon": "/assets/icons/support.svg",
-                "expanded": false,
                 "pages": [
                   "pages/help/faq",
                   "pages/help/troubleshooting"

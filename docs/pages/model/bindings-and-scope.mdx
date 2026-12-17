@@ -7,14 +7,18 @@ description: "A Latchkey binding gives a role to a user, a service or a group, a
 A binding gives a role to a subject or a group at a scope. It is the only thing that grants access.
 
 ```sh Terminal
-latchkey bindings add pipeline-editor user:derek filament.pipeline abc123
+latchkey bindings add pipeline-editor user:derek filament.pipeline orders-to-warehouse
 ```
 
 <div className="gx-facts">
   <div><span>Role</span><span><code>pipeline-editor</code></span></div>
   <div><span>Member</span><span><code>user:derek</code>. A member can also be <code>service:name</code> or <code>group:name</code></span></div>
-  <div><span>Scope</span><span>One resource, pipeline <code>abc123</code>. Leave the kind and id off to bind across the tenant</span></div>
+  <div><span>Scope</span><span>One resource, pipeline <code>orders-to-warehouse</code>. Leave the kind and id off to bind across the tenant</span></div>
 </div>
+
+In the web app, **Bindings** lists every binding with its member, role and scope.
+
+<img className="shot" src="/images/screenshots/bindings.png" alt="The Bindings table with each member, role, scope and who granted it" />
 
 ## Two scopes
 

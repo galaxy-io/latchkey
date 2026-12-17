@@ -46,7 +46,7 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
   </Step>
 
   <Step title="Ask before you grant anything">
-    Ask whether a user named `derek` may read pipelines, then whether he may update pipeline `abc123`.
+    Ask whether a user named `derek` may read pipelines, then whether he may update pipeline `orders-to-warehouse`.
 
     <CodeGroup>
     ```sh Read
@@ -70,7 +70,7 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
         "subject": {"type": "SUBJECT_TYPE_USER", "id": "derek"},
         "kind": "filament.pipeline",
         "action": "ACTION_UPDATE",
-        "resourceId": "abc123"
+        "resourceId": "orders-to-warehouse"
       }'
     ```
     </CodeGroup>
@@ -89,7 +89,7 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
   </Step>
 
   <Step title="Grant a role on one pipeline">
-    Create a role that can update and run pipelines, and bind it to Derek on `abc123` only. This takes an Admin of the tenant.
+    Create a role that can update and run pipelines, and bind it to Derek on `orders-to-warehouse` only. This takes an Admin of the tenant.
 
     <Tabs>
       <Tab title="CLI">
@@ -97,20 +97,20 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
         latchkey roles create pipeline-editor \
           --allow filament.pipeline:update \
           --allow filament.pipeline:invoke
-        latchkey bindings add pipeline-editor user:derek filament.pipeline abc123
+        latchkey bindings add pipeline-editor user:derek filament.pipeline orders-to-warehouse
         ```
 
         ```text Output
         Created role pipeline-editor at revision 2.
-        Added binding pipeline-editor for user:derek on filament.pipeline abc123 at revision 3.
+        Added binding pipeline-editor for user:derek on filament.pipeline orders-to-warehouse at revision 3.
         ```
 
         The CLI needs an Admin's token. See [sign in with the CLI](/pages/manage/cli#signing-in).
       </Tab>
       <Tab title="Web app">
-        Open `localhost:5175` and sign in as `admin`. Create the role under **Roles**. Then open **Bindings** and grant it to `user:derek` on `filament.pipeline` with the id `abc123`.
+        Open `localhost:5175` and sign in as `admin`. Create the role under **Roles**. Then open **Bindings** and grant it to `user:derek` on `filament.pipeline` with the id `orders-to-warehouse`.
 
-        <div className="shot-slot">Screenshot of the web app with the new binding on one pipeline</div>
+        <img className="shot" src="/images/screenshots/bindings.png" alt="The Bindings table with the new binding for Derek on one pipeline at the top" />
       </Tab>
     </Tabs>
   </Step>
@@ -118,7 +118,7 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
   <Step title="Ask again">
     Send the update check from step 3 again, then try a different pipeline.
 
-    ```json abc123
+    ```json orders-to-warehouse
     {"allowed": true, "revision": "3", "bindingId": "10021ee2-…", "instanceRevision": "2"}
     ```
 
@@ -133,7 +133,7 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
     `latchkey explain` lists every binding that reaches a subject and gives the decision for one check.
 
     ```sh Terminal
-    latchkey explain user:derek filament.pipeline update abc123
+    latchkey explain user:derek filament.pipeline update orders-to-warehouse
     ```
 
     ```text Output
@@ -145,9 +145,9 @@ In ten minutes you'll run Latchkey on your machine, ask it a question as a produ
 
       Role                Member             Scope
       viewer              group:Everyone     Tenant
-      pipeline-editor     user:derek         filament.pipeline abc123
+      pipeline-editor     user:derek         filament.pipeline orders-to-warehouse
 
-    Allowed: update on filament.pipeline abc123, by pipeline-editor for user:derek.
+    Allowed: update on filament.pipeline orders-to-warehouse, by pipeline-editor for user:derek.
     ```
   </Step>
 </Steps>
@@ -161,7 +161,7 @@ When you are done, `just infra down` stops the local infrastructure.
 | Registered a kind | Learned that `filament.pipeline` exists and which actions it supports |
 | Checked before granting | Allowed read through the default Viewer binding, and denied update |
 | Bound a role on one resource | Bumped the tenant's access revision from 1 to 3 and recorded both writes in the audit log |
-| Checked again | Allowed update on `abc123` only |
+| Checked again | Allowed update on `orders-to-warehouse` only |
 
 ## Next steps
 

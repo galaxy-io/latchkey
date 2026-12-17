@@ -79,12 +79,12 @@ Check(tenant, subject, kind, action, resource_id?, min_revision?, min_instance_r
 ## A worked example
 
 One custom role, bound to one resource, lets Derek edit and run pipeline
-`abc123` and only read everything else.
+`orders-to-warehouse` and only read everything else.
 
 - The custom role **Pipeline editor** holds `update` and `invoke` on
   `filament.pipeline`.
 - A binding gives `user:derek` the Pipeline editor role on
-  `filament.pipeline/abc123`. It is valid because `update` and `invoke` can be
+  `filament.pipeline/orders-to-warehouse`. It is valid because `update` and `invoke` can be
   held on one resource.
 - Derek is an active user synced from the directory, so he is in Everyone
   and holds Viewer through the default binding. He has no other bindings and
@@ -92,13 +92,13 @@ One custom role, bound to one resource, lets Derek edit and run pipeline
 
 | Call | Checks | Result | Why |
 | --- | --- | --- | --- |
-| UpdatePipeline abc123 | pipeline update abc123 | Allow | Binding scope and role match |
-| RunPipeline abc123 | pipeline invoke abc123 | Allow | Binding scope and role match |
-| GetPipeline abc123 | pipeline read | Allow | Everyone → Viewer |
-| SignalRun r-9, a run of abc123 | resolver finds abc123, then pipeline invoke abc123 | Allow | Checked on the parent pipeline |
-| DeletePipeline abc123 | pipeline delete abc123 | Deny | Delete is not in the role |
+| UpdatePipeline orders-to-warehouse | pipeline update orders-to-warehouse | Allow | Binding scope and role match |
+| RunPipeline orders-to-warehouse | pipeline invoke orders-to-warehouse | Allow | Binding scope and role match |
+| GetPipeline orders-to-warehouse | pipeline read | Allow | Everyone → Viewer |
+| SignalRun r-9, a run of orders-to-warehouse | resolver finds orders-to-warehouse, then pipeline invoke orders-to-warehouse | Allow | Checked on the parent pipeline |
+| DeletePipeline orders-to-warehouse | pipeline delete orders-to-warehouse | Deny | Delete is not in the role |
 | UpdatePipeline def456 | pipeline update def456 | Deny | The binding is on a different pipeline |
-| CreatePipelineVersion abc123 with a graph that uses prod-db | pipeline update abc123 and connection use prod-db | Deny | No `use` on prod-db |
-| CreatePipelineSchedule on abc123 | pipeline update and invoke abc123 | Allow | The role holds both |
+| CreatePipelineVersion orders-to-warehouse with a graph that uses prod-db | pipeline update orders-to-warehouse and connection use prod-db | Deny | No `use` on prod-db |
+| CreatePipelineSchedule on orders-to-warehouse | pipeline update and invoke orders-to-warehouse | Allow | The role holds both |
 | ListHosts | host read | Deny | Hosts are admin only, which Viewer excludes |
-| GetPipeline abc123 as `service:ci-deployer` | pipeline read | Deny | Services are never in Everyone |
+| GetPipeline orders-to-warehouse as `service:ci-deployer` | pipeline read | Deny | Services are never in Everyone |

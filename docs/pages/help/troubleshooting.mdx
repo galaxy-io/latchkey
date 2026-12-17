@@ -53,7 +53,7 @@ Find what you are seeing in the table, then open the matching section.
     Ask Latchkey why.
 
     ```sh Terminal
-    latchkey explain user:derek filament.pipeline update abc123
+    latchkey explain user:derek filament.pipeline update orders-to-warehouse
     ```
 
     It lists every binding that reaches the subject and the decision for that check. The common causes are a binding on a different resource, a role that lacks the action, and a role bound on one resource that is expected to grant `read` or `create`, which only tenant bindings do.
