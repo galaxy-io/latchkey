@@ -35,7 +35,11 @@ func bearer(token string) connect.Interceptor {
 func filamentRegistration(t *testing.T) *latchkey.Registration {
 	t.Helper()
 	svc := &descriptorpb.ServiceDescriptorProto{Name: proto.String("Pipelines"), Options: &descriptorpb.ServiceOptions{}}
-	proto.SetExtension(svc.Options, latchkeyv1.E_Kind, append(filamentKinds(), &latchkeyv1.Kind{Name: legacy, Actions: []latchkeyv1.Action{read}}))
+	proto.SetExtension(svc.Options, latchkeyv1.E_Kind, []*latchkeyv1.Kind{
+		{Name: "pipeline", Actions: []latchkeyv1.Action{read, latchkeyv1.Action_ACTION_CREATE, latchkeyv1.Action_ACTION_UPDATE, del, invoke}, ResourceScoped: true},
+		{Name: "run", Actions: []latchkeyv1.Action{read}, ParentKind: "pipeline"},
+		{Name: "legacy", Actions: []latchkeyv1.Action{read}},
+	})
 	method := func(name string, r *latchkeyv1.Requirement) *descriptorpb.MethodDescriptorProto {
 		opts := &descriptorpb.MethodOptions{}
 		proto.SetExtension(opts, latchkeyv1.E_Requires, []*latchkeyv1.Requirement{r})
@@ -47,7 +51,7 @@ func filamentRegistration(t *testing.T) *latchkey.Registration {
 	svc.Method = []*descriptorpb.MethodDescriptorProto{
 		method("Get", &latchkeyv1.Requirement{Action: read}),
 		method("Delete", &latchkeyv1.Requirement{Action: del, IdField: "resource_id"}),
-		method("Legacy", &latchkeyv1.Requirement{Kind: legacy, Action: read}),
+		method("Legacy", &latchkeyv1.Requirement{Kind: "legacy", Action: read}),
 	}
 	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
 		Name: proto.String("product/v1/" + t.Name() + ".proto"), Package: proto.String("product.v1"), Syntax: proto.String("proto3"),

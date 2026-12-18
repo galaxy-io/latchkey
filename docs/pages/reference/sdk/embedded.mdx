@@ -1,0 +1,38 @@
+---
+title: "Latchkey embedded mode reference"
+sidebarTitle: "Embedded mode"
+description: "What an embedded Latchkey may do in your product, and the rules for purging a deleted resource's bindings in your own Postgres transaction."
+---
+
+In embedded mode your product runs Latchkey in process. This page is the detail behind [embed Latchkey](/pages/integrate/embed).
+
+## What the embedded product may do
+
+- The product opens the store, migrates it in its own migration step and closes it after `Run` returns.
+- A check is a function call answered from the product's snapshot, so the interceptor keeps no decision cache.
+- The product calls as `service:<domain>`, which owns its domain and nothing else. It may push its kinds, provision tenants with their first Admin, check and purge, and nothing more in a tenant. It only calls in process, so `Mount` refuses a caller authenticated as it.
+- `Mount` serves Latchkey's API behind the product's authenticator, the same API the service serves. `lk.As(caller)` makes the calls `latchkeytest` and seeding need in process as another caller, under the same rules.
+
+## Purging in a transaction
+
+On Postgres your product purges a deleted resource's bindings in the same transaction as the delete.
+
+- Only the role `WithDBRole` names may purge, and only its own domain's kinds. Any other role is refused. Starting without `WithDBRole` clears the role, and a role purges for one domain only. Every replica of the product passes the same `WithDBRole`, since each one writes it when it starts.
+- A refused purge fails the delete, which fails closed. A missing grant or a misspelled role name shows up as every delete failing.
+- Purge last in the transaction. It locks the tenant's revision until the commit, which holds back management writes to that tenant.
+- The interceptor still purges after the handler succeeds, and finds nothing left.
+- The product's migration step calls `postgres.Migrate(ctx, ownerDB)` as `latchkey_owner`, never the product at boot.
+- A purge reaches the snapshot by its next poll, which runs every 5 seconds.
+
+On SQLite the purge cannot share the delete's transaction, so the interceptor's purge after the delete is the only one.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Embed Latchkey" href="/pages/integrate/embed">
+    The setup, step by step.
+  </Card>
+  <Card title="Database" href="/pages/deploy/database">
+    The schema and roles Latchkey uses.
+  </Card>
+</CardGroup>

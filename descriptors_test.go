@@ -199,7 +199,7 @@ func withUnknownField[M proto.Message](m M) M {
 	return m
 }
 
-// Shorthands for the annotations.
+// Shorthands for the annotations, which name kinds by their type alone.
 
 const (
 	read   = latchkeyv1.Action_ACTION_READ
@@ -232,34 +232,34 @@ func needsOn(kind string, action latchkeyv1.Action, idField string) *latchkeyv1.
 }
 
 // ingestion is a valid service modelled on Filament's IngestionService in
-// docs/pages/guides/usage/integrating.mdx, with the connection kind it uses
+// docs/pages/integrate/annotate.mdx, with the connection kind it uses
 // declared by a second service.
 func ingestion() []svc {
 	return []svc{
 		{
 			name: "IngestionService",
 			kinds: []*latchkeyv1.Kind{
-				scoped(kind("filament.pipeline", read, create, update, del, invoke)),
-				child("filament.run", "filament.pipeline", read),
+				scoped(kind("pipeline", read, create, update, del, invoke)),
+				child("run", "pipeline", read),
 			},
 			methods: []rpc{
 				{name: "GetPipeline", requires: []*latchkeyv1.Requirement{needs(read, "")}},
 				{name: "CreatePipelineVersion", requires: []*latchkeyv1.Requirement{
 					needs(update, "pipeline_id"),
-					needsOn("filament.connection", use, "graph.nodes[].connection_id"),
+					needsOn("connection", use, "graph.nodes[].connection_id"),
 				}},
 				{name: "SignalRun", requires: []*latchkeyv1.Requirement{{
-					Kind: "filament.pipeline", Action: invoke, IdField: "run_id", ResolveParent: "filament.run",
+					Kind: "pipeline", Action: invoke, IdField: "run_id", ResolveParent: "run",
 				}}},
 				{name: "DiscoverResources", requires: []*latchkeyv1.Requirement{
-					{Kind: "filament.connection", Action: use, IdField: "connection_id", IfSet: "connection_id"},
-					{Kind: "filament.connection", Action: create, UnlessSet: "connection_id"},
+					{Kind: "connection", Action: use, IdField: "connection_id", IfSet: "connection_id"},
+					{Kind: "connection", Action: create, UnlessSet: "connection_id"},
 				}},
 			},
 		},
 		{
 			name:  "ConnectionService",
-			kinds: []*latchkeyv1.Kind{scoped(kind("filament.connection", read, create, update, del, use))},
+			kinds: []*latchkeyv1.Kind{scoped(kind("connection", read, create, update, del, use))},
 			methods: []rpc{
 				{name: "DeleteConnection", requires: []*latchkeyv1.Requirement{needs(del, "id")}},
 			},

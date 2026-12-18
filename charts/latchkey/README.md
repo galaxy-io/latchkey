@@ -26,7 +26,7 @@ The vendored PostgreSQL chart is disabled by default. See the [Bitnami PostgreSQ
 Create Latchkey's three roles and its `latchkey` schema once, with
 `datastore/postgres/install.sql` from the release you install or with your
 own tooling. The
-[deployment guide](https://latchkey.getgalaxy.io/pages/guides/deployment/overview#database-boundary)
+[deployment guide](https://latchkey.getgalaxy.io/pages/deploy/database)
 lists exactly what each needs. The migration Job connects as
 `latchkey_owner`, and the server runs as `latchkey_app`. The vendored
 PostgreSQL does this for you.

@@ -1,0 +1,156 @@
+---
+title: "Enforce access with the Connect interceptor"
+sidebarTitle: "Enforce with the interceptor"
+description: "Install the Latchkey Connect interceptor so every RPC is checked before it reaches its handler."
+---
+
+One interceptor checks every RPC before it reaches its handler. It reads what each method needs from your annotations, asks Latchkey, and lets the request through only on allow.
+
+<Visibility for="humans">
+<div className="gx-flow" role="img" aria-label="A request passes your authentication, then the Latchkey interceptor, and reaches the handler only on allow">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">A caller</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Request</div><div className="gx-node-sub">any RPC</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">Your service</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Your auth</div><div className="gx-node-sub">who is calling</div></div>
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Latchkey interceptor</div><div className="gx-node-sub">may they do this</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">On allow</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Handler</div><div className="gx-node-sub">runs</div></div>
+    </div>
+  </div>
+</div>
+</Visibility>
+
+<Visibility for="agents">
+  A request passes your authentication, then the Latchkey interceptor, and reaches the handler only on allow.
+
+  1. A caller: Request (any RPC)
+  2. Your service: Your auth (who is calling), Latchkey interceptor (may they do this)
+  3. On allow: Handler (runs)
+</Visibility>
+
+<Steps titleSize="h3">
+  <Step title="Connect to Latchkey">
+    `ServiceFromEnv` reads `LATCHKEY_MODE` and `LATCHKEY_ADDR` and connects as your product's own service.
+
+    ```go main.go
+    access, err := latchkey.ServiceFromEnv(reg, os.Getenv, identityConfigured)
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+
+    `identityConfigured` is whether your product has an identity provider. See [roll out](/pages/integrate/roll-out) for what each mode does.
+  </Step>
+
+  <Step title="Build the interceptor">
+    Pass the function that names each request's caller. See [identify the caller](/pages/integrate/identify-callers).
+
+    ```go main.go
+    ic, err := access.Interceptor(callerFromContext)
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Step>
+
+  <Step title="Start the background work">
+    One goroutine pushes your kinds. The other removes the bindings of resources your product deletes.
+
+    ```go main.go
+    go access.Run(ctx)
+    go ic.Run(ctx)
+    ```
+  </Step>
+
+  <Step title="Mount your services through it">
+    `latchkey.Handle` adds the interceptor after your own options, so your authentication runs first.
+
+    ```go main.go
+    err = latchkey.Handle(mux, ic,
+        ingestionv1connect.NewIngestionServiceHandler, svc,
+        connect.WithInterceptors(authInterceptor),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  A handler mounted without `latchkey.Handle` is not checked at all. [Test it](/pages/integrate/test) with `latchkeytest.AssertMuxCovered`, which fails when a mounted service was never registered.
+</Warning>
+
+## What a caller sees
+
+| Outcome | Connect code |
+| --- | --- |
+| Allowed | The handler runs |
+| Denied | `PERMISSION_DENIED` |
+| No caller | `UNAUTHENTICATED` |
+| Latchkey can't answer in time | `UNAVAILABLE` |
+| An empty id, or more than 1,000 checks in one request | `INVALID_ARGUMENT` |
+
+Nothing allows on failure. A method the interceptor knows nothing about is denied too.
+
+## Child resources
+
+A `resolve_parent` requirement needs a resolver, which maps a child's id to its parent's. The interceptor refuses to build without one.
+
+```go main.go
+ic, err := access.Interceptor(callerFromContext,
+    latchkey.WithParentResolver("filament.run", runs.PipelineIDForRun),
+)
+```
+
+```go runs.go
+func PipelineIDForRun(ctx context.Context, tenant, runID string) (string, error) {
+    run, err := store.GetRun(ctx, tenant, runID)
+    if err != nil {
+        return "", err
+    }
+    return run.PipelineID, nil
+}
+```
+
+An error or an empty id denies. Look the parent up inside the tenant, so a caller can never lie about it.
+
+## Interceptor reference
+
+<CardGroup cols={2}>
+  <Card title="How a request is checked" href="/pages/reference/sdk/interceptor#how-a-request-is-checked">
+    The order of checks, and what counts as set.
+  </Card>
+  <Card title="Streams" href="/pages/reference/sdk/interceptor#streams">
+    When a stream is checked and rechecked.
+  </Card>
+  <Card title="Deletes and purging" href="/pages/reference/sdk/interceptor#deletes-and-purging">
+    What happens to bindings after a delete.
+  </Card>
+  <Card title="Caching and timeouts" href="/pages/reference/sdk/interceptor#the-decision-cache">
+    Defaults, limits and the options that change them.
+  </Card>
+</CardGroup>
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Identify the caller" href="/pages/integrate/identify-callers">
+    Map your own identity to a tenant and subject.
+  </Card>
+  <Card title="Check access from your UI" href="/pages/integrate/check-access">
+    Hide what the caller may not do.
+  </Card>
+</CardGroup>

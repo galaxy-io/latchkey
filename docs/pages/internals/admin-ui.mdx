@@ -1,0 +1,54 @@
+---
+title: "How the Latchkey admin UI works"
+sidebarTitle: "The admin UI"
+description: "How the Latchkey admin web app signs in, holds its token, sets its Content Security Policy, and is built and served by the server."
+---
+
+The admin UI is a thin client of the management API. It holds no authorization logic. Every rule comes back from the server.
+
+For what each screen does, see [the web app](/pages/manage/web).
+
+## Signing in
+
+The UI signs in through the same caller authenticator as the API. Standalone that is an OIDC login using the authorization code flow with PKCE, with the client in [`LATCHKEY_UI_OIDC_CLIENT_ID`](/pages/deploy/configuration#admin-ui). Without it the standalone UI says sign-in is not configured and loads nothing, so it never guesses a tenant.
+
+The server writes the issuer and client into the page. When the identity provider's discovery document lists `offline_access`, the UI also asks for a refresh token and renews an expired session with it before its next request, so it signs in again only when it has no refresh token or the provider refuses it.
+
+A provider that refuses `offline_access` for the client gets a second sign-in request without it. In Galaxy Cloud the UI is reached through the edge and uses the caller assertion the edge signs. The UI has no account menu of its own.
+
+Standalone, Sign out is in the command palette. In Galaxy Cloud the cloud shell owns the account, sign-out and theme. 
+
+Locally, `just infra` starts an issuer with a sign-in page and `just serve` trusts it and makes `admin` the first Admin of the `acme` tenant. `just ui` then runs the UI against that server. Sign in as `admin`.
+
+## Token storage and page security
+
+The UI signs in as a public client with PKCE, so it holds no client secret. It keeps its access token in memory and sends it as a bearer header.
+
+When the identity provider's discovery document lists `offline_access`, the UI asks for a refresh token with it and keeps it in memory too, and signing out revokes it at the provider's revocation endpoint when the provider has one.
+
+The one-time PKCE verifier and state are all it stores, so they outlive the redirect to the identity provider. It sets no cookies, so a cross-site request carries no credentials. Management paths send no CORS headers.
+
+The server serves the UI's files without authentication, since they hold no data, and every call the UI makes is authenticated.
+
+The page ships a strict Content Security Policy. It allows the UI's own scripts, styles and API calls, the identity provider's origins for sign-in, the design system's fonts, https images for the logos products register and the UI's own inlined images, and no other inline code or origin.
+
+The identity provider's origins are the issuer's and those of the token, userinfo and revocation endpoints its discovery document names, read when the server starts. Every page sends no referrer, so a logo's host never learns the page's URL.
+
+## How it is built and served
+
+The UI is a React app in `ui/`, scaffolded with `pnpm create @galaxy-io/galaxy-app`. It uses Vite with the DLS Linaria preset, TanStack Router file routes, ConnectRPC queries through `@connectrpc/connect-query`, and Biome with the DLS rules.
+
+Components and tokens come from `@galaxy-io/dls`. Built with `-tags embedui`, the server embeds `ui/build` with `go:embed` and serves it at `/` beside the API, the same arrangement as Alchemy, so `go build ./...` needs no Node.
+
+`just dev` runs the server and the UI together, with the UI at `localhost:5175`, and `just build` builds the UI and then a server that embeds it. A server built without the tag serves a placeholder page at `/`. The server tells the UI where the other Galaxy products are served through the [Galaxy product variables](/pages/deploy/configuration#galaxy-products).
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="The web app" href="/pages/manage/web">
+    A tour of each screen.
+  </Card>
+  <Card title="Configuration" href="/pages/deploy/configuration#admin-ui">
+    The variables the admin UI reads.
+  </Card>
+</CardGroup>

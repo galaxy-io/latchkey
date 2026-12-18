@@ -1,0 +1,135 @@
+---
+title: "Manage access with the Latchkey CLI"
+sidebarTitle: "With the CLI"
+description: "Install the latchkey CLI, sign in, and manage members, groups, roles and bindings in a tenant."
+---
+
+Everything an Admin does in the web app has a CLI command. The CLI is a thin client of the management API and signs in like any other caller.
+
+## Install
+
+```sh Terminal
+brew install --cask galaxy-io/tap/latchkey
+```
+
+Each [release](https://github.com/galaxy-io/latchkey/releases) also carries the binary for Linux and macOS, on amd64 and arm64, with its checksums.
+
+## Signing in
+
+The CLI sends a bearer token from your identity provider, the same token the web app uses. `latchkey auth login` reads it from stdin, checks it against the server, and saves a context.
+
+```sh Terminal
+latchkey auth login \
+  --server https://latchkey.example.com \
+  --tenant acme \
+  --context staging
+latchkey auth status
+```
+
+```text Output
+Context  staging
+Server   https://latchkey.example.com
+Tenant   acme
+Token    stored, valid until 2026-12-16 23:03
+```
+
+A context names a server and the tenant your commands act on. Pass `--context` to run one command against another.
+
+## Grant access
+
+Managing a tenant takes its Admin. This gives a group edit access to every pipeline, then gives one person access to a single pipeline.
+
+<Steps titleSize="h3">
+  <Step title="Add people and group them">
+    ```sh Terminal
+    latchkey members add user:alice --name "Alice Park"
+    latchkey groups create platform
+    latchkey groups add platform user:alice
+    ```
+  </Step>
+
+  <Step title="Create a role">
+    A permission is a kind and an action, joined by a colon.
+
+    ```sh Terminal
+    latchkey roles create editor \
+      --allow filament.pipeline:read \
+      --allow filament.pipeline:update
+    ```
+  </Step>
+
+  <Step title="Bind it">
+    Leave the kind and id off to bind across the tenant. Add them to bind on one resource.
+
+    ```sh Terminal
+    latchkey bindings add editor group:platform
+    latchkey bindings add pipeline-editor user:derek filament.pipeline orders-to-warehouse
+    ```
+
+    ```text Output
+    Added binding editor for group:platform on the tenant at revision 9.
+    Added binding pipeline-editor for user:derek on filament.pipeline orders-to-warehouse at revision 3.
+    ```
+  </Step>
+
+  <Step title="Check your work">
+    ```sh Terminal
+    latchkey bindings list
+    ```
+
+    ```text Output
+    > Bindings in acme
+
+      Role                Member             Scope                                    Granted by     Granted
+      viewer              group:Everyone     Tenant                                   bootstrap      2026-12-16
+      admin               user:admin         Tenant                                   bootstrap      2026-12-16
+      pipeline-editor     user:derek         filament.pipeline orders-to-warehouse    user:admin     2026-12-16
+      editor              group:platform     Tenant                                   user:admin     2026-12-16
+    ```
+  </Step>
+</Steps>
+
+## Commands
+
+| Command | Manages |
+| --- | --- |
+| `latchkey members` | The tenant's users and service accounts. `list`, `add`, `update`, `deactivate`, `activate` |
+| `latchkey groups` | Groups and their members. `list`, `create`, `rename`, `delete`, `members`, `add`, `remove` |
+| `latchkey roles` | Custom roles. `list`, `show`, `create`, `update`, `delete` |
+| `latchkey bindings` | Grants. `list`, `add`, `remove` |
+| `latchkey explain` | [Why a subject can or cannot act](/pages/manage/explain) |
+| `latchkey audit` | [The audit log](/pages/manage/audit) |
+
+A member is `user:<id>` or `service:<id>`, and a binding's member can also be `group:<name>`. Removing a binding names it the way adding did.
+
+## Contexts, updates and paging
+
+<AccordionGroup>
+<Accordion title="Contexts, tokens and CI">
+
+A context names a server and the tenant that tenant-scoped commands act on. Operators belong to no tenant, so their contexts leave it out. Contexts live in `$XDG_CONFIG_HOME/latchkey/contexts.yaml`, `~/.config/latchkey` without it, and tokens live beside them in `credentials.yaml`, readable by you alone.
+
+`LATCHKEY_TOKEN` is sent instead of the stored token when set, for CI and scripts. `LATCHKEY_LAYOUT=plain` or `--layout plain` draws tables without rules. Locally, `just token operator` prints an operator's token from the issuer `just infra` starts.
+
+</Accordion>
+<Accordion title="Updates, confirmations and paging">
+
+Every write prints the tenant's revision after it, which a change's audit entry carries. `members update` changes only the name or email it is given, and an empty value clears it.
+
+Members synced from the directory are changed there. Deleting a group or a role and removing a binding ask first, and `--force` skips the question. Lists take `--limit` and print the command for the next page.
+
+`roles update` changes only what it is given, and `--allow` replaces every permission the role has. It is refused if someone else changed the role in the same moment, and running it again applies it to the role as it is now.
+
+</Accordion>
+</AccordionGroup>
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Explain a decision" href="/pages/manage/explain">
+    See which bindings reach a subject.
+  </Card>
+  <Card title="CLI reference" href="/pages/reference/cli">
+    Registering kinds and the operator commands.
+  </Card>
+</CardGroup>

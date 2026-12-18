@@ -13,7 +13,7 @@ import (
 )
 
 // Ids in the worked example's fixture, testdata/worked_example.sql in each
-// backend: the policy from docs/pages/guides/concepts/overview.mdx, the same
+// backend: the policy from docs/pages/model/how-a-check-decides.mdx, the same
 // as the engine's test fixture, plus cases for each rule in the Reader
 // contract.
 const (

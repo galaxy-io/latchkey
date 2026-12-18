@@ -142,7 +142,7 @@ func TestRegistrationAcceptsRepeats(t *testing.T) {
 	// passed twice, are both fine.
 	specs = append(specs, svc{
 		name:    "PipelineAdminService",
-		kinds:   []*latchkeyv1.Kind{scoped(kind("filament.pipeline", invoke, del, update, create, read, read))},
+		kinds:   []*latchkeyv1.Kind{scoped(kind("pipeline", invoke, del, update, create, read, read))},
 		methods: []rpc{{name: "Purge", requires: []*latchkeyv1.Requirement{needs(del, "id")}}},
 	})
 	descs := services(t, specs...)
@@ -178,7 +178,7 @@ func TestRegistrationRetires(t *testing.T) {
 func TestRegistrationLeavesTheDescriptorAlone(t *testing.T) {
 	descs := services(t, svc{
 		name:    "S",
-		kinds:   []*latchkeyv1.Kind{kind("filament.thing", update, read, read)},
+		kinds:   []*latchkeyv1.Kind{kind("thing", update, read, read)},
 		methods: []rpc{{name: "M", requires: []*latchkeyv1.Requirement{needs(read, "")}}},
 	})
 	if _, err := NewRegistration("filament", "1.0.0", descs); err != nil {
@@ -196,9 +196,9 @@ func grandchildren(m rpc) svc {
 	return svc{
 		name: "Flows",
 		kinds: []*latchkeyv1.Kind{
-			scoped(kind("filament.flow", read, update)),
-			child("filament.job", "filament.flow", read, update),
-			child("filament.step", "filament.job", read, update),
+			scoped(kind("flow", read, update)),
+			child("job", "flow", read, update),
+			child("step", "job", read, update),
 		},
 		methods: []rpc{m},
 	}
@@ -221,7 +221,7 @@ func with(s svc) []svc { return append(ingestion(), s) }
 // method1 is the valid services plus one service holding the given method,
 // whose first kind supports every action.
 func method1(m rpc) []svc {
-	return with(svc{name: "Extra", kinds: []*latchkeyv1.Kind{scoped(kind("filament.extra", read, create, update, del, invoke, use))}, methods: []rpc{m}})
+	return with(svc{name: "Extra", kinds: []*latchkeyv1.Kind{scoped(kind("extra", read, create, update, del, invoke, use))}, methods: []rpc{m}})
 }
 
 func req(r ...*latchkeyv1.Requirement) []*latchkeyv1.Requirement { return r }
@@ -245,71 +245,131 @@ var refusals = []refusal{
 		want: []string{"/test.v1.Extra/M: has more than one"},
 	},
 
-	// 2. Kinds are <domain>.<type> and declared once.
+	// 2. Annotations name kinds by their type alone, and kinds are declared
+	// once.
 	{
-		name: "kind of another domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("alchemy.function", read)}}),
-		want: []string{`test.v1.S: kind "alchemy.function" is not filament.<type>`},
+		name: "kind with its domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", read)}}),
+		want: []string{`test.v1.S: kind "filament.thing" includes a domain, so write its type, "thing" (Latchkey adds filament.)`},
 	},
 	{
-		name: "kind without type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament", read)}}),
-		want: []string{`kind "filament" is not filament.<type>`},
+		name: "kind with another domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("acme.pipeline", read)}}),
+		want: []string{`test.v1.S: kind "acme.pipeline" includes a domain, so write its type, "pipeline" (Latchkey adds filament.)`},
 	},
 	{
-		name: "kind with uppercase type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.Thing", read)}}),
-		want: []string{`kind "filament.Thing" is not filament.<type>`},
+		name: "kind with uppercase type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("Thing", read)}}),
+		want: []string{`test.v1.S: kind "Thing" is not a lowercase type, such as "pipeline"`},
 	},
 	{
-		name: "conflicting duplicate kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.pipeline", read)}}),
+		name: "kind with a bad character", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("thing-one", read)}}),
+		want: []string{`test.v1.S: kind "thing-one" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "parent kind with its domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "filament.pipeline", read)}}),
+		want: []string{`test.v1.S: parent kind "filament.pipeline" includes a domain, so write its type, "pipeline" (Latchkey adds filament.)`},
+	},
+	{
+		name: "parent kind with another domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "acme.pipeline", read)}}),
+		want: []string{`test.v1.S: parent kind "acme.pipeline" includes a domain, so write its type, "pipeline" (Latchkey adds filament.)`},
+	},
+	{
+		name: "parent kind with uppercase type", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "Pipeline", read)}}),
+		want: []string{`test.v1.S: parent kind "Pipeline" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "parent kind with a bad character", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "pipe line", read)}}),
+		want: []string{`test.v1.S: parent kind "pipe line" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "requirement kind with its domain", specs: method1(rpc{name: "M", requires: req(needsOn("filament.connection", read, ""))}),
+		want: []string{`/test.v1.Extra/M: requirement kind "filament.connection" includes a domain, so write its type, "connection" (Latchkey adds filament.)`},
+	},
+	{
+		name: "requirement kind with another domain", specs: method1(rpc{name: "M", requires: req(needsOn("acme.connection", read, ""))}),
+		want: []string{`/test.v1.Extra/M: requirement kind "acme.connection" includes a domain, so write its type, "connection" (Latchkey adds filament.)`},
+	},
+	{
+		name: "requirement kind with uppercase type", specs: method1(rpc{name: "M", requires: req(needsOn("Connection", read, ""))}),
+		want: []string{`/test.v1.Extra/M: requirement kind "Connection" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "requirement kind with a bad character", specs: method1(rpc{name: "M", requires: req(needsOn("connection!", read, ""))}),
+		want: []string{`/test.v1.Extra/M: requirement kind "connection!" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "resolve_parent with its domain", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "run_id", ResolveParent: "filament.run"})}),
+		want: []string{`/test.v1.Extra/M: resolve_parent "filament.run" includes a domain, so write its type, "run" (Latchkey adds filament.)`},
+	},
+	{
+		name: "resolve_parent with another domain", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "run_id", ResolveParent: "acme.run"})}),
+		want: []string{`/test.v1.Extra/M: resolve_parent "acme.run" includes a domain, so write its type, "run" (Latchkey adds filament.)`},
+	},
+	{
+		name: "kind and resolve_parent both with the domain", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "pipeline", read)}, methods: []rpc{{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "id", ResolveParent: "filament.step"})}}}),
+		want: []string{
+			`test.v1.S: kind "filament.step" includes a domain, so write its type, "step" (Latchkey adds filament.)`,
+			`/test.v1.S/M: resolve_parent "filament.step" includes a domain, so write its type, "step" (Latchkey adds filament.)`,
+		},
+	},
+	{
+		name: "resolve_parent with uppercase type", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "run_id", ResolveParent: "Run"})}),
+		want: []string{`/test.v1.Extra/M: resolve_parent "Run" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "resolve_parent with a bad character", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "run_id", ResolveParent: "run/1"})}),
+		want: []string{`/test.v1.Extra/M: resolve_parent "run/1" is not a lowercase type, such as "pipeline"`},
+	},
+	{
+		name: "conflicting duplicate kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("pipeline", read)}}),
 		want: []string{"test.v1.S: kind filament.pipeline is declared again with different attributes"},
 	},
 	{
-		name: "kind without actions", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing")}}),
+		name: "kind without actions", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("thing")}}),
 		want: []string{"kind filament.thing has no actions"},
 	},
 	{
-		name: "kind with unspecified action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", latchkeyv1.Action_ACTION_UNSPECIFIED)}}),
+		name: "kind with unspecified action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("thing", latchkeyv1.Action_ACTION_UNSPECIFIED)}}),
 		want: []string{"kind filament.thing has action ACTION_UNSPECIFIED, which is not in the vocabulary"},
 	},
 	{
-		name: "kind with unknown action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing", latchkeyv1.Action(99))}}),
+		name: "kind with unknown action", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("thing", latchkeyv1.Action(99))}}),
 		want: []string{"kind filament.thing has action 99, which is not in the vocabulary"},
 	},
 	{
-		name: "kind marked retired", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{{Name: "filament.thing", Actions: []latchkeyv1.Action{read}, Retired: true}}}),
+		name: "kind marked retired", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{{Name: "thing", Actions: []latchkeyv1.Action{read}, Retired: true}}}),
 		want: []string{"kind filament.thing sets retired"},
 	},
 	{
-		name: "resource scoped child", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("filament.step", "filament.pipeline", read))}}),
+		name: "resource scoped child", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("step", "pipeline", read))}}),
 		want: []string{"child kind filament.step cannot be resource scoped"},
 	},
 	{
-		name: "own parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.step", read)}}),
+		name: "own parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "step", read)}}),
 		want: []string{"kind filament.step is its own parent"},
 	},
 	{
-		name: "undeclared parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.stage", read)}}),
+		name: "undeclared parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "stage", read)}}),
 		want: []string{"kind filament.step has parent filament.stage, which no service declares"},
 	},
 	{
-		name: "parent loop", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.a", "filament.b", read), child("filament.b", "filament.a", read)}}),
+		name: "parent loop", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("a", "b", read), child("b", "a", read)}}),
 		want: []string{"kind filament.a has a parent loop", "kind filament.b has a parent loop"},
 	},
 
 	{
-		name: "requirement on a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.thing")}, methods: []rpc{{name: "M", requires: req(needs(read, ""))}}}),
+		name: "requirement on a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("thing")}, methods: []rpc{{name: "M", requires: req(needs(read, ""))}}}),
 		want: []string{"kind filament.thing has no actions"},
 	},
 	{
-		name: "resolve_parent of a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("filament.step", "filament.pipeline", read))}, methods: []rpc{{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke, IdField: "id", ResolveParent: "filament.step"})}}}),
+		name: "resolve_parent of a refused kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(child("step", "pipeline", read))}, methods: []rpc{{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "id", ResolveParent: "step"})}}}),
 		want: []string{"child kind filament.step cannot be resource scoped"},
 	},
 
 	{
-		name: "child of a refused parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("filament.p"), child("filament.c", "filament.p", read)}}),
+		name: "child of a refused parent", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{kind("p"), child("c", "p", read)}}),
 		want: []string{"kind filament.p has no actions"},
 	},
 	{
-		name: "unknown field on a kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{withUnknownField(kind("filament.thing", read))}}),
+		name: "unknown field on a kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{withUnknownField(kind("thing", read))}}),
 		want: []string{`test.v1.S: kind "filament.thing" has fields this SDK does not know, so upgrade the SDK`},
 	},
 
@@ -321,11 +381,11 @@ var refusals = []refusal{
 
 	// 4. A requirement names a declared kind and an action it supports.
 	{
-		name: "undeclared kind", specs: method1(rpc{name: "M", requires: req(needsOn("filament.secret", read, ""))}),
+		name: "undeclared kind", specs: method1(rpc{name: "M", requires: req(needsOn("secret", read, ""))}),
 		want: []string{"/test.v1.Extra/M: names kind filament.secret, which no service declares"},
 	},
 	{
-		name: "unsupported action", specs: method1(rpc{name: "M", requires: req(needsOn("filament.run", invoke, "run_id"))}),
+		name: "unsupported action", specs: method1(rpc{name: "M", requires: req(needsOn("run", invoke, "run_id"))}),
 		want: []string{"/test.v1.Extra/M: needs ACTION_INVOKE, which kind filament.run does not support"},
 	},
 	{
@@ -334,19 +394,19 @@ var refusals = []refusal{
 	},
 
 	{
-		name: "resource action on a grandchild kind", specs: with(grandchildren(rpc{name: "M", requires: req(needsOn("filament.step", update, "id"))})),
-		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.step directly (check filament.flow with resolve_parent: filament.step instead)"},
+		name: "resource action on a grandchild kind", specs: with(grandchildren(rpc{name: "M", requires: req(needsOn("step", update, "id"))})),
+		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.step directly (check flow with resolve_parent: step instead)"},
 	},
 	{
-		name: "resource action on a child kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("filament.step", "filament.pipeline", read, invoke)}, methods: []rpc{{name: "M", requires: req(needs(invoke, "id"))}}}),
-		want: []string{"/test.v1.S/M: checks ACTION_INVOKE on child kind filament.step directly (check filament.pipeline with resolve_parent: filament.step instead)"},
+		name: "resource action on a child kind", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{child("step", "pipeline", read, invoke)}, methods: []rpc{{name: "M", requires: req(needs(invoke, "id"))}}}),
+		want: []string{"/test.v1.S/M: checks ACTION_INVOKE on child kind filament.step directly (check pipeline with resolve_parent: step instead)"},
 	},
 	{
 		name: "a newer Latchkey option on a method", specs: method1(rpc{name: "M", public: true, newOption: 50005}),
 		want: []string{"/test.v1.Extra/M: has Latchkey option 50005, which this SDK does not know, so upgrade the SDK"},
 	},
 	{
-		name: "a newer Latchkey option on a service", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(kind("filament.thing", read))}, methods: []rpc{{name: "M", public: true}}, newOption: 50099}),
+		name: "a newer Latchkey option on a service", specs: with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(kind("thing", read))}, methods: []rpc{{name: "M", public: true}}, newOption: 50099}),
 		want: []string{"test.v1.S: has Latchkey option 50099, which this SDK does not know, so upgrade the SDK"},
 	},
 	{
@@ -481,26 +541,26 @@ var refusals = []refusal{
 
 	// 7. resolve_parent names a declared child of the checked kind.
 	{
-		name: "undeclared resolve_parent", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: invoke, IdField: "run_id", ResolveParent: "filament.step"})}),
+		name: "undeclared resolve_parent", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: invoke, IdField: "run_id", ResolveParent: "step"})}),
 		want: []string{"resolve_parent names kind filament.step, which no service declares"},
 	},
 	{
-		name: "resolve_parent of another kind", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.connection", Action: use, IdField: "run_id", ResolveParent: "filament.run"})}),
+		name: "resolve_parent of another kind", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "connection", Action: use, IdField: "run_id", ResolveParent: "run"})}),
 		want: []string{"resolve_parent kind filament.run does not descend from the checked kind filament.connection"},
 	},
 	{
-		name: "resolve_parent naming the top", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.job", Action: update, IdField: "id", ResolveParent: "filament.flow"})})),
+		name: "resolve_parent naming the top", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "job", Action: update, IdField: "id", ResolveParent: "flow"})})),
 		want: []string{
-			"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.job instead)",
+			"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check flow with resolve_parent: job instead)",
 			"resolve_parent kind filament.flow does not descend from the checked kind filament.job",
 		},
 	},
 	{
-		name: "resolve_parent from a child kind", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.job", Action: update, IdField: "id", ResolveParent: "filament.step"})})),
-		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check filament.flow with resolve_parent: filament.step instead)"},
+		name: "resolve_parent from a child kind", specs: with(grandchildren(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "job", Action: update, IdField: "id", ResolveParent: "step"})})),
+		want: []string{"/test.v1.Flows/M: checks ACTION_UPDATE on child kind filament.job directly (check flow with resolve_parent: step instead)"},
 	},
 	{
-		name: "resolve_parent on a tenant action", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "filament.pipeline", Action: read, ResolveParent: "filament.run"})}),
+		name: "resolve_parent on a tenant action", specs: method1(rpc{name: "M", requires: req(&latchkeyv1.Requirement{Kind: "pipeline", Action: read, ResolveParent: "run"})}),
 		want: []string{"ACTION_READ is checked on the tenant, so resolve_parent does not apply"},
 	},
 
@@ -623,7 +683,7 @@ func TestRegistrationListsEveryProblem(t *testing.T) {
 	}
 	for _, w := range []string{
 		"the version is empty",
-		`kind "alchemy.function" is not filament.<type>`,
+		`kind "alchemy.function" includes a domain, so write its type, "function" (Latchkey adds filament.)`,
 		"/test.v1.S/A: has none",
 		"/test.v1.S/B: ACTION_UPDATE is checked on one resource",
 		"/test.v1.S/C: ACTION_READ is checked on the tenant",
@@ -655,7 +715,7 @@ func TestRegistrationVersions(t *testing.T) {
 // Latchkey's to judge, on either side of Latchkey's range.
 func TestRegistrationIgnoresOtherOptions(t *testing.T) {
 	for _, n := range []protowire.Number{50000, 50100, 60000} {
-		specs := with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(kind("filament.thing", read))}, methods: []rpc{{name: "M", public: true, newOption: n}}, newOption: n})
+		specs := with(svc{name: "S", kinds: []*latchkeyv1.Kind{scoped(kind("thing", read))}, methods: []rpc{{name: "M", public: true, newOption: n}}, newOption: n})
 		if _, err := NewRegistration("filament", "1.0.0", services(t, specs...)); err != nil {
 			t.Errorf("option %d: %v", n, err)
 		}
@@ -688,7 +748,7 @@ func TestRegistrationAcceptsTheEdges(t *testing.T) {
 		rpc{name: "Upload", clientStream: true, requires: req(needs(create, ""))},
 		rpc{name: "Chat", clientStream: true, serverStream: true, authenticated: true},
 		// Tenant checks on a child kind need no parent.
-		rpc{name: "ListRuns", requires: req(needsOn("filament.run", read, ""))},
+		rpc{name: "ListRuns", requires: req(needsOn("run", read, ""))},
 	)
 	r, err := NewRegistration("filament", "1.0.0", services(t, specs...))
 	if err != nil {
@@ -704,7 +764,7 @@ func TestRegistrationAcceptsTheEdges(t *testing.T) {
 // the depth, and the hint for a direct check names that kind.
 func TestRegistrationResolvesGrandchildren(t *testing.T) {
 	specs := with(grandchildren(rpc{name: "UpdateStep", requires: req(&latchkeyv1.Requirement{
-		Kind: "filament.flow", Action: update, IdField: "id", ResolveParent: "filament.step",
+		Kind: "flow", Action: update, IdField: "id", ResolveParent: "step",
 	})}))
 	r, err := NewRegistration("filament", "1.0.0", services(t, specs...))
 	if err != nil {
@@ -713,6 +773,44 @@ func TestRegistrationResolvesGrandchildren(t *testing.T) {
 	q := r.methods["/test.v1.Flows/UpdateStep"].requirements[0]
 	if q.kind != "filament.flow" || q.resolveParent != "filament.step" {
 		t.Errorf("compiled to %+v", q)
+	}
+}
+
+// Annotations name kinds by type, so a shared proto registers under any
+// product, as Filament and Alchemy both register identity's AuthService. The
+// domain is added to every kind name the annotations hold, and nowhere else.
+func TestRegistrationAddsTheDomain(t *testing.T) {
+	descs := services(t, svc{
+		name:  "AuthService",
+		kinds: []*latchkeyv1.Kind{scoped(kind("member", read, update)), child("session", "member", read, update)},
+		methods: []rpc{
+			{name: "GetMember", requires: req(needs(read, ""))},
+			{name: "ListSessions", requires: req(needsOn("session", read, ""))},
+			{name: "EndSession", requires: req(&latchkeyv1.Requirement{Kind: "member", Action: update, IdField: "id", ResolveParent: "session"})},
+		},
+	})
+	for _, domain := range []string{"filament", "alchemy"} {
+		t.Run(domain, func(t *testing.T) {
+			r, err := NewRegistration(domain, "1.0.0", descs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			member, session := domain+".member", domain+".session"
+			want := []*latchkeyv1.Kind{scoped(kind(member, read, update)), child(session, member, read, update)}
+			if got := r.push.GetKinds(); !slices.EqualFunc(got, want, func(a, b *latchkeyv1.Kind) bool { return proto.Equal(a, b) }) {
+				t.Errorf("pushed kinds %v, want %v", got, want)
+			}
+			for proc, w := range map[string]requirement{
+				"/test.v1.AuthService/GetMember":    {kind: member}, // the service's first kind
+				"/test.v1.AuthService/ListSessions": {kind: session},
+				"/test.v1.AuthService/EndSession":   {kind: member, resolveParent: session},
+			} {
+				q := r.methods[proc].requirements[0]
+				if q.kind != w.kind || q.resolveParent != w.resolveParent {
+					t.Errorf("%s checks %s resolving %q, want %s resolving %q", proc, q.kind, q.resolveParent, w.kind, w.resolveParent)
+				}
+			}
+		})
 	}
 }
 

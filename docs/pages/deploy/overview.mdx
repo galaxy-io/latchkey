@@ -1,0 +1,67 @@
+---
+title: "Deploy Latchkey as a service or embedded"
+sidebarTitle: "Service or embedded"
+description: "Choose between running Latchkey as a shared service and embedding it in one Go product, and get the server image."
+---
+
+Latchkey runs two ways from the same Go module. The products, the annotations, the API and the data are the same in both, and neither is tied to Galaxy.
+
+<CardGroup cols={2}>
+  <Card href="/pages/deploy/kubernetes">
+    <span className="card-kicker">Several products, one policy</span>
+    <span className="card-name">Run it as a service</span>
+    One server on Postgres that every product calls. Install it with the Helm chart.
+  </Card>
+  <Card href="/pages/integrate/embed">
+    <span className="card-kicker">One product owns the policy</span>
+    <span className="card-name">Embed it</span>
+    Latchkey runs inside your Go binary, on SQLite or Postgres, with nothing else to deploy.
+  </Card>
+</CardGroup>
+
+## Service or embedded
+
+| | Service mode | Embedded mode |
+| --- | --- | --- |
+| Use for | Several products share one policy, or a team runs it as its own service, as Galaxy Cloud does | One Go product owns the policy, as standalone Filament does |
+| Deploy | A separate binary, with 2 replicas in Galaxy Cloud and 1 elsewhere by default | Nothing extra, each product replica holds a snapshot |
+| Check | A network call plus a short decision cache | A function call, and the snapshot is the cache |
+| If Latchkey fails | Callers deny | It fails only with the product |
+| Upgrades | Independent of products | Ship with product releases |
+| Cleanup after a delete | The `PurgeResource` RPC after the delete | `postgres.PurgeResource` inside the product's delete transaction on Postgres, and a purge after the delete on SQLite |
+
+## The server image
+
+| | |
+| --- | --- |
+| Image | `ghcr.io/galaxy-io/latchkey/server` |
+| Tags | The version, such as `0.1.0`, `latest`, and the commit, such as `sha-1a2b3c4` |
+| Platforms | amd64 and arm64 |
+| Contents | One static binary with the admin UI embedded |
+| Port | 8080 |
+| User | 65532, not root. A volume for a SQLite database must be writable by that user |
+| Migrate | Run it with `-migrate` to apply migrations and exit |
+| Version | `GET /version` answers with the version, commit and build date, without a token |
+
+## What to set up
+
+<CardGroup cols={2}>
+  <Card title="Database" href="/pages/deploy/database">
+    The schema and the three roles Latchkey uses.
+  </Card>
+  <Card title="Identity" href="/pages/deploy/identity">
+    Where users, groups and services come from.
+  </Card>
+  <Card title="Configuration" href="/pages/deploy/configuration">
+    Every environment variable.
+  </Card>
+  <Card title="Observability" href="/pages/deploy/observability">
+    Health probes, metrics and traces.
+  </Card>
+  <Card title="Kubernetes" href="/pages/deploy/kubernetes">
+    Install the Helm chart.
+  </Card>
+  <Card title="Move to a service" href="/pages/deploy/move-to-service">
+    Go from embedded to a shared service.
+  </Card>
+</CardGroup>

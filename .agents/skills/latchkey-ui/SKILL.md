@@ -11,7 +11,7 @@ Latchkey's `ui/` is a Galaxy app: the architecture the org's `galaxy-ui` skill d
 
 1. **`galaxy-ui`** owns the Galaxy app architecture (stack, file contract, routing, data, screens, forms, modules, workflow) and `@galaxy-io/dls`.
 2. **This skill** records Latchkey's product, screens, names and conventions. Where it says something, it wins for Latchkey.
-3. **The docs and protos** own behaviour: `docs/pages/guides/usage/web.mdx` (the screens), `docs/pages/guides/concepts/security.mdx` (who may do what, sign-in), `protos/latchkey/v1`. The UI holds no authorization logic. Validation and guards come back from the server as errors.
+3. **The docs and protos** own behaviour: `docs/pages/manage/web.mdx` (the screens), `docs/pages/internals/security.mdx` (who may do what, sign-in), `protos/latchkey/v1`. The UI holds no authorization logic. Validation and guards come back from the server as errors.
 
 ## The product
 

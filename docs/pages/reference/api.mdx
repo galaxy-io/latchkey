@@ -1,0 +1,75 @@
+---
+title: "Latchkey API reference"
+sidebarTitle: "Overview"
+description: "The latchkey.v1 ConnectRPC services, who calls each one, and how revisions, paging and role edits work."
+---
+
+The API is one `latchkey.v1` protobuf package served over ConnectRPC. Unary calls take JSON over POST, so `curl` is enough.
+
+```sh Terminal
+curl -s https://latchkey.example.com/latchkey.v1.AuthorizationService/Check \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "tenant": "acme",
+    "subject": {"type": "SUBJECT_TYPE_USER", "id": "derek"},
+    "kind": "filament.pipeline",
+    "action": "ACTION_UPDATE",
+    "resourceId": "orders-to-warehouse"
+  }'
+```
+
+The protos under [`protos/latchkey/v1`](https://github.com/galaxy-io/latchkey/tree/main/protos/latchkey/v1) are the reference, and their comments describe every message and RPC. Each release also pushes them to `buf.build/galaxy-io/latchkey`.
+
+## Services
+
+Each service has a page with every RPC, its path and its fields. Shared [messages and enums](/pages/reference/api/types) have their own.
+
+| Service | Called by | Purpose |
+| --- | --- | --- |
+| [AuthorizationService](/pages/reference/api/authorization-service) | Interceptors and UIs | Check, batch check and explain |
+| [DomainService](/pages/reference/api/domain-service) | The product SDK at boot | Register kinds and list them |
+| [TenantService](/pages/reference/api/tenant-service) | Operators, domain owners and bootstrap | Provision a tenant with its default binding and first Admin, and let an operator bind an Admin to a tenant that has none |
+| [RoleService](/pages/reference/api/role-service) | Admin UI and CLI | Create, edit and delete custom roles, and list the built-ins |
+| [BindingService](/pages/reference/api/binding-service) | Admin UI, CLI and SDK | Bind and unbind, and purge a deleted resource |
+| [GroupService](/pages/reference/api/group-service) | Admin UI and CLI | Manage manual groups and their membership |
+| [SubjectService](/pages/reference/api/subject-service) | Admin UI and CLI | Add, list, edit and deactivate subjects not synced from the directory |
+| [DirectoryService](/pages/reference/api/directory-service) | The directory owner, Management in Galaxy Cloud | Upsert and deactivate subjects, and upsert and delete IdP groups with their membership |
+| [AuditService](/pages/reference/api/audit-service) | Admin UI and CLI | Read the audit log |
+| [CallCheckService](/pages/reference/api/call-check-service) | Product UIs, on each product's own server | Answer which RPCs the caller may make next |
+
+## Revisions
+
+Management writes return the tenant's new access revision, and domain and
+kind writes return the new instance revision. To read your own writes, pass
+the first as `min_revision` and the second as `min_instance_revision` on a
+later `Check`. List calls page with the same `PaginationRequest`
+and `PaginationResponse` that Filament uses.
+
+## Editing a role
+
+A custom role carries an `etag` that changes with its description and
+permissions. `UpdateRole` replaces both, so it takes the `etag` the caller
+read and answers `ABORTED` if the role has changed since. Two people editing
+one role never silently undo each other. Read the role again and retry.
+
+## Deny reasons
+
+A denied check says why.
+
+| Reason | Meaning |
+| --- | --- |
+| `DENY_REASON_NO_BINDING` | No binding allows it |
+| `DENY_REASON_SUBJECT_UNKNOWN` | The subject is a service Latchkey has not been told about |
+| `DENY_REASON_SUBJECT_INACTIVE` | The subject was deactivated |
+| `DENY_REASON_REVISION_TIMEOUT` | The snapshot did not reach the revision the caller asked for |
+| `DENY_REASON_IMPERSONATION_NOT_ALLOWED` | Someone acting as the subject asked for more than `read` |
+| `DENY_REASON_TENANT_NOT_PROVISIONED` | The tenant does not exist yet |
+| `DENY_REASON_KIND_RETIRED` | The kind is retired |
+
+## Protos your product uses
+
+The annotations products put on their own protos live in
+`latchkey/v1/options.proto`. `CallCheckService` in `latchkey/v1/calls.proto`
+is served by each product, not by Latchkey, and answers which RPCs the caller
+may make next. See [Add it to your service](/pages/integrate/overview).

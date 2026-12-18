@@ -67,7 +67,10 @@ message Member {
 // kinds through the (latchkey.v1.kind) service option and push them with
 // RegisterDomain.
 message Kind {
-  // domain.type, e.g. "filament.pipeline".
+  // The kind's type, such as "pipeline". An annotation names the type alone
+  // and the SDK adds the product's domain, so shared protos register under
+  // whichever product uses them. Everywhere else a kind is domain.type, such
+  // as "filament.pipeline".
   string name = 1;
   // The subset of the shared vocabulary this kind supports.
   repeated Action actions = 2;
@@ -76,7 +79,8 @@ message Kind {
   // Whether a binding may name one resource of this kind. False for child
   // kinds, which are controlled through their parent.
   bool resource_scoped = 4;
-  // For child kinds, e.g. "filament.pipeline" for "filament.run".
+  // For a child kind, its parent: "pipeline" in an annotation for "run",
+  // domain.type everywhere else.
   string parent_kind = 5;
   // Output only. True while the kind is retired.
   bool retired = 6;
@@ -99,15 +103,18 @@ message Domain {
 // Requirement is one check an RPC needs before its handler runs. Products
 // declare requirements with the (latchkey.v1.requires) method option.
 message Requirement {
-  // Defaults to the service's first declared kind.
+  // The type alone, such as "connection". The SDK adds the product's domain.
+  // Defaults to the service's first declared kind. A route given to the
+  // SDK's Interceptor.HTTP names it in full, such as "filament.connection".
   string kind = 1;
   Action action = 2;
   // Field path to the resource id: "id", "connection.id",
   // "graph.nodes[].connection_id". A repeated path ([]) expands to one
   // requirement per element.
   string id_field = 3;
-  // Child kind whose id is in id_field. The check runs on its parent, found
-  // through the product's parent resolver.
+  // The type alone of the child kind whose id is in id_field, such as "run".
+  // The check runs on its parent, found through the product's parent
+  // resolver.
   string resolve_parent = 4;
   // Apply only when this field is set.
   string if_set = 5;

@@ -1,0 +1,63 @@
+---
+title: "Roles in Latchkey"
+sidebarTitle: "Roles"
+description: "A Latchkey role is a named set of kind and action pairs. Admin, Creator and Viewer are built in, and each tenant can define custom roles."
+---
+
+A role is a named set of kind and action pairs. On its own a role grants nothing. It takes effect when a [binding](/pages/model/bindings-and-scope) gives it to someone.
+
+## Built-in roles
+
+Every tenant has three, and none of them can be edited.
+
+| Role | Holds |
+| --- | --- |
+| Viewer | `read` on every kind that is not admin only |
+| Creator | Everything Viewer holds, plus every action on every kind that is not admin only |
+| Admin | Every action on every kind, including Latchkey's own `latchkey.*` kinds |
+
+Each tenant starts with a default binding that gives the Everyone group the Viewer role, so every active user can read. A tenant can remove it.
+
+## Custom roles
+
+A custom role is a name, a description and a list of kind patterns paired with actions.
+
+<Tabs>
+  <Tab title="CLI">
+    ```sh Terminal
+    latchkey roles create pipeline-editor \
+      --allow filament.pipeline:update \
+      --allow filament.pipeline:invoke
+    ```
+  </Tab>
+  <Tab title="API">
+    Call `RoleService.CreateRole` with the tenant, the name and the permissions. See the [API reference](/pages/reference/api).
+  </Tab>
+</Tabs>
+
+In the web app, **Roles** lists the built-in roles beside your own.
+
+<img className="shot" src="/images/screenshots/roles.png" alt="The Roles page with the three built-in roles and four custom roles" />
+
+A kind pattern is an exact kind such as `filament.pipeline`, or a domain wildcard such as `filament.*`. Wildcards expand when a check runs, so new kinds are covered automatically.
+
+## Rules for custom roles
+
+| Rule | Why it matters |
+| --- | --- |
+| Admin-only kinds and `latchkey.*` kinds can never appear in a custom role | Admin only always means Admin only, even for a kind that becomes admin only later |
+| `read` and `create` take effect only through bindings across the tenant | A role bound on one resource grants only its `update`, `delete`, `invoke` and `use` |
+| The names `admin`, `creator` and `viewer` are reserved | Custom roles can't shadow the built-in ones |
+| An edit takes effect at once on every binding of the role | It bumps the access revision and is audited |
+| A role with bindings cannot be deleted | Remove its bindings first |
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Bindings and scope" href="/pages/model/bindings-and-scope">
+    Give a role to someone, across the tenant or on one resource.
+  </Card>
+  <Card title="Manage access with the CLI" href="/pages/manage/cli">
+    Create roles and bind them.
+  </Card>
+</CardGroup>

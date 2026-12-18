@@ -1,0 +1,74 @@
+---
+title: "Explain why access was allowed or denied"
+sidebarTitle: "Explain a decision"
+description: "Use latchkey explain and ExplainAccess to see which bindings reach a subject and why a check allows or denies."
+---
+
+When someone can't do something, or can and should not, ask Latchkey why. Explain lists every binding that reaches a subject and gives the decision for one check.
+
+<Tabs>
+  <Tab title="CLI">
+    ```sh Terminal
+    latchkey explain user:derek filament.pipeline update orders-to-warehouse
+    ```
+
+    ```text Output
+    > Access of user:derek in acme
+
+      Subject   known, active
+      Groups    Everyone
+      Revision  3
+
+      Role                Member             Scope
+      viewer              group:Everyone     Tenant
+      pipeline-editor     user:derek         filament.pipeline orders-to-warehouse
+
+    Allowed: update on filament.pipeline orders-to-warehouse, by pipeline-editor for user:derek.
+    ```
+  </Tab>
+  <Tab title="Web app">
+    Open the member under **Members** and use **Check access**.
+
+    <img className="shot" src="/images/screenshots/check-allowed.png" alt="A member drawer where a check for update on one pipeline is allowed through the pipeline-editor role" />
+  </Tab>
+  <Tab title="API">
+    Call `AuthorizationService.ExplainAccess` with the tenant and the subject, and optionally a kind, an action and a resource id. See the [API reference](/pages/reference/api).
+  </Tab>
+</Tabs>
+
+## Read the answer
+
+| Line | Tells you |
+| --- | --- |
+| Subject | Whether Latchkey knows the subject and whether it is active. A subject id that matched nothing is flagged |
+| Groups | Every group the subject is in, Everyone included |
+| Revision | The access revision the answer was made at |
+| The table | Every binding that reaches the subject, directly or through a group, and where it applies |
+| The last line | The decision for the one check you named, and the binding that allowed it |
+
+## A denied check
+
+```sh Terminal
+latchkey explain user:derek filament.pipeline delete orders-to-warehouse
+```
+
+```text Output
+Denied: delete on filament.pipeline orders-to-warehouse, no binding allows it.
+```
+
+Leave the kind and action off to list a subject's access without checking anything.
+
+## Who may explain access
+
+An Admin may explain access for any subject in the tenant. Any subject may explain its own.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Audit log" href="/pages/manage/audit">
+    See who changed what, and when.
+  </Card>
+  <Card title="How a check decides" href="/pages/model/how-a-check-decides">
+    The steps behind the answer.
+  </Card>
+</CardGroup>

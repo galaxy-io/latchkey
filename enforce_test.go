@@ -75,17 +75,17 @@ func enforceRegistration(t *testing.T) *Registration {
 		Options: func() *descriptorpb.ServiceOptions {
 			o := &descriptorpb.ServiceOptions{}
 			proto.SetExtension(o, latchkeyv1.E_Kind, []*latchkeyv1.Kind{
-				scoped(kind("filament.pipeline", read, create, update, del, invoke)),
-				child("filament.run", "filament.pipeline", read),
-				kind("filament.setting", read, update, del),
+				scoped(kind("pipeline", read, create, update, del, invoke)),
+				child("run", "pipeline", read),
+				kind("setting", read, update, del),
 			})
 			return o
 		}(),
 		Method: []*descriptorpb.MethodDescriptorProto{
 			rpc("Get", one, opts(needs(read, ""))),
 			rpc("Update", one, opts(needs(update, "resource_id"))),
-			rpc("Delete", one, opts(needs(del, "resource_id"), needsOn("filament.setting", del, "kind"))),
-			rpc("Signal", one, opts(&latchkeyv1.Requirement{Action: invoke, IdField: "resource_id", ResolveParent: "filament.run"})),
+			rpc("Delete", one, opts(needs(del, "resource_id"), needsOn("setting", del, "kind"))),
+			rpc("Signal", one, opts(&latchkeyv1.Requirement{Action: invoke, IdField: "resource_id", ResolveParent: "run"})),
 			rpc("UpdateMany", batch, opts(needs(update, "checks[].resource_id"))),
 			rpc("Cond", one, opts(
 				&latchkeyv1.Requirement{Action: update, IdField: "resource_id", IfSet: "subject"},

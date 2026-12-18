@@ -1,0 +1,44 @@
+---
+title: "What happens when Latchkey fails"
+sidebarTitle: "Failure behavior"
+description: "Latchkey fails closed. What each failure does, from a database outage to an unreachable service."
+---
+
+Latchkey fails closed. When it can't be sure, the answer is no.
+
+## What each failure does
+
+| Failure | Effect |
+| --- | --- |
+| Postgres down | Replicas keep answering from their last snapshot for up to 5 minutes, then deny. Management writes and directory sync fail and their callers retry. New users are still evaluated in memory and saved when the database returns. |
+| One replica down | Other replicas serve. With a single replica, every product in the tenant denies until it restarts. |
+| A replica restarts while Postgres is down | It cannot load a snapshot and stays unready. If no other replica is up, the tenant denies. |
+| A replica loses its `LISTEN` connection | On reconnect it compares revisions and catches up. It also polls every tenant it serves in one query every few seconds as a backstop. |
+| All replicas unreachable | Callers deny. Cached allows are not served past their time to live. |
+| Embedded mode | There is no separate service to lose. Authorization is up whenever the product is. |
+
+## Why nothing allows on failure
+
+- Deny is the default, and only a matching binding allows.
+- Errors, timeouts and an unreachable service all deny. Misconfiguration
+  errors are counted separately in metrics.
+- An unannotated RPC stops the product from starting, and anything the
+  startup check missed is denied at request time.
+- A replica that cannot confirm a tenant's revision within
+  `LATCHKEY_MAX_STALENESS`, 5 minutes by default, answers `UNAVAILABLE` for
+  that tenant. A longer setting keeps revoked access honored for longer
+  during a database outage. See
+  [Configuration](/pages/deploy/configuration).
+- `LATCHKEY_MODE` must be explicit once an identity provider is configured. A
+  typo stops the product from starting instead of turning enforcement off.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Architecture" href="/pages/internals/architecture">
+    The snapshot and the access revision.
+  </Card>
+  <Card title="Observability" href="/pages/deploy/observability">
+    The probes and metrics that show a failure.
+  </Card>
+</CardGroup>

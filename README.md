@@ -36,7 +36,7 @@ helm upgrade --install latchkey oci://ghcr.io/galaxy-io/charts/latchkey \
   --set identity.oidc.audience=latchkey
 ```
 
-See [Deploying Latchkey](https://latchkey.getgalaxy.io/pages/guides/deployment/overview) for the image, the database setup and the other ways to run it.
+See [Deploying Latchkey](https://latchkey.getgalaxy.io/pages/deploy/overview) for the image, the database setup and the other ways to run it.
 
 Install the `latchkey` CLI on macOS via Homebrew:
 
@@ -86,15 +86,15 @@ rpc GetPipeline(GetPipelineRequest) returns (GetPipelineResponse) {
 }
 ```
 
-The annotations drive both what the product registers and what the interceptor enforces, so the two cannot drift. See [Integrating a product](https://latchkey.getgalaxy.io/pages/guides/usage/integrating).
+The annotations drive both what the product registers and what the interceptor enforces, so the two cannot drift. See [Integrating a product](https://latchkey.getgalaxy.io/pages/integrate/overview).
 
 ## Deploying Latchkey
 
-In service mode Latchkey is a Go binary over a single Postgres 15 or later database, with two replicas per tenant in Galaxy Cloud. In embedded mode it runs inside the product. Its tables always live in their own schema behind their own roles. See [Deploying Latchkey](https://latchkey.getgalaxy.io/pages/guides/deployment/overview) and the [Helm chart README](charts/latchkey/README.md).
+In service mode Latchkey is a Go binary over a single Postgres 15 or later database, with two replicas per tenant in Galaxy Cloud. In embedded mode it runs inside the product. Its tables always live in their own schema behind their own roles. See [Deploying Latchkey](https://latchkey.getgalaxy.io/pages/deploy/overview) and the [Helm chart README](charts/latchkey/README.md).
 
 ## How it works
 
-Each replica answers every check from an in-memory snapshot of the tenant's kinds, roles, bindings, subjects and groups, and Postgres holds the truth. Every write that can change a decision bumps the tenant's access revision in the same transaction and reaches every replica through a Postgres `NOTIFY`. Callers that need to read their own writes pass the revision back. Errors, timeouts and an unreachable service all deny. See [Concepts](https://latchkey.getgalaxy.io/pages/guides/concepts/overview) and [Architecture](https://latchkey.getgalaxy.io/pages/guides/concepts/architecture).
+Each replica answers every check from an in-memory snapshot of the tenant's kinds, roles, bindings, subjects and groups, and Postgres holds the truth. Every write that can change a decision bumps the tenant's access revision in the same transaction and reaches every replica through a Postgres `NOTIFY`. Callers that need to read their own writes pass the revision back. Errors, timeouts and an unreachable service all deny. See [Concepts](https://latchkey.getgalaxy.io/pages/model/overview) and [Architecture](https://latchkey.getgalaxy.io/pages/internals/architecture).
 
 ## Developing Latchkey
 

@@ -1,0 +1,80 @@
+---
+title: "Kinds and actions in Latchkey"
+sidebarTitle: "Kinds and actions"
+description: "A kind is a type of resource a product registers with Latchkey, such as filament.pipeline. Six fixed actions cover what can be done to one."
+---
+
+A kind is a type of resource, and an action is something done to it. Every check names one of each.
+
+## Kinds
+
+A kind is written `domain.type`. The domain is the namespace a product registers, such as `filament`, and the type is one of its resources.
+
+| Kind | Product | Resource |
+| --- | --- | --- |
+| `filament.pipeline` | Filament | A pipeline |
+| `filament.connection` | Filament | A connection |
+| `alchemy.function` | Alchemy | A function |
+
+Each product declares its own kinds in [proto annotations](/pages/integrate/annotate) and pushes them when it starts. For each kind it says three things.
+
+<Visibility for="humans">
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">Which actions it supports</div>
+    <p>A check for an action the kind does not support is an error, not a deny.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Whether it is admin only</div>
+    <p>An admin-only kind, such as a host, is out of reach for every role but Admin.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Whether it can be bound on one resource</div>
+    <p>A resource-scoped kind takes bindings on a single id, such as one pipeline.</p>
+  </div>
+</div>
+</Visibility>
+
+<Visibility for="agents">
+  - **Which actions it supports**: A check for an action the kind does not support is an error, not a deny.
+  - **Whether it is admin only**: An admin-only kind, such as a host, is out of reach for every role but Admin.
+  - **Whether it can be bound on one resource**: A resource-scoped kind takes bindings on a single id, such as one pipeline.
+</Visibility>
+
+In the web app, **Kinds** shows what each product registered.
+
+<img className="shot" src="/images/screenshots/kinds.png" alt="The Kinds page listing each kind with its actions, how it can be scoped and its status" />
+
+Latchkey's own resources are kinds too, under `latchkey.*`. Only Admin holds them.
+
+## Actions
+
+Every product shares one fixed set of six actions.
+
+| Action | Meaning | Where it can be granted |
+| --- | --- | --- |
+| `read` | View a resource, its versions, logs and children | The tenant |
+| `create` | Make a new resource of the kind | The tenant, since the resource does not exist yet |
+| `update` | Change a resource or its configuration, including schedules and notifiers | The tenant or one resource |
+| `delete` | Remove a resource | The tenant or one resource |
+| `invoke` | Execute a resource, such as running a pipeline or calling a function | The tenant or one resource |
+| `use` | Act through a resource without changing it, such as attaching a connection to a pipeline | The tenant or one resource |
+
+## Child resources
+
+A child resource, such as a Filament run or an Alchemy invocation, is its own kind at tenant scope. Control over one child goes through its parent. Signalling a run of pipeline `orders-to-warehouse` is checked as `invoke` on `orders-to-warehouse`, which the product's parent resolver finds.
+
+## Retired kinds
+
+A product can retire a kind it no longer serves. Every check on a retired kind denies, whatever role the subject holds, Admin included.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Roles" href="/pages/model/roles">
+    Group kind and action pairs into something you can grant.
+  </Card>
+  <Card title="Annotate your protos" href="/pages/integrate/annotate">
+    Declare your product's kinds.
+  </Card>
+</CardGroup>

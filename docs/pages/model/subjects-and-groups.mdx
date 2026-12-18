@@ -1,0 +1,70 @@
+---
+title: "Subjects and groups in Latchkey"
+sidebarTitle: "Subjects and groups"
+description: "A Latchkey subject is a user or a service. Groups hold subjects, come from your identity provider or are made by hand, and can be bound like a user."
+---
+
+A subject is whoever a check is about. A group is a set of subjects that can be bound as one.
+
+## Subjects
+
+A subject is a user or a service, identified by its type and its id.
+
+| Type | Written | The id is |
+| --- | --- | --- |
+| User | `user:00u8f…` | The id the request carries. In Galaxy Cloud that is the platform user id, and standalone it is your identity provider's immutable id |
+| Service | `service:ci-deployer` | The service's name from its token |
+
+Latchkey stores no passwords. It learns about subjects in three ways.
+
+<Visibility for="humans">
+<div className="gx-points">
+  <div>
+    <div className="gx-point-label">From your directory</div>
+    <p><a href="/pages/manage/directory-sync">Directory sync</a> sends users as they are added, changed and deactivated.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">Just in time</div>
+    <p>A user of the tenant that Latchkey has not seen is treated as known and active on their first check, and saved in the background.</p>
+  </div>
+  <div>
+    <div className="gx-point-label">By hand</div>
+    <p>An Admin adds a subject by its id.</p>
+  </div>
+</div>
+</Visibility>
+
+<Visibility for="agents">
+  - **From your directory**: [Directory sync](/pages/manage/directory-sync) sends users as they are added, changed and deactivated.
+  - **Just in time**: A user of the tenant that Latchkey has not seen is treated as known and active on their first check, and saved in the background.
+  - **By hand**: An Admin adds a subject by its id.
+</Visibility>
+
+A service is never created just in time. A check for an unknown service denies, and so does a check for any inactive subject.
+
+## Groups
+
+A group is a flat set of subjects. Groups don't nest.
+
+<img className="shot" src="/images/screenshots/groups.png" alt="The Groups page with the Everyone group and four manual groups" />
+
+| Group | Where it comes from | Who edits it |
+| --- | --- | --- |
+| Manual | Made in Latchkey | An Admin of the tenant |
+| Directory | Synced from your identity provider | The identity provider. It is read only in Latchkey |
+| Everyone | Built in and computed | Nobody. It holds every active user |
+
+Services are never in Everyone, so a service reads only what it is bound to. The name Everyone is reserved.
+
+Latchkey resolves groups itself. A caller asking for a check never sends them.
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Bindings and scope" href="/pages/model/bindings-and-scope">
+    Bind a role to a subject or a group.
+  </Card>
+  <Card title="Sync from your IdP" href="/pages/manage/directory-sync">
+    Keep users and groups in step with your directory.
+  </Card>
+</CardGroup>

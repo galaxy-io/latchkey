@@ -1,0 +1,111 @@
+---
+title: "Add Latchkey to a ConnectRPC service"
+sidebarTitle: "Overview"
+description: "The path to authorization in a Go ConnectRPC service. Annotate your protos, register your kinds, install the interceptor and roll out from shadow to enforcing."
+---
+
+You add Latchkey by annotating your protos and installing one Connect interceptor. The annotations are the single source for what your product registers and what each RPC requires, so the two cannot drift.
+
+```proto ingestion.proto
+rpc GetPipeline(GetPipelineRequest) returns (GetPipelineResponse) {
+  option (latchkey.v1.requires) = {action: ACTION_READ};
+}
+```
+
+Your handlers never evaluate policy. They describe the domain, and Latchkey decides.
+
+## From protos to production
+
+<Visibility for="humans">
+<div className="gx-flow" role="img" aria-label="Annotate your protos, register your kinds at startup, enforce with the interceptor, then roll out">
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">In your protos</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Annotate</div><div className="gx-node-sub">kinds and what each RPC needs</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">In your server</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Register</div><div className="gx-node-sub">push your kinds at startup</div></div>
+      <div className="gx-node gx-node-accent"><div className="gx-node-title">Enforce</div><div className="gx-node-sub">one interceptor on every route</div></div>
+    </div>
+  </div>
+  <div className="gx-flow-arrow" />
+  <div className="gx-flow-group">
+    <div className="gx-flow-label">In production</div>
+    <div className="gx-flow-row">
+      <div className="gx-node"><div className="gx-node-title">Roll out</div><div className="gx-node-sub">off, shadow, then enforcing</div></div>
+    </div>
+  </div>
+</div>
+</Visibility>
+
+<Visibility for="agents">
+  Annotate your protos, register your kinds at startup, enforce with the interceptor, then roll out.
+
+  1. In your protos: Annotate (kinds and what each RPC needs)
+  2. In your server: Register (push your kinds at startup), Enforce (one interceptor on every route)
+  3. In production: Roll out (off, shadow, then enforcing)
+</Visibility>
+
+## The seven steps
+
+<CardGroup cols={2}>
+  <Card href="/pages/integrate/annotate">
+    <span className="card-kicker">Step 1</span>
+    <span className="card-name">Annotate your protos</span>
+    Declare the kinds each service owns and the permission each RPC needs.
+  </Card>
+  <Card href="/pages/integrate/register">
+    <span className="card-kicker">Step 2</span>
+    <span className="card-name">Register your kinds</span>
+    Build a Registration from your services when the product starts.
+  </Card>
+  <Card href="/pages/integrate/enforce">
+    <span className="card-kicker">Step 3</span>
+    <span className="card-name">Enforce with the interceptor</span>
+    Check every RPC before it reaches its handler.
+  </Card>
+  <Card href="/pages/integrate/identify-callers">
+    <span className="card-kicker">Step 4</span>
+    <span className="card-name">Identify the caller</span>
+    Map your own identity to a tenant and a subject.
+  </Card>
+  <Card href="/pages/integrate/check-access">
+    <span className="card-kicker">Step 5</span>
+    <span className="card-name">Check access from your UI</span>
+    Hide what the caller may not do, from the same annotations.
+  </Card>
+  <Card href="/pages/integrate/test">
+    <span className="card-kicker">Step 6</span>
+    <span className="card-name">Test it</span>
+    Run real Latchkey in memory in your tests.
+  </Card>
+  <Card href="/pages/integrate/roll-out">
+    <span className="card-kicker">Step 7</span>
+    <span className="card-name">Roll out</span>
+    Measure in shadow mode, then enforce.
+  </Card>
+</CardGroup>
+
+## Service or embedded
+
+| | Call a service | Embed it |
+| --- | --- | --- |
+| Use for | Several products share one policy | One Go product owns the policy |
+| A check is | A call to Latchkey, with a short cache | A function call answered from memory |
+| Deploy | A separate server on Postgres | Nothing extra |
+| Start with | [Deploy as a service](/pages/deploy/overview) | [Embed Latchkey](/pages/integrate/embed) |
+
+Your annotations and your interceptor are the same in both.
+
+## What you write and what you get
+
+| You write | Latchkey gives you |
+| --- | --- |
+| Annotations on your services and RPCs | A startup check that refuses any RPC it can't enforce |
+| One interceptor | A check on every request, and a purge after every delete |
+| A function that names the caller and tenant | Roles, groups and bindings your Admins manage |
+| Nothing in your UI | An [admin web app](/pages/manage/web) and a [CLI](/pages/manage/cli) |

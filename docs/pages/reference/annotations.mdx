@@ -1,0 +1,79 @@
+---
+title: "Latchkey proto annotations reference"
+sidebarTitle: "Annotations"
+description: "Every Latchkey option a product puts on its protos. domain on a file, kind on a service, and requires, public or authenticated on each RPC."
+---
+
+Products describe their domain with five options from `latchkey/v1/options.proto`. Every RPC must carry exactly one of `requires`, `public` or `authenticated`, or the product refuses to start.
+
+| Option | Goes on | Says |
+| --- | --- | --- |
+| `(latchkey.v1.domain)` | A file | The product's display name and logo |
+| `(latchkey.v1.kind)` | A service | A kind the service's RPCs act on. Repeat it for each kind |
+| `(latchkey.v1.requires)` | An RPC | A check the caller must pass. Repeat it and all must pass |
+| `(latchkey.v1.public)` | An RPC | No caller is needed, as for sign-in |
+| `(latchkey.v1.authenticated)` | An RPC | Any signed-in caller of the tenant, with no permission, as for GetSession |
+
+## kind
+
+```proto ingestion.proto
+option (latchkey.v1.kind) = {
+  name: "pipeline"
+  display_name: "Pipeline"
+  resource_scoped: true
+  actions: [ACTION_READ, ACTION_CREATE, ACTION_UPDATE, ACTION_DELETE, ACTION_INVOKE]
+};
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The type alone, such as `pipeline`. The SDK adds your domain |
+| `actions` | The actions this kind supports |
+| `admin_only` | Only Admin holds any action on it |
+| `resource_scoped` | A binding may name one resource of this kind. Leave it off for child kinds |
+| `parent_kind` | For a child kind, its parent, such as `pipeline` for `run` |
+| `display_name` | What people see, such as Pipeline |
+
+The first kind a service declares is the default for its requirements.
+
+## requires
+
+```proto ingestion.proto
+option (latchkey.v1.requires) = {
+  kind: "connection"
+  action: ACTION_USE
+  id_field: "graph.nodes[].connection_id"
+};
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | The type alone. Defaults to the service's first declared kind |
+| `action` | One of the six actions |
+| `id_field` | The field path to the resource id, such as `id` or `connection.id`. A repeated path with `[]` expands to one check for each element |
+| `resolve_parent` | The child kind whose id is in `id_field`. The check runs on its parent |
+| `if_set` | Apply this requirement only when the named field is set |
+| `unless_set` | Apply this requirement only when the named field is empty |
+
+## domain
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The prefix of every kind the product registers, such as `filament` |
+| `display_name` | What people see, such as Filament |
+| `logo_url` | The product's logo, an https URL of at most 2048 bytes |
+
+## Actions
+
+`ACTION_READ`, `ACTION_CREATE`, `ACTION_UPDATE`, `ACTION_DELETE`, `ACTION_INVOKE` and `ACTION_USE`. See [what each one means](/pages/model/kinds-and-actions#actions).
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Annotate your protos" href="/pages/integrate/annotate">
+    The same options in a walk-through, with worked examples.
+  </Card>
+  <Card title="API reference" href="/pages/reference/api">
+    The services Latchkey serves.
+  </Card>
+</CardGroup>

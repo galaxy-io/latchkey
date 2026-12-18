@@ -40,7 +40,7 @@ func sdkAccepts(t *testing.T, dom *latchkeyv1.Domain, kindDisplay string) bool {
 	proto.SetExtension(fdp.Options, latchkeyv1.E_Domain, dom)
 	sd := &descriptorpb.ServiceDescriptorProto{Name: proto.String("S"), Options: &descriptorpb.ServiceOptions{}}
 	proto.SetExtension(sd.Options, latchkeyv1.E_Kind, []*latchkeyv1.Kind{{
-		Name: "filament.thing", ResourceScoped: true, DisplayName: kindDisplay,
+		Name: "thing", ResourceScoped: true, DisplayName: kindDisplay,
 		Actions: []latchkeyv1.Action{latchkeyv1.Action_ACTION_UPDATE},
 	}})
 	md := &descriptorpb.MethodDescriptorProto{

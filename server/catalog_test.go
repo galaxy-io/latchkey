@@ -9,7 +9,7 @@ import (
 )
 
 // observabilityDoc is the page whose table lists the server's metrics.
-const observabilityDoc = "../docs/pages/guides/deployment/observability.mdx"
+const observabilityDoc = "../docs/pages/deploy/observability.mdx"
 
 // The docs table lists exactly the metrics the catalog declares, each with
 // the attributes it is split by, so the page operators build alerts from
