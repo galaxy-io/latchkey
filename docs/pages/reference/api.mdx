@@ -1,6 +1,6 @@
 ---
 title: "Latchkey API reference"
-sidebarTitle: "API"
+sidebarTitle: "Overview"
 description: "The latchkey.v1 ConnectRPC services, who calls each one, and how revisions, paging and role edits work."
 ---
 
@@ -23,17 +23,20 @@ The protos under [`protos/latchkey/v1`](https://github.com/galaxy-io/latchkey/tr
 
 ## Services
 
+Each service has a page with every RPC, its path and its fields. Shared [messages and enums](/pages/reference/api/types) have their own.
+
 | Service | Called by | Purpose |
 | --- | --- | --- |
-| AuthorizationService | Interceptors and UIs | Check, batch check and explain |
-| DomainService | The product SDK at boot | Register kinds and list them |
-| TenantService | Operators, domain owners and bootstrap | Provision a tenant with its default binding and first Admin, and let an operator bind an Admin to a tenant that has none |
-| RoleService | Admin UI and CLI | Create, edit and delete custom roles, and list the built-ins |
-| BindingService | Admin UI, CLI and SDK | Bind and unbind, and purge a deleted resource |
-| GroupService | Admin UI and CLI | Manage manual groups and their membership |
-| SubjectService | Admin UI and CLI | Add, list, edit and deactivate subjects not synced from the directory |
-| DirectoryService | The directory owner, Management in Galaxy Cloud | Upsert and deactivate subjects, and upsert and delete IdP groups with their membership |
-| AuditService | Admin UI and CLI | Read the audit log |
+| [AuthorizationService](/pages/reference/api/authorization-service) | Interceptors and UIs | Check, batch check and explain |
+| [DomainService](/pages/reference/api/domain-service) | The product SDK at boot | Register kinds and list them |
+| [TenantService](/pages/reference/api/tenant-service) | Operators, domain owners and bootstrap | Provision a tenant with its default binding and first Admin, and let an operator bind an Admin to a tenant that has none |
+| [RoleService](/pages/reference/api/role-service) | Admin UI and CLI | Create, edit and delete custom roles, and list the built-ins |
+| [BindingService](/pages/reference/api/binding-service) | Admin UI, CLI and SDK | Bind and unbind, and purge a deleted resource |
+| [GroupService](/pages/reference/api/group-service) | Admin UI and CLI | Manage manual groups and their membership |
+| [SubjectService](/pages/reference/api/subject-service) | Admin UI and CLI | Add, list, edit and deactivate subjects not synced from the directory |
+| [DirectoryService](/pages/reference/api/directory-service) | The directory owner, Management in Galaxy Cloud | Upsert and deactivate subjects, and upsert and delete IdP groups with their membership |
+| [AuditService](/pages/reference/api/audit-service) | Admin UI and CLI | Read the audit log |
+| [CallCheckService](/pages/reference/api/call-check-service) | Product UIs, on each product's own server | Answer which RPCs the caller may make next |
 
 ## Revisions
 
