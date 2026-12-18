@@ -6,6 +6,7 @@ description: "Send users, groups and memberships from your identity provider to 
 
 Directory sync is how users, groups and memberships reach Latchkey from the system that owns them. One service, the directory owner, sends the changes. Everything it writes is read only everywhere else.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="Your identity provider feeds a directory owner, which calls Latchkey DirectoryService">
   <div className="gx-flow-group">
     <div className="gx-flow-label">Your identity provider</div>
@@ -28,6 +29,15 @@ Directory sync is how users, groups and memberships reach Latchkey from the syst
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  Your identity provider feeds a directory owner, which calls Latchkey DirectoryService.
+
+  1. Your identity provider: Users and groups (the source of truth)
+  2. One service: Directory owner (calls DirectoryService)
+  3. Latchkey: Subjects and groups (read only, ready to bind)
+</Visibility>
 
 In Galaxy Cloud the directory owner is the Management Service. Nobody else can call `DirectoryService`.
 

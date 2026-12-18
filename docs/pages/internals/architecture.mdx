@@ -6,6 +6,7 @@ description: "The in-memory snapshot each replica holds, the access revision tha
 
 Every check is answered from memory. Postgres holds the truth, each replica holds a snapshot of it, and one counter for each tenant keeps the snapshot honest.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="Writes go to Postgres, a notification reaches each replica, and checks are answered from the replica snapshot">
   <div className="gx-flow-group">
     <div className="gx-flow-label">Writes</div>
@@ -28,6 +29,15 @@ Every check is answered from memory. Postgres holds the truth, each replica hold
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  Writes go to Postgres, a notification reaches each replica, and checks are answered from the replica snapshot.
+
+  1. Writes: Admins, products, directory (through the API)
+  2. The truth: Postgres (bumps the revision, sends NOTIFY)
+  3. Each replica: Snapshot in memory (answers every check)
+</Visibility>
 
 | Piece | What it does |
 | --- | --- |

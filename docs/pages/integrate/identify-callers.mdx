@@ -35,6 +35,7 @@ func callerFromContext(ctx context.Context) (string, *latchkeyv1.Subject, bool) 
 
 ## Tenant ids, machine users and identity
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">Use the provisioning tenant id</div>
@@ -49,6 +50,13 @@ func callerFromContext(ctx context.Context) (string, *latchkeyv1.Subject, bool) 
     <p>Map the caller you already authenticate. Do not add a second authenticator for Latchkey.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **Use the provisioning tenant id**: The tenant must be the id your platform or IdP uses, not a UUID of your own. Filament passes `caller.TenantExternalID`. One process can serve many tenants, since the tenant comes with each request.
+  - **Mark machine users as services**: Service accounts often arrive as ordinary user ids. Check your provider's machine-user marker first, or they land in Everyone and inherit what every person has.
+  - **Reuse the identity you have**: Map the caller you already authenticate. Do not add a second authenticator for Latchkey.
+</Visibility>
 
 ## Provision a tenant on sign-up
 

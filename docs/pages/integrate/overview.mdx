@@ -16,6 +16,7 @@ Your handlers never evaluate policy. They describe the domain, and Latchkey deci
 
 ## From protos to production
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="Annotate your protos, register your kinds at startup, enforce with the interceptor, then roll out">
   <div className="gx-flow-group">
     <div className="gx-flow-label">In your protos</div>
@@ -39,6 +40,15 @@ Your handlers never evaluate policy. They describe the domain, and Latchkey deci
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  Annotate your protos, register your kinds at startup, enforce with the interceptor, then roll out.
+
+  1. In your protos: Annotate (kinds and what each RPC needs)
+  2. In your server: Register (push your kinds at startup), Enforce (one interceptor on every route)
+  3. In production: Roll out (off, shadow, then enforcing)
+</Visibility>
 
 ## The seven steps
 

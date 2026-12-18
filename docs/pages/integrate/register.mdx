@@ -35,6 +35,7 @@ The error lists every problem at once. Refuse to start on it, since a product wi
 
 The [next step](/pages/integrate/enforce) starts the push with `access.Run`. It sends your kinds with `RegisterDomain` and retries until Latchkey accepts them.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="Your annotated protos become a Registration, which pushes your kinds to Latchkey">
   <div className="gx-flow-group">
     <div className="gx-flow-label">In your protos</div>
@@ -57,7 +58,17 @@ The [next step](/pages/integrate/enforce) starts the push with `access.Run`. It 
     </div>
   </div>
 </div>
+</Visibility>
 
+<Visibility for="agents">
+  Your annotated protos become a Registration, which pushes your kinds to Latchkey.
+
+  1. In your protos: Annotations (kinds and requirements)
+  2. At startup: Registration (checks every annotation)
+  3. In Latchkey: Your kinds (stored by version)
+</Visibility>
+
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">Ordered by version</div>
@@ -72,6 +83,13 @@ The [next step](/pages/integrate/enforce) starts the push with `access.Run`. It 
     <p>An unchanged push writes nothing, so pushing on every boot costs nothing.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **Ordered by version**: Latchkey keeps the newest version it has seen. A push from an older version changes nothing, so old pods restarting during a rollout can't flip a kind back.
+  - **Only adds**: A push can add kinds and actions and change a kind's attributes. Removing one is a separate, explicit step.
+  - **Free when nothing changed**: An unchanged push writes nothing, so pushing on every boot costs nothing.
+</Visibility>
 
 ## Wait for the first push
 

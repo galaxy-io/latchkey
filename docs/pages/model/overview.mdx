@@ -6,6 +6,7 @@ description: "The whole Latchkey model in one picture. A binding gives a subject
 
 Deny is the default. A request is allowed only when a binding gives the caller a role that holds the exact kind and action the request needs, at a scope that covers the resource.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="A binding joins a subject or group to a role at a scope, and the role holds actions on kinds">
   <div className="gx-flow-group">
     <div className="gx-flow-label">Who</div>
@@ -29,6 +30,15 @@ Deny is the default. A request is allowed only when a binding gives the caller a
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  A binding joins a subject or group to a role at a scope, and the role holds actions on kinds.
+
+  1. Who: Subject or group (user derek, group data-eng)
+  2. The grant: Binding (the only thing that grants access)
+  3. What and where: Role (update and invoke on pipelines), Scope (the tenant, or one pipeline)
+</Visibility>
 
 ## Main concepts
 

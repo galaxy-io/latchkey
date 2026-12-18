@@ -6,6 +6,7 @@ description: "Install the Latchkey Connect interceptor so every RPC is checked b
 
 One interceptor checks every RPC before it reaches its handler. It reads what each method needs from your annotations, asks Latchkey, and lets the request through only on allow.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="A request passes your authentication, then the Latchkey interceptor, and reaches the handler only on allow">
   <div className="gx-flow-group">
     <div className="gx-flow-label">A caller</div>
@@ -29,6 +30,15 @@ One interceptor checks every RPC before it reaches its handler. It reads what ea
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  A request passes your authentication, then the Latchkey interceptor, and reaches the handler only on allow.
+
+  1. A caller: Request (any RPC)
+  2. Your service: Your auth (who is calling), Latchkey interceptor (may they do this)
+  3. On allow: Handler (runs)
+</Visibility>
 
 <Steps titleSize="h3">
   <Step title="Connect to Latchkey">

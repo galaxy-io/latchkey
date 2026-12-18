@@ -6,6 +6,7 @@ description: "Latchkey stores no passwords. Users and groups arrive from your id
 
 Latchkey stores no passwords and signs nobody in. Two things connect it to your identity provider.
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">Tokens say who is calling</div>
@@ -16,6 +17,12 @@ Latchkey stores no passwords and signs nobody in. Two things connect it to your 
     <p>Users and groups reach Latchkey ahead of time, so an Admin can bind them before they first sign in.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **Tokens say who is calling**: Latchkey verifies each bearer token against your issuer's keys. Set the issuer, the audience and the tenant claim in [configuration](/pages/deploy/configuration#server).
+  - **The directory says who exists**: Users and groups reach Latchkey ahead of time, so an Admin can bind them before they first sign in.
+</Visibility>
 
 ## How subjects arrive
 

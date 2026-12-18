@@ -6,6 +6,7 @@ description: "Who may call the Latchkey API, how callers are authenticated, tena
 
 Latchkey does not sign your users in. It receives a subject your product already verified. It does authenticate whoever calls its own API, and it denies whenever it is unsure.
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">Every caller is authenticated</div>
@@ -28,6 +29,15 @@ Latchkey does not sign your users in. It receives a subject your product already
     <p>Errors, timeouts and missing annotations deny. See <a href="/pages/internals/failure-behavior">failure behavior</a>.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **Every caller is authenticated**: An Admin, a product service, the directory owner or a subject asking about itself. Unauthenticated calls are rejected.
+  - **Every RPC has one rule**: Who may call each RPC is one table in the server. An RPC with no entry is denied.
+  - **Tenants are kept apart in the schema**: Isolation is enforced by the database, not only by handlers.
+  - **Product code can't touch the tables**: They live in their own schema behind their own roles. See the [database](/pages/deploy/database) page.
+  - **It fails closed**: Errors, timeouts and missing annotations deny. See [failure behavior](/pages/internals/failure-behavior).
+</Visibility>
 
 ## Caller authentication
 

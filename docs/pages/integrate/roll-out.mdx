@@ -6,6 +6,7 @@ description: "Turn Latchkey on in stages with LATCHKEY_MODE, from off to shadow 
 
 One environment variable, `LATCHKEY_MODE`, takes your product from no checks to enforcing. Run in shadow first and read what it would have denied.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="Roll out from off, to shadow, to enforcing">
   <div className="gx-flow-group">
     <div className="gx-flow-label">Today</div>
@@ -29,6 +30,15 @@ One environment variable, `LATCHKEY_MODE`, takes your product from no checks to 
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  Roll out from off, to shadow, to enforcing.
+
+  1. Today: off (every request passes)
+  2. Measure: shadow (checks and logs, allows everything)
+  3. Enforce: remote (asks a Latchkey service), embedded (asks Latchkey in process)
+</Visibility>
 
 ## Modes
 
