@@ -3,3 +3,7 @@ allowBuilds:
   "@bufbuild/buf": true
 minimumReleaseAgeExclude:
   - "@galaxy-io/dls@2.13.6 || 2.14.0"
+overrides:
+  # Patched releases of vulnerable transitive dependencies.
+  happy-dom: ^21.0.4
+  minimatch@>=7: ^11.0.8
