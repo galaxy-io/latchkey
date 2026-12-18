@@ -48,6 +48,7 @@ Latchkey's roles also need `CONNECT` on the database, which Postgres gives every
 | Embedded on Postgres | Your own migration step calls `postgres.Migrate(ctx, ownerDB)`, never at boot |
 | Embedded on SQLite | Your product calls `Migrate` at startup, since it owns the file |
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">The owner migrates</div>
@@ -62,6 +63,13 @@ Latchkey's roles also need `CONNECT` on the database, which Postgres gives every
     <p>Every migration stays compatible with the previous release, so old replicas keep running during an upgrade and <code>helm rollback</code> works.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **The owner migrates**: Every run checks that it connects as `latchkey_owner` and that the role owns the schema, and refuses otherwise. A Postgres advisory lock keeps two runners from racing.
+  - **The server checks the version**: The runtime refuses to start if the schema is behind the version it expects. A newer schema is fine.
+  - **Rollback works**: Every migration stays compatible with the previous release, so old replicas keep running during an upgrade and `helm rollback` works.
+</Visibility>
 
 ## SQLite
 

@@ -10,11 +10,21 @@ A binding gives a role to a subject or a group at a scope. It is the only thing 
 latchkey bindings add pipeline-editor user:derek filament.pipeline orders-to-warehouse
 ```
 
+<Visibility for="humans">
 <div className="gx-facts">
   <div><span>Role</span><span><code>pipeline-editor</code></span></div>
   <div><span>Member</span><span><code>user:derek</code>. A member can also be <code>service:name</code> or <code>group:name</code></span></div>
   <div><span>Scope</span><span>One resource, pipeline <code>orders-to-warehouse</code>. Leave the kind and id off to bind across the tenant</span></div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  | | |
+  | --- | --- |
+  | Role | `pipeline-editor` |
+  | Member | `user:derek`. A member can also be `service:name` or `group:name` |
+  | Scope | One resource, pipeline `orders-to-warehouse`. Leave the kind and id off to bind across the tenant |
+</Visibility>
 
 In the web app, **Bindings** lists every binding with its member, role and scope.
 

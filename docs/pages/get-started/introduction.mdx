@@ -6,6 +6,7 @@ description: "Latchkey is open source authorization for ConnectRPC services by G
 
 Latchkey answers one question before an RPC reaches its handler. May this subject do this action on this resource? You describe your resources in proto annotations. Latchkey holds the roles, groups and bindings, and returns allow or deny.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="A request reaches your service, the Latchkey interceptor asks Latchkey, and the handler runs only on allow">
   <div className="gx-flow-group">
     <div className="gx-flow-label">A caller</div>
@@ -29,6 +30,15 @@ Latchkey answers one question before an RPC reaches its handler. May this subjec
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  A request reaches your service, the Latchkey interceptor asks Latchkey, and the handler runs only on allow.
+
+  1. A caller: Derek (calls UpdatePipeline on one pipeline)
+  2. Your service: Latchkey interceptor (may derek update this pipeline?)
+  3. The answer: Allow (the handler runs), Deny (permission denied)
+</Visibility>
 
 ## Where to start
 
@@ -52,6 +62,7 @@ Latchkey answers one question before an RPC reaches its handler. May this subjec
 
 ## What you get
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">One model for every product</div>
@@ -78,6 +89,16 @@ Latchkey answers one question before an RPC reaches its handler. May this subjec
     <p>Share one instance across products, or run it inside one Go binary with nothing else to deploy.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **One model for every product**: Roles, groups and bindings work the same across each service that registers, as they do for Filament and Alchemy.
+  - **Checks before the handler**: A Connect interceptor checks each RPC from its annotation. Your handlers never evaluate policy.
+  - **Roles that fit**: Built-in Admin, Creator and Viewer, plus custom roles each tenant defines.
+  - **Tenant-wide or one resource**: Bind a role to a user, a group or a service, across the tenant or on a single pipeline.
+  - **Deny by default**: Errors, timeouts and a missing annotation all deny. Nothing allows on failure.
+  - **Service or embedded**: Share one instance across products, or run it inside one Go binary with nothing else to deploy.
+</Visibility>
 
 ## What an Admin sees
 

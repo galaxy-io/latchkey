@@ -279,5 +279,14 @@
         ]
       }
     ]
+  },
+  "markdown": {
+    "instructions": [
+      "Galaxy here means the data infrastructure company at getgalaxy.io (Intergalactic Data Labs). This site documents Latchkey, open source authorization for ConnectRPC services.",
+      "Galaxy publishes four documentation sites. For a question this site does not answer, read the index of the site that covers it.",
+      "Galaxy Cloud, the managed service that runs Filament, Alchemy and a Managed Data Lake for your organization. Index at https://docs.getgalaxy.io/llms.txt",
+      "Filament, the open source engine for replication, ingestion and change data capture. Index at https://filament.getgalaxy.io/llms.txt",
+      "Alchemy, the open source runtime for serverless functions and sandboxes beside your data. Index at https://alchemy.getgalaxy.io/llms.txt"
+    ]
   }
 }

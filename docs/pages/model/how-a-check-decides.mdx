@@ -6,6 +6,7 @@ description: "The steps Latchkey takes from a request to allow or deny, what cou
 
 Every check asks the same question and walks the same steps. The first step that settles it wins.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="A check is refused as an error, denied for a reason, or allowed by a binding">
   <div className="gx-flow-group">
     <div className="gx-flow-label">Is the question valid?</div>
@@ -28,6 +29,15 @@ Every check asks the same question and walks the same steps. The first step that
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  A check is refused as an error, denied for a reason, or allowed by a binding.
+
+  1. Is the question valid?: Kind and action (unknown kind or unsupported action is an error)
+  2. Is anything in the way?: Tenant, kind, subject (missing tenant, retired kind or inactive subject denies)
+  3. Does a binding allow it?: Tenant scope, then resource scope (one match allows, none denies)
+</Visibility>
 
 ## The steps of a check
 

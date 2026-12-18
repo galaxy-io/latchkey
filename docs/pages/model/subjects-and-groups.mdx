@@ -17,6 +17,7 @@ A subject is a user or a service, identified by its type and its id.
 
 Latchkey stores no passwords. It learns about subjects in three ways.
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">From your directory</div>
@@ -31,6 +32,13 @@ Latchkey stores no passwords. It learns about subjects in three ways.
     <p>An Admin adds a subject by its id.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **From your directory**: [Directory sync](/pages/manage/directory-sync) sends users as they are added, changed and deactivated.
+  - **Just in time**: A user of the tenant that Latchkey has not seen is treated as known and active on their first check, and saved in the background.
+  - **By hand**: An Admin adds a subject by its id.
+</Visibility>
 
 A service is never created just in time. A check for an unknown service denies, and so does a check for any inactive subject.
 

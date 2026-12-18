@@ -18,6 +18,7 @@ A kind is written `domain.type`. The domain is the namespace a product registers
 
 Each product declares its own kinds in [proto annotations](/pages/integrate/annotate) and pushes them when it starts. For each kind it says three things.
 
+<Visibility for="humans">
 <div className="gx-points">
   <div>
     <div className="gx-point-label">Which actions it supports</div>
@@ -32,6 +33,13 @@ Each product declares its own kinds in [proto annotations](/pages/integrate/anno
     <p>A resource-scoped kind takes bindings on a single id, such as one pipeline.</p>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  - **Which actions it supports**: A check for an action the kind does not support is an error, not a deny.
+  - **Whether it is admin only**: An admin-only kind, such as a host, is out of reach for every role but Admin.
+  - **Whether it can be bound on one resource**: A resource-scoped kind takes bindings on a single id, such as one pipeline.
+</Visibility>
 
 In the web app, **Kinds** shows what each product registered.
 

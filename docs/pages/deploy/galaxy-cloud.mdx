@@ -6,6 +6,7 @@ description: "How Galaxy Cloud runs Latchkey for each organization, from the edg
 
 Galaxy Cloud runs Latchkey for you, one instance for each organization. Filament and Alchemy call it, and you manage access from the cloud shell. There is nothing to install.
 
+<Visibility for="humans">
 <div className="gx-flow" role="img" aria-label="A request passes the edge, reaches a product in the tenant namespace, and the product asks that namespace Latchkey instance">
   <div className="gx-flow-group">
     <div className="gx-flow-label">Galaxy Cloud</div>
@@ -29,6 +30,15 @@ Galaxy Cloud runs Latchkey for you, one instance for each organization. Filament
     </div>
   </div>
 </div>
+</Visibility>
+
+<Visibility for="agents">
+  A request passes the edge, reaches a product in the tenant namespace, and the product asks that namespace Latchkey instance.
+
+  1. Galaxy Cloud: Edge (validates the session, signs a caller assertion)
+  2. Your tenant namespace: Filament and Alchemy (verify the assertion), Latchkey (two replicas, one for your organization)
+  3. Your database: RDS (the latchkey schema)
+</Visibility>
 
 ## How it is set up
 
