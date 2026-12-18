@@ -252,7 +252,23 @@
               {
                 "group": "Reference",
                 "pages": [
-                  "pages/reference/api",
+                  {
+                    "group": "API",
+                    "pages": [
+                      "pages/reference/api",
+                      "pages/reference/api/authorization-service",
+                      "pages/reference/api/domain-service",
+                      "pages/reference/api/tenant-service",
+                      "pages/reference/api/role-service",
+                      "pages/reference/api/binding-service",
+                      "pages/reference/api/group-service",
+                      "pages/reference/api/subject-service",
+                      "pages/reference/api/directory-service",
+                      "pages/reference/api/audit-service",
+                      "pages/reference/api/call-check-service",
+                      "pages/reference/api/types"
+                    ]
+                  },
                   "pages/reference/cli",
                   "pages/reference/annotations",
                   {

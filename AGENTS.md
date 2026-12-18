@@ -47,7 +47,7 @@ Configuration is explicit environment variables, one per value, prefixed `LATCHK
 ## Repository
 
 - `just` is the task runner. `just --list` shows every recipe. `just gen` regenerates all checked-in generated code, `just infra` starts Postgres and a local token issuer, `just serve` runs the server against that issuer on SQLite, `just token <service>` prints a token for it, `just ui` runs the admin UI against `just serve` with a real sign-in, `just dev` runs the two together, `just build` builds the server with the UI embedded, and `just docs` serves the docs site.
-- Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it.
+- Docs are a Mintlify site under `docs/`. Prose in docs avoids semicolons and colons and keeps sentences tight. Each topic has one page. Change it there and link to it rather than restating it. The pages under `docs/pages/reference/api/` are generated from the proto comments. After changing a proto, run `python3 scripts/gen-api-reference.py` in `docs/` and never edit those pages by hand. After adding a diagram, callout or facts block to a page, run `python3 scripts/agentify.py` on it so agents get a Markdown form.
 - `design/` holds local design notes, including the decision record. It is ignored by git, so never commit it or link to it from tracked files.
 - Products integrate only through annotations and the SDK, and Latchkey's UI never goes into a product's UI.
 - Do not commit, push or open pull requests unless asked. Leave edits in the working tree and report what changed.
