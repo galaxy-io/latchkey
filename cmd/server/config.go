@@ -210,6 +210,9 @@ func loadBootstrap(fail func(variable string, err error)) *Bootstrap {
 	for _, err := range errs {
 		fail("LATCHKEY_BOOTSTRAP_GROUPS", err)
 	}
+	if groups != "" && os.Getenv("LATCHKEY_DIRECTORY_OWNER") == "" {
+		fail("LATCHKEY_BOOTSTRAP_GROUPS", errors.New("needs LATCHKEY_DIRECTORY_OWNER, the only caller that can add people to them"))
+	}
 	if admin != "" {
 		subject, err := engine.ParseSubject(admin)
 		if err != nil {

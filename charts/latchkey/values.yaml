@@ -92,6 +92,7 @@ bootstrap:
   admin: ""
   # -- Directory groups the bootstrap tenant starts with, by external id, each
   # with a built-in role, such as `members: creator` (`LATCHKEY_BOOTSTRAP_GROUPS`).
+  # Needs `directoryOwner`.
   groups: {}
 
 # -- How long a replica may go without confirming a tenant's policy before

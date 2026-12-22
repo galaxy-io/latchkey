@@ -151,6 +151,7 @@ func TestLoadBootstrapGroupsOnly(t *testing.T) {
 		"LATCHKEY_POSTGRES_DSN":     "postgresql://localhost/latchkey",
 		"LATCHKEY_BOOTSTRAP_TENANT": "acme",
 		"LATCHKEY_BOOTSTRAP_GROUPS": "admins=admin",
+		"LATCHKEY_DIRECTORY_OWNER":  "service:management",
 	})
 	cfg, err := Load()
 	if err != nil {
@@ -196,6 +197,7 @@ func TestLoadRefuses(t *testing.T) {
 		"bootstrap groups alone":             {with(map[string]string{"LATCHKEY_BOOTSTRAP_GROUPS": "admins=admin"}), "LATCHKEY_BOOTSTRAP_TENANT"},
 		"bootstrap tenant alone":             {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
 		"bootstrap with no Admin":            {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "members=creator"}), "LATCHKEY_BOOTSTRAP_ADMIN: needed"},
+		"bootstrap groups nobody can fill":   {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "admins=admin"}), "LATCHKEY_BOOTSTRAP_GROUPS: needs LATCHKEY_DIRECTORY_OWNER"},
 		"bootstrap group with no role":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "a=admin,b"}), `LATCHKEY_BOOTSTRAP_GROUPS: "b" is not group=role`},
 		"bootstrap role with no group":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "a=admin,=viewer"}), `LATCHKEY_BOOTSTRAP_GROUPS: "=viewer" is not group=role`},
 		"bootstrap group twice":              {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "a=admin,a=creator"}), "LATCHKEY_BOOTSTRAP_GROUPS: a is listed twice"},

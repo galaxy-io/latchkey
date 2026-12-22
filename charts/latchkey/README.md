@@ -114,7 +114,7 @@ enforce NetworkPolicy.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | bootstrap.admin | string | `""` | The bootstrap tenant's first Admin, such as `user:derek` (`LATCHKEY_BOOTSTRAP_ADMIN`). |
-| bootstrap.groups | object | `{}` | Directory groups the bootstrap tenant starts with, by external id, each with a built-in role, such as `members: creator` (`LATCHKEY_BOOTSTRAP_GROUPS`). |
+| bootstrap.groups | object | `{}` | Directory groups the bootstrap tenant starts with, by external id, each with a built-in role, such as `members: creator` (`LATCHKEY_BOOTSTRAP_GROUPS`). Needs `directoryOwner`. |
 | bootstrap.tenant | string | `""` | Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it with `bootstrap.admin`, `bootstrap.groups` or both. |
 | commonLabels | object | `{}` | Labels added to all Latchkey resources. |
 | database.dsn | string | `""` | `latchkey_app` connection string, stored in the chart-created Secret. Required unless `existingSecret` is set. |
