@@ -14,9 +14,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/galaxy-io/latchkey/cmd/internal/gateway"
 	"github.com/galaxy-io/latchkey/cmd/internal/health"
 	"github.com/galaxy-io/latchkey/cmd/internal/otel"
 	"github.com/galaxy-io/latchkey/datastore"
+	"github.com/galaxy-io/latchkey/identity"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/server"
 	"github.com/galaxy-io/latchkey/ui"
@@ -83,7 +85,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	}
 	defer flushMetrics()
 
-	authenticator, err := oidc.New(ctx, cfg.Identity)
+	authenticator, tokens, err := authenticators(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -94,7 +96,7 @@ func run(ctx context.Context, migrateOnly bool) error {
 	if err != nil {
 		return err
 	}
-	console, err := uiHandler(cfg.UI, authenticator)
+	console, err := uiHandler(cfg.UI, tokens)
 	if err != nil {
 		return err
 	}
@@ -197,12 +199,29 @@ func bootstrap(ctx context.Context, store datastore.Writer, b *Bootstrap) error 
 	return nil
 }
 
+// authenticators returns what authenticates every caller, and the part of it
+// that verifies bearer tokens, which knows where the admin UI signs in.
+func authenticators(ctx context.Context, cfg Config) (identity.Authenticator, *oidc.Authenticator, error) {
+	tokens, err := oidc.New(ctx, cfg.Identity)
+	if err != nil {
+		return nil, nil, err
+	}
+	if cfg.Gateway == nil {
+		return tokens, tokens, nil
+	}
+	all, err := gateway.New(ctx, *cfg.Gateway, cfg.Identity.Audience, tokens)
+	if err != nil {
+		return nil, nil, err
+	}
+	return all, tokens, nil
+}
+
 // uiHandler serves the admin UI. Its sign-in may call the endpoints the
 // users' issuer named when the authenticator discovered it.
-func uiHandler(c ui.Config, authenticator *oidc.Authenticator) (http.Handler, error) {
+func uiHandler(c ui.Config, tokens *oidc.Authenticator) (http.Handler, error) {
 	if c.OIDC != nil {
 		o := *c.OIDC
-		o.Endpoints = authenticator.UserEndpoints()
+		o.Endpoints = tokens.UserEndpoints()
 		c.OIDC = &o
 	}
 	return ui.Handler(c)

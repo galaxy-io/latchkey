@@ -113,6 +113,13 @@ cm=$(doc "$out" ConfigMap)
 [[ $(yq '.data | has("LATCHKEY_DIRECTORY_OWNER")' <<<"$cm") == false ]] || fail "an unset directoryOwner must render nothing"
 cm=$(doc "$(render "${base[@]}" --set directoryOwner=service:management)" ConfigMap)
 [[ $(yq '.data.LATCHKEY_DIRECTORY_OWNER' <<<"$cm") == service:management ]] || fail "LATCHKEY_DIRECTORY_OWNER is wrong"
+gateway=(--set identity.proxy.issuer=https://app.example.com --set identity.proxy.jwksUrl=https://app.example.com/keys)
+cm=$(doc "$(render "${base[@]}" "${gateway[@]}")" ConfigMap)
+[[ $(yq '.data.LATCHKEY_PROXY_ISSUER' <<<"$cm") == https://app.example.com ]] || fail "LATCHKEY_PROXY_ISSUER is wrong"
+[[ $(yq '.data.LATCHKEY_PROXY_JWKS_URL' <<<"$cm") == https://app.example.com/keys ]] || fail "LATCHKEY_PROXY_JWKS_URL is wrong"
+refuses "identity.proxy.issuer and identity.proxy.jwksUrl together" "${base[@]}" --set identity.proxy.issuer=https://app.example.com
+refuses "cannot be set with identity.oidc.issuer" "${base[@]}" "${gateway[@]}" --set identity.oidc.issuer=https://i
+refuses "identity.proxy.issuer and identity.serviceIssuer must differ" "${base[@]}" "${gateway[@]}" --set identity.serviceIssuer=https://app.example.com
 
 # With the vendored PostgreSQL the chart builds both connection strings, runs
 # install.sql on the database's first boot, and migrates after the install,

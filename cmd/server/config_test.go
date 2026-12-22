@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/galaxy-io/modules/identity/proxy"
+
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/ui"
@@ -23,6 +25,7 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
 		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "LATCHKEY_MAX_STALENESS", "LATCHKEY_DIRECTORY_OWNER",
 		"GALAXY_ALCHEMY_URL", "GALAXY_FILAMENT_URL", "GALAXY_LATCHKEY_URL", "LATCHKEY_UI_OIDC_CLIENT_ID",
+		"LATCHKEY_PROXY_ISSUER", "LATCHKEY_PROXY_JWKS_URL",
 	} {
 		t.Setenv(v, env[v])
 	}
@@ -111,8 +114,27 @@ func TestLoadDefaults(t *testing.T) {
 		t.Errorf("MaxStaleness = %v, want 5m", cfg.MaxStaleness)
 	}
 	if len(cfg.Authority.Owners) != 0 || len(cfg.Authority.Operators) != 0 || cfg.Authority.DirectoryOwner != (engine.Subject{}) ||
-		cfg.Bootstrap != nil || len(cfg.UI.ProductURLs) != 0 {
+		cfg.Bootstrap != nil || cfg.Gateway != nil || len(cfg.UI.ProductURLs) != 0 {
 		t.Errorf("Load() = %+v, want nobody configured", cfg)
+	}
+}
+
+// Behind a gateway, people arrive with its assertions and services with their
+// own tokens.
+func TestLoadGateway(t *testing.T) {
+	setEnv(t, map[string]string{
+		"LATCHKEY_POSTGRES_DSN":   "postgresql://localhost/latchkey",
+		"LATCHKEY_PROXY_ISSUER":   "https://app.example.com",
+		"LATCHKEY_PROXY_JWKS_URL": "https://app.example.com/keys",
+		"LATCHKEY_SERVICE_ISSUER": "https://cluster.example.com",
+		"LATCHKEY_OIDC_AUDIENCE":  "latchkey",
+	})
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (proxy.Issuer{URL: "https://app.example.com", Keys: "https://app.example.com/keys"}); cfg.Gateway == nil || *cfg.Gateway != want {
+		t.Errorf("Gateway = %+v, want %+v", cfg.Gateway, want)
 	}
 }
 
@@ -123,26 +145,40 @@ func TestLoadRefuses(t *testing.T) {
 		maps.Copy(env, extra)
 		return env
 	}
+	// gateway is a working gateway with one variable changed.
+	gateway := func(variable, value string) map[string]string {
+		env := with(map[string]string{
+			"LATCHKEY_PROXY_ISSUER": "https://app.example.com", "LATCHKEY_PROXY_JWKS_URL": "https://app.example.com/keys",
+			"LATCHKEY_SERVICE_ISSUER": "https://cluster.example.com",
+		})
+		env[variable] = value
+		return env
+	}
 	for name, tc := range map[string]struct {
 		env  map[string]string
 		want string
 	}{
-		"no postgres dsn":             {map[string]string{}, "LATCHKEY_DATASTORE"},
-		"no sqlite path":              {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
-		"unknown backend":             {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
-		"owner missing":               {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
-		"owner not typed":             {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
-		"owner with space":            {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
-		"domain twice":                {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
-		"operator a group":            {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
-		"directory owner not typed":   {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"directory owner with space":  {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": " service:management"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"directory owner a user":      {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"bootstrap admin alone":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"bootstrap tenant alone":      {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
-		"staleness not a duration":    {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},
-		"staleness zero":              {with(map[string]string{"LATCHKEY_MAX_STALENESS": "0s"}), "LATCHKEY_MAX_STALENESS"},
-		"ui client without an issuer": {with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui"}), "LATCHKEY_UI_OIDC_CLIENT_ID"},
+		"no postgres dsn":                    {map[string]string{}, "LATCHKEY_DATASTORE"},
+		"no sqlite path":                     {map[string]string{"LATCHKEY_DATASTORE": "sqlite"}, "LATCHKEY_DATASTORE"},
+		"unknown backend":                    {map[string]string{"LATCHKEY_DATASTORE": "mysql"}, "LATCHKEY_DATASTORE"},
+		"owner missing":                      {with(map[string]string{"LATCHKEY_DOMAINS": "filament"}), "LATCHKEY_DOMAINS"},
+		"owner not typed":                    {with(map[string]string{"LATCHKEY_DOMAINS": "filament=filament"}), "LATCHKEY_DOMAINS"},
+		"owner with space":                   {with(map[string]string{"LATCHKEY_DOMAINS": "filament= service:filament"}), "LATCHKEY_DOMAINS"},
+		"domain twice":                       {with(map[string]string{"LATCHKEY_DOMAINS": "filament=service:a,filament=service:b"}), "LATCHKEY_DOMAINS"},
+		"operator a group":                   {with(map[string]string{"LATCHKEY_OPERATORS": "group:ops"}), "LATCHKEY_OPERATORS"},
+		"directory owner not typed":          {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner with space":         {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": " service:management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"directory owner a user":             {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
+		"bootstrap admin alone":              {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap tenant alone":             {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"gateway issuer alone":               {gateway("LATCHKEY_PROXY_JWKS_URL", ""), "LATCHKEY_PROXY_ISSUER: set together"},
+		"gateway keys alone":                 {gateway("LATCHKEY_PROXY_ISSUER", ""), "LATCHKEY_PROXY_ISSUER: set together"},
+		"gateway with a users' issuer":       {gateway("LATCHKEY_OIDC_ISSUER", "https://idp.example.com"), "LATCHKEY_PROXY_ISSUER: cannot be set"},
+		"gateway without a service issuer":   {gateway("LATCHKEY_SERVICE_ISSUER", ""), "LATCHKEY_PROXY_ISSUER: needs"},
+		"gateway that is the service issuer": {gateway("LATCHKEY_SERVICE_ISSUER", "https://app.example.com"), "LATCHKEY_PROXY_ISSUER: must differ"},
+		"staleness not a duration":           {with(map[string]string{"LATCHKEY_MAX_STALENESS": "5"}), "LATCHKEY_MAX_STALENESS"},
+		"staleness zero":                     {with(map[string]string{"LATCHKEY_MAX_STALENESS": "0s"}), "LATCHKEY_MAX_STALENESS"},
+		"ui client without an issuer":        {with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui"}), "LATCHKEY_UI_OIDC_CLIENT_ID"},
 		"ui client with only an issuer": {
 			with(map[string]string{"LATCHKEY_UI_OIDC_CLIENT_ID": "latchkey-ui", "LATCHKEY_OIDC_ISSUER": "https://idp.example.com", "LATCHKEY_OIDC_AUDIENCE": "latchkey"}),
 			"LATCHKEY_UI_OIDC_CLIENT_ID",

@@ -288,7 +288,7 @@ func unavailable(ctx context.Context, err error) error {
 // before the message is read, so an unauthenticated caller costs no decoding.
 // It puts the caller in the context for the guard.
 func (s *Server) authenticate(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
-	caller, err := s.auth.Authenticate(ctx, header)
+	caller, err := s.auth.Authenticate(identity.WithProcedure(ctx, spec.Procedure), header)
 	if err != nil {
 		// The reason stays in the log: it can name the issuer expected.
 		slog.InfoContext(ctx, "request unauthenticated", "procedure", spec.Procedure, "error", err)

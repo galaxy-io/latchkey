@@ -72,6 +72,7 @@ Each release publishes a Helm chart that runs Latchkey as a service. It runs the
 | `identity.oidc.issuer` | Your users' identity provider |
 | `identity.oidc.audience` | The audience every token must carry. Required |
 | `identity.oidc.tenantClaim` | The claim that names the caller's tenant |
+| `identity.proxy.issuer` and `identity.proxy.jwksUrl` | A gateway that signs people in, in place of `identity.oidc.issuer` |
 | `identity.serviceIssuer` | The issuer of product tokens, the cluster's OIDC issuer in Kubernetes |
 | `domains` | Which service owns each domain, such as `filament` |
 | `operators` | Instance operators |
