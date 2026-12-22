@@ -35,10 +35,12 @@ var (
 // transaction method returned one, even one fn ignored. fn must not call
 // the store itself.
 type Writer interface {
-	// EnsureTenant provisions a tenant with Everyone -> Viewer, and Admin
-	// for firstAdmin when set. A no-op when the tenant exists. ErrInvalid for
-	// a tenant id ValidTenantID refuses or a firstAdmin that is not a subject.
-	EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor Actor) (created bool, revision uint64, err error)
+	// EnsureTenant provisions a tenant with Everyone -> Viewer, Admin for
+	// firstAdmin when set, and each starting group with its role. A no-op when
+	// the tenant exists. ErrInvalid for a tenant id ValidTenantID refuses, a
+	// firstAdmin that is not a subject or a group with no external id, and
+	// ErrNotFound for a role that is not built in.
+	EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor Actor, groups ...StartingGroup) (created bool, revision uint64, err error)
 	// EnsureAdmin binds admin as Admin of a tenant that has none, adding it as
 	// a manual subject when it is new, and reports whether it bound. A tenant
 	// that has an Admin is left alone. It returns ErrTenantNotProvisioned as
@@ -320,6 +322,14 @@ type Group struct {
 	engine.Group
 	Source     GroupSource
 	ExternalID string
+}
+
+// StartingGroup is an empty directory group a new tenant starts with, bound
+// to a built-in role. It is named after its external id until the directory
+// names it, and any directory change applies to it.
+type StartingGroup struct {
+	ExternalID string
+	Role       string
 }
 
 // SubjectSource says how a subject was added.

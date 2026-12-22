@@ -220,14 +220,14 @@ func NewWriter(run func(ctx context.Context, fn func(Queries) error) error) Writ
 }
 
 // EnsureTenant provisions a tenant; see datastore.Writer.
-func (w Writer) EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor) (bool, uint64, error) {
+func (w Writer) EnsureTenant(ctx context.Context, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor, groups ...datastore.StartingGroup) (bool, uint64, error) {
 	var (
 		created bool
 		rev     uint64
 	)
 	err := w.run(ctx, func(q Queries) error {
 		var err error
-		created, rev, err = ensureTenant(ctx, q, tenantID, firstAdmin, actor)
+		created, rev, err = ensureTenant(ctx, q, tenantID, firstAdmin, actor, groups)
 		return err
 	})
 	if err != nil {
@@ -360,7 +360,7 @@ func saveJITSubject(ctx context.Context, q Queries, tenantID string, s engine.Su
 }
 
 // ensureTenant provisions a tenant, or returns its revision if it exists.
-func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor) (bool, uint64, error) {
+func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *engine.Subject, actor datastore.Actor, groups []datastore.StartingGroup) (bool, uint64, error) {
 	if !datastore.ValidTenantID(tenantID) {
 		return false, 0, fmt.Errorf("%w: tenant id %q", datastore.ErrInvalid, tenantID)
 	}
@@ -382,6 +382,9 @@ func ensureTenant(ctx context.Context, q Queries, tenantID string, firstAdmin *e
 	}
 	tx := &tenantTx{readTx: readTx{q: q, tenant: tenantID}, actor: actor}
 	if err := tx.provision(ctx, firstAdmin); err != nil {
+		return false, 0, err
+	}
+	if err := tx.startGroups(ctx, groups); err != nil {
 		return false, 0, err
 	}
 	rev, err := finish(ctx, q, tenantScope(q, tenantID), 0, actor, tx.changes)

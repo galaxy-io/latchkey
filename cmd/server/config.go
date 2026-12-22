@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,11 +60,12 @@ func (s sqliteStore) Open(context.Context) (datastore.Store, error) {
 	return sqlite.Open(s.path)
 }
 
-// Bootstrap is the tenant to provision at startup and its first Admin,
-// bound only when the tenant is created.
+// Bootstrap is the tenant to provision at startup. Its first Admin and its
+// groups take effect only when the tenant is created.
 type Bootstrap struct {
 	Tenant string
-	Admin  engine.Subject
+	Admin  *engine.Subject // nil when a group has the admin role instead
+	Groups []datastore.StartingGroup
 }
 
 // Load reads the environment and reports every problem at once, each naming
@@ -109,9 +111,7 @@ func Load() (Config, error) {
 			fail("LATCHKEY_DIRECTORY_OWNER", fmt.Errorf("%s is not a service", owner))
 		}
 	}
-	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
-		fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
-	}
+	cfg.Bootstrap = loadBootstrap(fail)
 	if cfg.Gateway, err = loadGateway(cfg.Identity); err != nil {
 		fail("LATCHKEY_PROXY_ISSUER", err)
 	}
@@ -193,21 +193,57 @@ func loadSubjects(value string) ([]engine.Subject, []error) {
 	return subjects, errs
 }
 
-// loadBootstrap reads LATCHKEY_BOOTSTRAP_TENANT and LATCHKEY_BOOTSTRAP_ADMIN,
-// which are set together or not at all.
-func loadBootstrap() (*Bootstrap, error) {
-	tenant, admin := os.Getenv("LATCHKEY_BOOTSTRAP_TENANT"), os.Getenv("LATCHKEY_BOOTSTRAP_ADMIN")
-	if tenant == "" && admin == "" {
-		return nil, nil
+// loadBootstrap reads LATCHKEY_BOOTSTRAP_TENANT with LATCHKEY_BOOTSTRAP_ADMIN,
+// LATCHKEY_BOOTSTRAP_GROUPS or both. One of them must name an Admin: neither
+// is applied again once the tenant exists, so a redeploy could not add one.
+func loadBootstrap(fail func(variable string, err error)) *Bootstrap {
+	b := Bootstrap{Tenant: os.Getenv("LATCHKEY_BOOTSTRAP_TENANT")}
+	admin, groups := os.Getenv("LATCHKEY_BOOTSTRAP_ADMIN"), os.Getenv("LATCHKEY_BOOTSTRAP_GROUPS")
+	if b.Tenant == "" && admin == "" && groups == "" {
+		return nil
 	}
-	if tenant == "" || admin == "" {
-		return nil, errors.New("set together with LATCHKEY_BOOTSTRAP_TENANT")
+	if b.Tenant == "" {
+		fail("LATCHKEY_BOOTSTRAP_TENANT", errors.New("needed with LATCHKEY_BOOTSTRAP_ADMIN or LATCHKEY_BOOTSTRAP_GROUPS"))
 	}
-	subject, err := engine.ParseSubject(admin)
-	if err != nil {
-		return nil, err
+	var errs []error
+	b.Groups, errs = loadGroups(groups)
+	for _, err := range errs {
+		fail("LATCHKEY_BOOTSTRAP_GROUPS", err)
 	}
-	return &Bootstrap{Tenant: tenant, Admin: subject}, nil
+	if admin != "" {
+		subject, err := engine.ParseSubject(admin)
+		if err != nil {
+			fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
+		}
+		b.Admin = &subject
+		return &b
+	}
+	if !slices.ContainsFunc(b.Groups, func(g datastore.StartingGroup) bool { return g.Role == engine.BuiltinRoles[engine.AdminRoleID].Name }) {
+		fail("LATCHKEY_BOOTSTRAP_ADMIN", errors.New("needed unless a group in LATCHKEY_BOOTSTRAP_GROUPS has the admin role"))
+	}
+	return &b
+}
+
+// loadGroups reads comma-separated group=role pairs. It returns a problem
+// for every bad entry, not just the first.
+func loadGroups(value string) ([]datastore.StartingGroup, []error) {
+	var (
+		groups []datastore.StartingGroup
+		errs   []error
+	)
+	for _, pair := range list(value) {
+		id, role, _ := strings.Cut(pair, "=")
+		id, role = strings.TrimSpace(id), strings.TrimSpace(role)
+		switch {
+		case id == "" || role == "":
+			errs = append(errs, fmt.Errorf("%q is not group=role", pair))
+		case slices.ContainsFunc(groups, func(g datastore.StartingGroup) bool { return g.ExternalID == id }):
+			errs = append(errs, fmt.Errorf("%s is listed twice", id))
+		default:
+			groups = append(groups, datastore.StartingGroup{ExternalID: id, Role: role})
+		}
+	}
+	return groups, errs
 }
 
 // loadGateway reads the gateway whose assertions sign people in, in place of
