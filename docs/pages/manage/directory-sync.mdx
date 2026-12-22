@@ -63,6 +63,12 @@ Send the ids the authenticator produces for each user. If they differ, a deactiv
 | `add_member` | Adds an existing user or service, active or not, to an existing group. |
 | `remove_member` | Removes a subject from a group. A missing group or subject is skipped. |
 
+## Starting groups
+
+A tenant provisioned at startup can begin with groups that already hold a role. Set `LATCHKEY_BOOTSTRAP_GROUPS=admins=admin,members=creator`, then have the directory add people to `admins` and `members`. Anyone in `admins` is an Admin, so `LATCHKEY_BOOTSTRAP_ADMIN` is needed only when no group has the `admin` role.
+
+The groups are made once, with the tenant. An Admin who changes what `members` may do is not overruled by the next deploy.
+
 ## Keeping an Admin
 
 The directory is not held to the last-Admin guard, so it can deactivate a tenant's only Admin. Once groups are synced, bind Admin to a directory group. The directory can then always name the next Admin by adding them.

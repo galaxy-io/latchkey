@@ -70,6 +70,13 @@ data:
   {{- with .Values.bootstrap.admin }}
   LATCHKEY_BOOTSTRAP_ADMIN: {{ . | quote }}
   {{- end }}
+  {{- with .Values.bootstrap.groups }}
+  {{- $pairs := list }}
+  {{- range $group, $role := . }}
+  {{- $pairs = append $pairs (printf "%s=%s" $group $role) }}
+  {{- end }}
+  LATCHKEY_BOOTSTRAP_GROUPS: {{ join "," $pairs | quote }}
+  {{- end }}
 
   {{- with .Values.maxStaleness }}
   LATCHKEY_MAX_STALENESS: {{ . | quote }}

@@ -180,21 +180,21 @@ func exportMetrics(ctx context.Context) (flush func(), err error) {
 	}, nil
 }
 
-// bootstrap provisions the bootstrap tenant with its first Admin. The Admin
-// is bound only when the tenant is created, so an Admin's later changes
-// survive every restart. A nil b does nothing.
+// bootstrap provisions the bootstrap tenant with its first Admin and its
+// starting groups. They are bound only when the tenant is created, so an
+// Admin's later changes survive every restart. A nil b does nothing.
 func bootstrap(ctx context.Context, store datastore.Writer, b *Bootstrap) error {
 	if b == nil {
 		return nil
 	}
-	created, _, err := store.EnsureTenant(ctx, b.Tenant, &b.Admin, datastore.Actor{ID: "bootstrap"})
+	created, _, err := store.EnsureTenant(ctx, b.Tenant, b.Admin, datastore.Actor{ID: "bootstrap"}, b.Groups...)
 	if err != nil {
 		return fmt.Errorf("bootstrap tenant %s: %w", b.Tenant, err)
 	}
 	if created {
-		slog.InfoContext(ctx, "tenant bootstrapped", "tenant", b.Tenant, "admin", b.Admin.String())
+		slog.InfoContext(ctx, "tenant bootstrapped", "tenant", b.Tenant, "admin", b.Admin, "groups", len(b.Groups))
 	} else {
-		slog.InfoContext(ctx, "bootstrap tenant exists; LATCHKEY_BOOTSTRAP_ADMIN applies only when it is created", "tenant", b.Tenant)
+		slog.InfoContext(ctx, "bootstrap tenant exists, so its Admin and groups were left alone", "tenant", b.Tenant)
 	}
 	return nil
 }
