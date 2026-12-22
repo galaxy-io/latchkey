@@ -132,6 +132,8 @@ enforce NetworkPolicy.
 | identity.oidc.serviceRule | string | `""` | A `claim=value` pair that marks an app token from this issuer (`LATCHKEY_OIDC_SERVICE_RULE`). |
 | identity.oidc.subjectClaim | string | `""` | Claim that names the subject (`LATCHKEY_OIDC_SUBJECT_CLAIM`). Empty uses `sub`. |
 | identity.oidc.tenantClaim | string | `""` | Claim that names the caller's tenant, such as `org_id` (`LATCHKEY_OIDC_TENANT_CLAIM`). |
+| identity.proxy.issuer | string | `""` | A gateway in front of Latchkey that signs people in and vouches for them in a signed assertion (`LATCHKEY_PROXY_ISSUER`). Takes the place of `identity.oidc.issuer`. |
+| identity.proxy.jwksUrl | string | `""` | Where the gateway publishes its signing keys (`LATCHKEY_PROXY_JWKS_URL`). Required with `identity.proxy.issuer`. |
 | identity.serviceIssuer | string | `""` | Issuer of product and Management tokens, the cluster's OIDC issuer in Kubernetes (`LATCHKEY_SERVICE_ISSUER`). Set it, `identity.oidc.issuer` or both, and they must differ. The server reads its keys without credentials, so it must be publicly reachable, as EKS's issuer is. |
 | maxStaleness | string | `""` | How long a replica may go without confirming a tenant's policy before checks in that tenant answer `UNAVAILABLE`, as a Go duration (`LATCHKEY_MAX_STALENESS`). Empty uses `5m`. |
 | nameOverride | string | `""` | Provide a name in place of `latchkey`. |

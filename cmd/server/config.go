@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/galaxy-io/modules/identity/proxy"
+
 	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/datastore/postgres"
 	"github.com/galaxy-io/latchkey/datastore/sqlite"
@@ -26,6 +28,7 @@ type Config struct {
 	Addr      string           // LATCHKEY_SERVER_ADDR, ":8080" by default
 	Datastore Datastore        // LATCHKEY_DATASTORE and the backend's own settings
 	Identity  oidc.Options     // LATCHKEY_OIDC_*, LATCHKEY_SERVICE_ISSUER
+	Gateway   *proxy.Issuer    // LATCHKEY_PROXY_*; nil when neither is set
 	Authority server.Authority // LATCHKEY_DOMAINS, LATCHKEY_OPERATORS, LATCHKEY_DIRECTORY_OWNER
 	Bootstrap *Bootstrap       // LATCHKEY_BOOTSTRAP_*; nil when neither is set
 	// MaxStaleness is how long the policy may go unconfirmed against the
@@ -108,6 +111,9 @@ func Load() (Config, error) {
 	}
 	if cfg.Bootstrap, err = loadBootstrap(); err != nil {
 		fail("LATCHKEY_BOOTSTRAP_ADMIN", err)
+	}
+	if cfg.Gateway, err = loadGateway(cfg.Identity); err != nil {
+		fail("LATCHKEY_PROXY_ISSUER", err)
 	}
 	if cfg.MaxStaleness, err = loadDuration(os.Getenv("LATCHKEY_MAX_STALENESS"), 5*time.Minute); err != nil {
 		fail("LATCHKEY_MAX_STALENESS", err)
@@ -202,6 +208,27 @@ func loadBootstrap() (*Bootstrap, error) {
 		return nil, err
 	}
 	return &Bootstrap{Tenant: tenant, Admin: subject}, nil
+}
+
+// loadGateway reads the gateway whose assertions sign people in, in place of
+// the users' identity provider.
+func loadGateway(identity oidc.Options) (*proxy.Issuer, error) {
+	gateway := proxy.Issuer{URL: os.Getenv("LATCHKEY_PROXY_ISSUER"), Keys: os.Getenv("LATCHKEY_PROXY_JWKS_URL")}
+	switch {
+	case gateway == proxy.Issuer{}:
+		return nil, nil
+	case gateway.URL == "" || gateway.Keys == "":
+		return nil, errors.New("set together with LATCHKEY_PROXY_JWKS_URL")
+	case identity.Issuer != "":
+		return nil, errors.New("cannot be set with LATCHKEY_OIDC_ISSUER, since people sign in one way")
+	case identity.ServiceIssuer == "":
+		return nil, errors.New("needs LATCHKEY_SERVICE_ISSUER, whose tokens products call with")
+	case gateway.URL == identity.ServiceIssuer:
+		// An assertion sent as a bearer token would pass as a service's, good
+		// for every procedure and tied to no tenant.
+		return nil, errors.New("must differ from LATCHKEY_SERVICE_ISSUER")
+	}
+	return &gateway, nil
 }
 
 // loadDuration reads a positive Go duration, such as 90s or 5m. Empty

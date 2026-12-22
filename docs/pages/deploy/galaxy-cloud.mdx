@@ -46,13 +46,13 @@ Galaxy Cloud runs Latchkey for you, one instance for each organization. Filament
 | --- | --- |
 | Instance | One in each tenant namespace, in service mode, with two replicas |
 | Database | The tenant's existing RDS |
-| Callers | The tenant's product pods and the Management Service only, by network policy |
+| Callers | The tenant's product pods, the Management Service and the edge only, by network policy |
 | Identity | The edge resolves the caller and signs an assertion. Latchkey verifies it the same way products do |
 | First Admin | The person who created the organization, bound on first boot |
 | Directory | The Management Service sends users and groups |
 | Upgrades | Rolled tenant by tenant. Migrations stay compatible with the previous release |
 
-The edge never calls Latchkey. Each product asks the instance in its own namespace.
+Each product asks the instance in its own namespace. The edge reaches Latchkey only to serve the admin UI, and never for a product's decisions.
 
 ## What you manage
 

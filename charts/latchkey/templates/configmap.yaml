@@ -16,6 +16,21 @@ data:
   {{- if eq .Values.identity.oidc.issuer .Values.identity.serviceIssuer }}
   {{- fail "identity.oidc.issuer and identity.serviceIssuer must differ" }}
   {{- end }}
+  {{- with .Values.identity.proxy }}
+  {{- if ne (empty .issuer) (empty .jwksUrl) }}
+  {{- fail "set identity.proxy.issuer and identity.proxy.jwksUrl together" }}
+  {{- end }}
+  {{- if and .issuer $.Values.identity.oidc.issuer }}
+  {{- fail "identity.proxy.issuer cannot be set with identity.oidc.issuer, since people sign in one way" }}
+  {{- end }}
+  {{- if and .issuer (eq .issuer $.Values.identity.serviceIssuer) }}
+  {{- fail "identity.proxy.issuer and identity.serviceIssuer must differ" }}
+  {{- end }}
+  {{- if .issuer }}
+  LATCHKEY_PROXY_ISSUER: {{ .issuer | quote }}
+  LATCHKEY_PROXY_JWKS_URL: {{ .jwksUrl | quote }}
+  {{- end }}
+  {{- end }}
   LATCHKEY_OIDC_AUDIENCE: {{ required "identity.oidc.audience is required" .Values.identity.oidc.audience | quote }}
   {{- with .Values.identity.oidc.issuer }}
   LATCHKEY_OIDC_ISSUER: {{ . | quote }}

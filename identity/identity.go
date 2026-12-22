@@ -16,7 +16,22 @@ type Authenticator interface {
 	// Authenticate resolves the credentials in a request's headers, such as
 	// a bearer token, to the caller. Any error means the request is
 	// unauthenticated: it carried no credentials, or they were not valid.
+	// Procedure(ctx) is the RPC being called.
 	Authenticate(ctx context.Context, header http.Header) (Caller, error)
+}
+
+type procedureKey struct{}
+
+// WithProcedure names the RPC being called, for an Authenticator whose
+// credentials are good for one RPC only.
+func WithProcedure(ctx context.Context, procedure string) context.Context {
+	return context.WithValue(ctx, procedureKey{}, procedure)
+}
+
+// Procedure is the RPC WithProcedure named, or empty.
+func Procedure(ctx context.Context) string {
+	procedure, _ := ctx.Value(procedureKey{}).(string)
+	return procedure
 }
 
 // Caller is who is calling, as verified. It says nothing about what the
@@ -30,6 +45,6 @@ type Caller struct {
 	Tenant string
 	// Impersonator is the staff member acting as Subject, when one is. A
 	// caller with one may read but never write through the API.
-	// No built-in authenticator sets it yet. The Galaxy Cloud edge will.
+	// No built-in authenticator sets it yet.
 	Impersonator string
 }

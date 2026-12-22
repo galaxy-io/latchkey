@@ -43,6 +43,22 @@ In Galaxy Cloud the directory owner is the Management Service, which takes SCIM 
 
 The two must differ. See the [security model](/pages/internals/security#caller-authentication) for how each token is verified.
 
+## Behind a gateway
+
+A gateway that already signs people in can vouch for them instead, as Galaxy Cloud's edge does. Set `LATCHKEY_PROXY_ISSUER` and `LATCHKEY_PROXY_JWKS_URL` in place of `LATCHKEY_OIDC_ISSUER`. The gateway then signs a JWT for each call and sends it in `X-Forwarded-Assertion`.
+
+| Claim | Holds |
+| --- | --- |
+| `iss` | `LATCHKEY_PROXY_ISSUER` |
+| `aud` | `LATCHKEY_OIDC_AUDIENCE` |
+| `iat`, `exp` | At most five minutes apart |
+| `rpc` | The procedure being called, such as `/latchkey.v1.RoleService/ListRoles` |
+| `tenant` | The tenant the caller acts in |
+| `sub` | The user's id, the same one directory sync sends |
+| `service` | A service's id, in place of `sub` |
+
+A request with an assertion is judged by it alone, so a bad one is refused even beside a good token. Products keep calling with tokens from `LATCHKEY_SERVICE_ISSUER`.
+
 <Note>
   A SCIM 2.0 endpoint for standalone installs is planned, at `/scim/v2/Users` and `/scim/v2/Groups` on the same HTTP server.
 </Note>

@@ -48,7 +48,7 @@ Two ship built in, and a deployment can supply its own.
 | Authenticator | Verifies | Subject from | Typical callers |
 | --- | --- | --- | --- |
 | OIDC token | Bearer JWT signature, issuer, audience and expiry, against the configured issuer's JWKS | The configured subject claim, `sub` by default. A token is a service token only when its issuer's service rule says so, never because it carries `client_id`. | Admin UI and CLI standalone, users asking about themselves, product services, Management |
-| Edge assertion | The caller assertion the Galaxy Cloud edge signs, against the edge's published keys | The platform user id in the assertion | Admin UI and users in Galaxy Cloud |
+| Gateway assertion | The [assertion](/pages/deploy/identity#behind-a-gateway) a gateway signs for one call, against the gateway's published keys | The `sub` or `service` claim, always inside the tenant it names | Admin UI and users in Galaxy Cloud |
 | Mutual TLS (planned) | Client certificate against a configured CA | SPIFFE ID or certificate SAN, mapped to a service subject | Product services where a mesh issues certificates |
 | Custom | Whatever the deployer implements as `Authenticate(ctx, http.Header) (Caller, error)` | The deployer's choice | Galaxy Cloud, through `ResolveCaller` |
 
