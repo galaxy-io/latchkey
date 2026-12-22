@@ -32,7 +32,7 @@ Latchkey is configured with environment variables, one for each value, all prefi
 | `LATCHKEY_OPERATORS` | Instance operators, as comma-separated `service:id` identities such as `service:management` |
 | `LATCHKEY_BOOTSTRAP_TENANT` | Tenant to provision at startup. Set it with `LATCHKEY_BOOTSTRAP_ADMIN`, `LATCHKEY_BOOTSTRAP_GROUPS` or both. One of them must give someone the `admin` role. |
 | `LATCHKEY_BOOTSTRAP_ADMIN` | The bootstrap tenant's first Admin, such as `user:derek`. It is bound only when the tenant is created, so an Admin's later changes survive every restart. |
-| `LATCHKEY_BOOTSTRAP_GROUPS` | Directory groups the bootstrap tenant starts with, as comma-separated `group=role` pairs such as `admins=admin,members=creator`. The group is its external id in [directory sync](/pages/manage/directory-sync#starting-groups) and the role is a built-in one. They are made only when the tenant is created. |
+| `LATCHKEY_BOOTSTRAP_GROUPS` | Directory groups the bootstrap tenant starts with, as comma-separated `group=role` pairs such as `admins=admin,members=creator`. The group is its external id in [directory sync](/pages/manage/directory-sync#starting-groups) and the role is a built-in one. They need `LATCHKEY_DIRECTORY_OWNER`, which adds people to them. They are made only when the tenant is created. |
 | `LATCHKEY_MAX_STALENESS` | How long a replica may go without confirming a tenant's policy against the database before checks in that tenant answer `UNAVAILABLE`, as a Go duration such as `90s`. `5m` by default. |
 | `LATCHKEY_DIRECTORY_OWNER` | The only caller `DirectoryService` accepts, such as `service:management`. Unset, nobody may call it. See [Directory sync](/pages/manage/directory-sync). |
 
