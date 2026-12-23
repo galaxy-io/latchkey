@@ -22,7 +22,7 @@ func Directory(t *testing.T, s datastore.Store, audits AuditFunc) {
 		"subjects":                testDirectorySubjects,
 		"subject adoption":        testDirectoryAdoption,
 		"deactivation":            testDirectoryDeactivation,
-		"services refused":        testDirectoryServicesRefused,
+		"services":                testDirectoryServices,
 		"groups":                  testDirectoryGroups,
 		"deleted groups":          testDirectoryDeletedGroups,
 		"members":                 testDirectoryMembers,
@@ -382,21 +382,61 @@ func testDirectoryDeactivation(t *testing.T, f *fixture) {
 	wantSubject(t, f, directoryUser("erin", false, "Erin", "erin@example.com"))
 }
 
-// Directory subjects are users, so a service an Admin added is left exactly
-// as it was.
-func testDirectoryServicesRefused(t *testing.T, f *fixture) {
-	svc := engine.Subject{Type: engine.Service, ID: "ci"}
+// A service is synced as a user is: created, given access through a group,
+// taken over from an Admin and deactivated.
+func testDirectoryServices(t *testing.T, f *fixture) {
+	service := func(id string) engine.Subject { return engine.Subject{Type: engine.Service, ID: id} }
+	stored := func(id string, active bool, name string) datastore.Subject {
+		return datastore.Subject{
+			SubjectRecord: engine.SubjectRecord{Subject: service(id), Active: active},
+			Source:        datastore.SubjectDirectory, DisplayName: name,
+		}
+	}
+	ci := datastore.SubjectSpec{Subject: service("ci"), DisplayName: "CI"}
+	may := func(id string) engine.Decision {
+		return f.check(t, service(id), f.kind("pipeline"), engine.Update, "p1")
+	}
+
+	f.syncOne(t, datastore.DirectoryApplied, upsertSubject(t, ci, true, 1))
+	f.syncOne(t, datastore.DirectoryUnchanged, upsertSubject(t, ci, true, 1))
+	wantSubject(t, f, stored("ci", true, "CI"))
+	if d := may("ci"); d.Allowed || d.Reason != engine.NoBinding {
+		t.Errorf("a synced service in no group = %+v, want denied: services are not in Everyone", d)
+	}
+	// A user with the same id is somebody else.
+	f.syncOne(t, datastore.DirectoryApplied, upsertUser(t, "ci", true, 1))
+	f.sync(t, 1, upsertGroup(t, "g1", "Eng", 2), addMember(t, "g1", ci.Subject, 2))
+	f.bind(t, "creator", engine.MemberGroup, f.mustDirGroup(t, "g1").ID)
+	if !may("ci").Allowed {
+		t.Error("the group's role does not reach the service")
+	}
+	if d := f.check(t, user("ci"), f.kind("pipeline"), engine.Update, "p1"); d.Allowed {
+		t.Errorf("the group's role reaches a user with the service's id: %+v", d)
+	}
+
+	f.syncOne(t, datastore.DirectoryApplied, deactivate(t, ci.Subject, 3))
+	f.syncOne(t, datastore.DirectoryStale, upsertSubject(t, ci, true, 2))
+	wantSubject(t, f, stored("ci", false, "CI"))
+	if d := may("ci"); d.Allowed || d.Reason != engine.SubjectInactive {
+		t.Errorf("a deactivated service = %+v, want denied as inactive", d)
+	}
+
+	// One an Admin added becomes the directory's, and an Admin can no longer
+	// change it.
 	f.mustWrite(t, 1, func(tx datastore.TenantTx) error {
-		_, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: svc, DisplayName: "CI"})
+		_, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: service("manual"), DisplayName: "By hand"})
 		return err
 	})
-	f.syncErr(t, datastore.ErrInvalid, upsertSubject(t, datastore.SubjectSpec{Subject: svc}, true, 1))
-	f.syncErr(t, datastore.ErrInvalid, deactivate(t, svc, 1))
-	f.syncErr(t, datastore.ErrInvalid, deactivate(t, engine.Subject{Type: engine.Service, ID: "unknown"}, 1))
-	got, _ := f.subject(t, svc)
-	if got.Source != datastore.SubjectManual || !got.Active || got.DisplayName != "CI" {
-		t.Errorf("the manual service changed: %+v", got)
-	}
+	f.syncOne(t, datastore.DirectoryApplied, upsertSubject(t, datastore.SubjectSpec{Subject: service("manual"), DisplayName: "Synced"}, true, 1))
+	wantSubject(t, f, stored("manual", true, "Synced"))
+	f.wantErr(t, datastore.ErrReadOnly, func(tx datastore.TenantTx) error {
+		_, err := tx.SetSubjectActive(t.Context(), service("manual"), false)
+		return err
+	})
+
+	// One never seen is stored inactive.
+	f.syncOne(t, datastore.DirectoryApplied, deactivate(t, service("ghost"), 1))
+	wantSubject(t, f, stored("ghost", false, ""))
 }
 
 func testDirectoryGroups(t *testing.T, f *fixture) {

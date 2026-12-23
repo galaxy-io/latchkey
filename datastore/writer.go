@@ -146,16 +146,16 @@ type TenantTx interface {
 //     reader can see, and DirectoryUnchanged otherwise.
 //
 // Groups are found by external id among directory groups, deleted ones
-// included, so no method reaches a manual group or Everyone. Directory
-// subjects are users. Members may be users or services.
+// included, so no method reaches a manual group or Everyone. Subjects and
+// members may be users or services.
 type DirectoryTx interface {
-	// UpsertSubject creates the user, or sets its active flag, display name
+	// UpsertSubject creates the subject, or sets its active flag, display name
 	// and email, and makes it a directory subject whatever its source was.
 	// An empty display name or email clears the stored one. Bindings and
-	// memberships stay. ErrInvalid for anything but a user with an id.
+	// memberships stay. ErrInvalid for a subject with no type or id.
 	UpsertSubject(ctx context.Context, s SubjectSpec, active bool, version int64) (DirectoryOutcome, error)
-	// DeactivateSubject sets the user inactive and makes it a directory
-	// subject, keeping its bindings and memberships. A user never seen is
+	// DeactivateSubject sets the subject inactive and makes it a directory
+	// subject, keeping its bindings and memberships. One never seen is
 	// stored inactive, so a check cannot create it active. ErrInvalid as
 	// for UpsertSubject.
 	DeactivateSubject(ctx context.Context, s engine.Subject, version int64) (DirectoryOutcome, error)

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	latchkeyv1 "github.com/galaxy-io/latchkey/api/latchkey/v1"
 	"github.com/galaxy-io/latchkey/datastore"
@@ -390,27 +391,31 @@ func TestDirectoryDeactivatedUserStaysOut(t *testing.T) {
 	}
 }
 
-// Row 12: directory subjects are users.
-func TestDirectorySubjectsAreUsers(t *testing.T) {
+// Row 12: a service is synced as a user is. In a group it holds the group's
+// role, and once deactivated it holds nothing.
+func TestDirectorySyncsServices(t *testing.T) {
 	a := seedAcme(t)
 	ci := engine.Subject{Type: engine.Service, ID: "ci"}
-	if _, err := a.store.WriteTenant(t.Context(), "acme", datastore.Actor{ID: "test"}, func(tx datastore.TenantTx) error {
-		_, err := tx.AddSubject(t.Context(), datastore.SubjectSpec{Subject: ci, DisplayName: "CI"})
-		return err
-	}); err != nil {
+	a.sync(t, dirUpsert(1, ci, true), dirGroup(1, "x1", "Eng"), dirAdd(1, "x1", ci))
+	if a.allowed(t, ci, update) {
+		t.Fatal("ci may update before its group holds a role")
+	}
+	if _, err := a.bindings.CreateBinding(t.Context(), as("derek", &latchkeyv1.CreateBindingRequest{
+		Tenant: "acme", Role: "creator",
+		Member: &latchkeyv1.Member{Member: &latchkeyv1.Member_GroupId{GroupId: a.groupID(t, "x1")}},
+		Scope:  &latchkeyv1.Scope{Scope: &latchkeyv1.Scope_Tenant{Tenant: &emptypb.Empty{}}},
+	})); err != nil {
 		t.Fatal(err)
 	}
-	before := a.storedSubject(t, ci)
-	for name, c := range map[string]*latchkeyv1.DirectoryChange{
-		"upsert_subject":     dirUpsert(1, ci, false),
-		"deactivate_subject": dirDeactivate(1, ci),
-	} {
-		if _, err := a.applyAs(t, "management", c); codeOf(err) != connect.CodeInvalidArgument {
-			t.Errorf("%s for a service = %v, want invalid_argument", name, err)
-		}
+	if !a.allowed(t, ci, update) {
+		t.Error("ci may not update through its group's role")
 	}
-	if after := a.storedSubject(t, ci); after != before {
-		t.Errorf("the manual service changed from %+v to %+v", before, after)
+	a.sync(t, dirDeactivate(2, ci))
+	if a.allowed(t, ci, update) {
+		t.Error("ci may still update once deactivated")
+	}
+	if got := a.storedSubject(t, ci); got.Active || got.Source != datastore.SubjectDirectory {
+		t.Errorf("stored ci = %+v, want an inactive directory service", got)
 	}
 }
 

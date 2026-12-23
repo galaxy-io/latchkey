@@ -129,7 +129,7 @@ func (x *GroupMemberChange) GetSubject() *Subject {
 
 // One directory change.
 //
-// Every user and every group stores the source_version of the newest change
+// Every subject and every group stores the source_version of the newest change
 // applied to it, and a group's version covers its name, its deletion and its
 // members. A change older than the stored version is dropped and counted as
 // stale. A change with the same or a newer version is applied.
@@ -258,17 +258,17 @@ type isDirectoryChange_Change interface {
 }
 
 type DirectoryChange_UpsertSubject struct {
-	// Creates the user or sets its active, display_name and email. An empty
-	// display_name or email clears the stored one, and active left unset
-	// deactivates. A user saved by a check or added by an Admin becomes a
-	// directory user. Users only. source is ignored.
+	// Creates the user or service, or sets its active, display_name and
+	// email. An empty display_name or email clears the stored one, and active
+	// left unset deactivates. One saved by a check or added by an Admin
+	// becomes a directory subject. source is ignored.
 	UpsertSubject *SubjectRecord `protobuf:"bytes,2,opt,name=upsert_subject,json=upsertSubject,proto3,oneof"`
 }
 
 type DirectoryChange_DeactivateSubject struct {
-	// Makes the user a directory user too. Bindings and memberships stay,
-	// so a later upsert restores access. An unknown user is stored inactive,
-	// so a check cannot create it. Users only.
+	// Makes the user or service a directory subject too. Bindings and
+	// memberships stay, so a later upsert restores access. An unknown one is
+	// stored inactive, so a check cannot create it.
 	DeactivateSubject *Subject `protobuf:"bytes,3,opt,name=deactivate_subject,json=deactivateSubject,proto3,oneof"`
 }
 
@@ -369,7 +369,7 @@ type ApplyDirectoryChangesResponse struct {
 	Revision uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	// Changes older than the stored version, which were dropped. A late copy
 	// of a call that already landed shows up here and loses nothing. Any
-	// other stale change was lost. Repair a user with a new upsert_subject or
+	// other stale change was lost. Repair a subject with a new upsert_subject or
 	// deactivate_subject, a group's name or deletion with a new upsert_group
 	// or delete_group, and its members with ReplaceDirectoryGroupMembers.
 	Stale         uint32 `protobuf:"varint,4,opt,name=stale,proto3" json:"stale,omitempty"`

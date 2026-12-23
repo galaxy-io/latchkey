@@ -56,8 +56,8 @@ Send the ids the authenticator produces for each user. If they differ, a deactiv
 
 | Change | What it does |
 | --- | --- |
-| `upsert_subject` | Creates the user, or sets its `active`, `display_name` and `email`. An empty name or email clears the stored one. A user first seen by a check, or added by an Admin, becomes a directory user and keeps its bindings and memberships. |
-| `deactivate_subject` | Sets the user inactive and makes it a directory user. Bindings and memberships stay, so a later upsert with `active` true restores its access. A user Latchkey has never seen is stored inactive, so a check cannot create it. |
+| `upsert_subject` | Creates the user or service, or sets its `active`, `display_name` and `email`. An empty name or email clears the stored one. A subject first seen by a check, or added by an Admin, becomes a directory subject and keeps its bindings and memberships. |
+| `deactivate_subject` | Sets the user or service inactive and makes it a directory subject. Bindings and memberships stay, so a later upsert with `active` true restores its access. One Latchkey has never seen is stored inactive, so a check cannot create it. |
 | `upsert_group` | Creates the group for `external_id`, renames it, or brings back a deleted group with no members. Names are stored as sent, and a directory group may share its name with any other group. |
 | `delete_group` | Deletes the group and its members. Its bindings stay and grant nothing. An unknown group is skipped. |
 | `add_member` | Adds an existing user or service, active or not, to an existing group. |

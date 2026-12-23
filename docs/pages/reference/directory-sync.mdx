@@ -13,7 +13,7 @@ Every error Latchkey returns leaves the tenant unchanged. A timeout or a dropped
 | Code | When | Retry |
 | --- | --- | --- |
 | `PERMISSION_DENIED` | The caller is not the directory owner, no owner is configured, or the caller acts as someone else | No. Fix the configuration. |
-| `INVALID_ARGUMENT` | No changes or more than 1,000, more than 10,000 subjects, a change with nothing set, a `source_version` below 1, a subject with no id, a service in `upsert_subject` or `deactivate_subject`, or an empty `external_id` or group name | No. The same request fails again. |
+| `INVALID_ARGUMENT` | No changes or more than 1,000, more than 10,000 subjects, a change with nothing set, a `source_version` below 1, a subject with no type or id, or an empty `external_id` or group name | No. The same request fails again. |
 | `NOT_FOUND` | The tenant is not provisioned, `add_member` or a replace names a group that does not exist or is deleted, or a subject to add does not exist | After sending what is missing, which is `EnsureTenant`, `upsert_group` or `upsert_subject` |
 | `INTERNAL`, `UNAVAILABLE`, `DEADLINE_EXCEEDED` | The database or the server failed | Yes, the same call |
 
@@ -21,7 +21,7 @@ A malformed change is refused whatever the versions say. A stale change is dropp
 
 ## Subjects, members and whole-group replace
 
-Directory subjects are users, so `upsert_subject` and `deactivate_subject` refuse a service. `upsert_subject` carries `active` as a plain bool, so a record sent without it deactivates the user. A subject must exist before it is added, and its `upsert_subject` may come earlier in the same call.
+A directory subject is a user or a service, and both follow the same rules. A service is never in Everyone, so add it to a group that holds a role to give it access. `upsert_subject` carries `active` as a plain bool, so a record sent without it deactivates the subject. A subject must exist before it is added, and its `upsert_subject` may come earlier in the same call.
 
 `ReplaceDirectoryGroupMembers` sets a group's whole membership. It lists at most 10,000 subjects, removes every member it does not list, and writes only the difference. A group with more members is synced with `add_member` and `remove_member` only.
 
@@ -29,7 +29,7 @@ Each response returns the tenant's revision. A check that passes it as `min_revi
 
 ## Versions and ordering
 
-Every change carries a `source_version` of 1 or more. Every user and every group stores the version of the newest change applied to it, and a group's version covers its name, its deletion and its members.
+Every change carries a `source_version` of 1 or more. Every subject and every group stores the version of the newest change applied to it, and a group's version covers its name, its deletion and its members.
 
 A change older than the stored version is dropped and counted as `stale`. A change with the same or a newer version is applied.
 
@@ -53,7 +53,7 @@ A stale change was dropped because something newer was already stored. A late co
 
 | Lost change | Repair |
 | --- | --- |
-| A user | `upsert_subject` or `deactivate_subject` |
+| A user or service | `upsert_subject` or `deactivate_subject` |
 | A group's name, deletion or restore | `upsert_group` or `delete_group` |
 | A group's members | `ReplaceDirectoryGroupMembers` |
 
