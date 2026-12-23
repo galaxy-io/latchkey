@@ -66,7 +66,7 @@ export const GroupMemberChangeSchema: GenMessage<GroupMemberChange> = /*@__PURE_
 /**
  * One directory change.
  *
- * Every user and every group stores the source_version of the newest change
+ * Every subject and every group stores the source_version of the newest change
  * applied to it, and a group's version covers its name, its deletion and its
  * members. A change older than the stored version is dropped and counted as
  * stale. A change with the same or a newer version is applied.
@@ -91,10 +91,10 @@ export type DirectoryChange = Message<"latchkey.v1.DirectoryChange"> & {
    */
   change: {
     /**
-     * Creates the user or sets its active, display_name and email. An empty
-     * display_name or email clears the stored one, and active left unset
-     * deactivates. A user saved by a check or added by an Admin becomes a
-     * directory user. Users only. source is ignored.
+     * Creates the user or service, or sets its active, display_name and
+     * email. An empty display_name or email clears the stored one, and active
+     * left unset deactivates. One saved by a check or added by an Admin
+     * becomes a directory subject. source is ignored.
      *
      * @generated from field: latchkey.v1.SubjectRecord upsert_subject = 2;
      */
@@ -102,9 +102,9 @@ export type DirectoryChange = Message<"latchkey.v1.DirectoryChange"> & {
     case: "upsertSubject";
   } | {
     /**
-     * Makes the user a directory user too. Bindings and memberships stay,
-     * so a later upsert restores access. An unknown user is stored inactive,
-     * so a check cannot create it. Users only.
+     * Makes the user or service a directory subject too. Bindings and
+     * memberships stay, so a later upsert restores access. An unknown one is
+     * stored inactive, so a check cannot create it.
      *
      * @generated from field: latchkey.v1.Subject deactivate_subject = 3;
      */
@@ -206,7 +206,7 @@ export type ApplyDirectoryChangesResponse = Message<"latchkey.v1.ApplyDirectoryC
   /**
    * Changes older than the stored version, which were dropped. A late copy
    * of a call that already landed shows up here and loses nothing. Any
-   * other stale change was lost. Repair a user with a new upsert_subject or
+   * other stale change was lost. Repair a subject with a new upsert_subject or
    * deactivate_subject, a group's name or deletion with a new upsert_group
    * or delete_group, and its members with ReplaceDirectoryGroupMembers.
    *

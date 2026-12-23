@@ -64,7 +64,7 @@ The shape below lists every field with a placeholder for its type. Leave out the
 | `applied` | `uint32` | Changes that altered something. |
 | `skipped` | `uint32` | Changes that altered nothing, such as a repeat. |
 | `revision` | `uint64` |  |
-| `stale` | `uint32` | Changes older than the stored version, which were dropped. A late copy of a call that already landed shows up here and loses nothing. Any other stale change was lost. Repair a user with a new upsert_subject or deactivate_subject, a group's name or deletion with a new upsert_group or delete_group, and its members with ReplaceDirectoryGroupMembers. |
+| `stale` | `uint32` | Changes older than the stored version, which were dropped. A late copy of a call that already landed shows up here and loses nothing. Any other stale change was lost. Repair a subject with a new upsert_subject or deactivate_subject, a group's name or deletion with a new upsert_group or delete_group, and its members with ReplaceDirectoryGroupMembers. |
 
 
 ## ReplaceDirectoryGroupMembers

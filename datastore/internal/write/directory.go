@@ -104,11 +104,9 @@ func checkVersion(version int64) error {
 	return nil
 }
 
-// checkDirectoryUser accepts a user with an id, the only subjects the
-// directory writes.
-func checkDirectoryUser(s engine.Subject, version int64) error {
-	if s.Type != engine.User || s.ID == "" {
-		return fmt.Errorf("%w: directory subjects are users, got %v", datastore.ErrInvalid, s)
+func checkDirectorySubject(s engine.Subject, version int64) error {
+	if err := checkSubject(s); err != nil {
+		return err
 	}
 	return checkVersion(version)
 }
@@ -246,7 +244,7 @@ func (t *directoryTx) member(ctx context.Context, groupID string, s engine.Subje
 }
 
 // flush writes every dirty entry, each key once, in an order the foreign
-// keys allow: users, groups, the members of groups deleted since the last
+// keys allow: subjects, groups, the members of groups deleted since the last
 // flush, removals and then additions. Each step is one set call, skipped
 // when it has nothing to write.
 func (t *directoryTx) flush(ctx context.Context) error {
@@ -318,7 +316,7 @@ func (t *directoryTx) flush(ctx context.Context) error {
 
 func (t *directoryTx) UpsertSubject(ctx context.Context, spec datastore.SubjectSpec, active bool, version int64) (_ datastore.DirectoryOutcome, err error) {
 	defer func() { t.track(err) }()
-	if err := checkDirectoryUser(spec.Subject, version); err != nil {
+	if err := checkDirectorySubject(spec.Subject, version); err != nil {
 		return unchanged, err
 	}
 	e, err := t.subject(ctx, spec.Subject)
@@ -338,7 +336,7 @@ func (t *directoryTx) UpsertSubject(ctx context.Context, spec datastore.SubjectS
 
 func (t *directoryTx) DeactivateSubject(ctx context.Context, s engine.Subject, version int64) (_ datastore.DirectoryOutcome, err error) {
 	defer func() { t.track(err) }()
-	if err := checkDirectoryUser(s, version); err != nil {
+	if err := checkDirectorySubject(s, version); err != nil {
 		return unchanged, err
 	}
 	e, err := t.subject(ctx, s)

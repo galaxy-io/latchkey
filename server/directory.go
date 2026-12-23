@@ -131,7 +131,7 @@ func directoryChangeOf(c *latchkeyv1.DirectoryChange, refs *datastore.DirectoryR
 	switch change := c.GetChange().(type) {
 	case *latchkeyv1.DirectoryChange_UpsertSubject:
 		rec := change.UpsertSubject
-		s, err := directoryUserOf(rec.GetSubject())
+		s, err := subjectOf(rec.GetSubject())
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +141,7 @@ func directoryChangeOf(c *latchkeyv1.DirectoryChange, refs *datastore.DirectoryR
 			return tx.UpsertSubject(ctx, spec, rec.GetActive(), v)
 		}, nil
 	case *latchkeyv1.DirectoryChange_DeactivateSubject:
-		s, err := directoryUserOf(change.DeactivateSubject)
+		s, err := subjectOf(change.DeactivateSubject)
 		if err != nil {
 			return nil, err
 		}
@@ -191,18 +191,6 @@ func directoryChangeOf(c *latchkeyv1.DirectoryChange, refs *datastore.DirectoryR
 	default:
 		return nil, errors.New("the change sets nothing")
 	}
-}
-
-// directoryUserOf reads a subject the directory may write: a user.
-func directoryUserOf(s *latchkeyv1.Subject) (engine.Subject, error) {
-	subject, err := subjectOf(s)
-	if err != nil {
-		return engine.Subject{}, err
-	}
-	if subject.Type != engine.User {
-		return engine.Subject{}, fmt.Errorf("directory subjects are users, not %s", subject)
-	}
-	return subject, nil
 }
 
 func memberChangeOf(m *latchkeyv1.GroupMemberChange, version int64) (string, engine.Subject, error) {

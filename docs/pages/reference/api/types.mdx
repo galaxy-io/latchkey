@@ -77,13 +77,13 @@ Call is one RPC the caller may make next.
 
 ### DirectoryChange
 
-One directory change. Every user and every group stores the source_version of the newest change applied to it, and a group's version covers its name, its deletion and its members. A change older than the stored version is dropped and counted as stale. A change with the same or a newer version is applied. So the caller numbers its calls and gives every change in a call that call's number. It never reuses a number for another call, and it does not send a later change for an object until the call carrying the earlier one has succeeded. Sending the same call again is always safe.
+One directory change. Every subject and every group stores the source_version of the newest change applied to it, and a group's version covers its name, its deletion and its members. A change older than the stored version is dropped and counted as stale. A change with the same or a newer version is applied. So the caller numbers its calls and gives every change in a call that call's number. It never reuses a number for another call, and it does not send a later change for an object until the call carrying the earlier one has succeeded. Sending the same call again is always safe.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `sourceVersion` | `int64` | 1 or more. |
-| `upsertSubject` | [`SubjectRecord`](/pages/reference/api/types#subjectrecord) | One of `change`. Creates the user or sets its active, display_name and email. An empty display_name or email clears the stored one, and active left unset deactivates. A user saved by a check or added by an Admin becomes a directory user. Users only. source is ignored. |
-| `deactivateSubject` | [`Subject`](/pages/reference/api/types#subject) | One of `change`. Makes the user a directory user too. Bindings and memberships stay, so a later upsert restores access. An unknown user is stored inactive, so a check cannot create it. Users only. |
+| `upsertSubject` | [`SubjectRecord`](/pages/reference/api/types#subjectrecord) | One of `change`. Creates the user or service, or sets its active, display_name and email. An empty display_name or email clears the stored one, and active left unset deactivates. One saved by a check or added by an Admin becomes a directory subject. source is ignored. |
+| `deactivateSubject` | [`Subject`](/pages/reference/api/types#subject) | One of `change`. Makes the user or service a directory subject too. Bindings and memberships stay, so a later upsert restores access. An unknown one is stored inactive, so a check cannot create it. |
 | `upsertGroup` | [`DirectoryGroup`](/pages/reference/api/types#directorygroup) | One of `change`. Creates the group, renames it, or restores a deleted one with no members. |
 | `deleteGroup` | `string` | One of `change`. The group's external_id. Removes its members. Its bindings stay and grant nothing. An unknown group is skipped. |
 | `addMember` | [`GroupMemberChange`](/pages/reference/api/types#groupmemberchange) | One of `change`. The group and the subject must exist. |
