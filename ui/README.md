@@ -26,7 +26,7 @@ Without `-tags embedui`, `ui.Handler()` serves a placeholder page and `go build 
 
 ## Module and host
 
-The same `src/` tree also builds `@galaxy-io/latchkey-ui`, a module a Galaxy host mounts under any path. The package is private and never published.
+The same `src/` tree also builds `@galaxy-io/latchkey-ui`, a module a Galaxy host mounts under any path. Release Please tags each release `latchkey-ui-<version>`, and the tag publishes it to npm.
 
 ```bash
 pnpm build:lib       # vite.lib.config.ts → dist/

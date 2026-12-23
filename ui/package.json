@@ -1,8 +1,13 @@
 {
   "name": "@galaxy-io/latchkey-ui",
-  "private": true,
   "version": "0.0.0",
   "description": "Latchkey's admin UI as a Galaxy module a host app mounts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galaxy-io/latchkey.git",
+    "directory": "ui"
+  },
+  "bugs": "https://github.com/galaxy-io/latchkey/issues",
   "type": "module",
   "packageManager": "pnpm@12.16.1",
   "engines": {
