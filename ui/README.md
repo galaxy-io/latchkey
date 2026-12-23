@@ -26,7 +26,7 @@ Without `-tags embedui`, `ui.Handler()` serves a placeholder page and `go build 
 
 ## Module and host
 
-The same `src/` tree also builds `@galaxy-io/latchkey-ui`, a module a Galaxy host mounts under any path. The package is private and never published.
+The same `src/` tree also builds `@galaxy-io/latchkey-ui`, a module a Galaxy host mounts under any path. Release Please tags each release `latchkey-ui-<version>`, and the tag publishes it to npm.
 
 ```bash
 pnpm build:lib       # vite.lib.config.ts → dist/
@@ -47,7 +47,7 @@ pnpm check:host      # type-check and build the fixture host against the package
 
 `fixtures/host/` is the reference host and the executable copy of this contract. A host does the following.
 
-1. **Install** `@galaxy-io/latchkey-ui` and every peer dependency in `package.json`. The host `tsconfig` uses `"moduleResolution": "bundler"`, and the host bundler replaces `process.env.NODE_ENV`.
+1. **Install** `@galaxy-io/latchkey-ui` from npm (`pnpm add @galaxy-io/latchkey-ui`) and every peer dependency in `package.json`. The host `tsconfig` uses `"moduleResolution": "bundler"`, and the host bundler replaces `process.env.NODE_ENV`.
 2. **Import the CSS once** at the app entry, in this order. `@galaxy-io/dls/styles.css`, `tokens.css`, `fonts.css`, then `@galaxy-io/latchkey-ui/styles.css`.
 3. **Mount the providers** above the router. `GalaxyProvider` owns the theme, then `QueryClientProvider` and `RouterProvider`.
 4. **Give Latchkey a transport.** Latchkey reads the connect-query transport from context. Nest a `TransportProvider` in the layout route's component when the host's global transport does not reach Latchkey's services, and pass the same instance to `useLatchkeyCommandItems` when the palette lives outside the mount.
@@ -62,6 +62,10 @@ pnpm check:host      # type-check and build the fixture host against the package
 8. **Own the query client.** Skip retries for `NotFound`, `PermissionDenied`, `Unauthenticated`, `InvalidArgument` and `Unimplemented`. A `staleTime` of 30s is recommended.
 9. **Proxy** every `latchkey.v1` service in `vite.config.ts` to the Latchkey API at the transport's `baseUrl`.
 10. **Give the layout a box.** `LatchkeyLayout` fills its parent, so the parent needs a definite height (a flex child with `min-height: 0`).
+
+### Releasing
+
+`@galaxy-io/latchkey-ui` is published to npm by `.github/workflows/ui-release.yaml`. The `latchkey-ui` release-please component bumps `package.json` from conventional commits under `ui/`. Merging its release PR tags `latchkey-ui-x.y.z`, and the workflow then runs `just ui-check` and publishes through npm trusted publishing, with no token.
 
 ## Codegen
 

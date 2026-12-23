@@ -22,6 +22,12 @@
           "jsonpath": "$.appVersion"
         }
       ]
+    },
+    "ui": {
+      "release-type": "node",
+      "initial-version": "0.1.0",
+      "component": "latchkey-ui",
+      "include-v-in-tag": false
     }
   }
 }

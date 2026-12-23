@@ -71,7 +71,7 @@ Every screen follows these, so the product reads as one author's work.
 
 | What | Names |
 |---|---|
-| Package | `@galaxy-io/latchkey-ui`, class prefix `latchkey`, private: it is never published |
+| Package | `@galaxy-io/latchkey-ui`, class prefix `latchkey`, published to npm by `.github/workflows/ui-release.yaml` |
 | Shell and paths | `LatchkeyLayout` (props `tenant`, `sidebarFooter`), `LatchkeyPath`, `createLatchkeyHref`, `createLatchkeyFlowSearch` |
 | Tenant | Every request names a tenant. The host passes it to `LatchkeyLayout`; library code reads it with `useLatchkeyTenant` |
 | URL hooks | `useLatchkeySearchUpdate`, `useLatchkeyFlowOpen`, `useLatchkeyMatchRoute`, `useLatchkeyBase`, `useLatchkeyLayoutSearch`, one typed search hook per page |
