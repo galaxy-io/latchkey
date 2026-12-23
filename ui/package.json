@@ -1,6 +1,6 @@
 {
   "name": "@galaxy-io/latchkey-ui",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Latchkey's admin UI as a Galaxy module a host app mounts",
   "license": "Apache-2.0",
   "repository": {
