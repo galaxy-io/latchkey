@@ -2,6 +2,7 @@
   "name": "@galaxy-io/latchkey-ui",
   "version": "0.0.0",
   "description": "Latchkey's admin UI as a Galaxy module a host app mounts",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/galaxy-io/latchkey.git",
@@ -15,6 +16,7 @@
   },
   "files": [
     "dist",
+    "LICENSE",
     "README.md"
   ],
   "sideEffects": [
@@ -86,7 +88,8 @@
     "format": "biome check --write",
     "format:check": "biome check",
     "lint": "biome lint --write",
-    "lint:check": "biome lint"
+    "lint:check": "biome lint",
+    "prepublishOnly": "pnpm build:lib && pnpm check:package && pnpm check:host"
   },
   "dependencies": {
     "@linaria/core": "^7.0.0",

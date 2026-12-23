@@ -27,7 +27,7 @@ export const SUBJECT_SOURCE_TO_READ_ONLY_REASON_MAP: Record<SubjectSource, strin
   [SubjectSource.SCIM]: "Edit this member in your identity provider",
 };
 
-interface MemberStatusDisplay {
+export interface MemberStatusDisplay {
   label: string;
   hue: RoleColor | undefined;
 }
