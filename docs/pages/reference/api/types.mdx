@@ -71,10 +71,9 @@ Call is one RPC the caller may make next.
 | --- | --- | --- |
 | `allowed` | `bool` |  |
 | `revision` | `uint64` | The tenant's access revision the decision was made at. |
-| `bindingId` | `string` | Binding that allowed it, e.g. Everyone -> Viewer. Empty when configured is set. |
+| `bindingId` | `string` | Binding that allowed it, e.g. Everyone -> Viewer. |
 | `reason` | [`DenyReason`](/pages/reference/api/types#denyreason) |  |
 | `instanceRevision` | `uint64` | The instance revision (domains and kinds) the decision was made at. |
-| `configured` | `bool` | The server's own configuration allowed it (LATCHKEY_SERVICE_GRANTS), and no binding did. |
 
 ### DirectoryChange
 
