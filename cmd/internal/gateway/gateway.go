@@ -1,6 +1,5 @@
 // Package gateway authenticates people by the assertion a gateway in front
-// of Latchkey signs for each call, as Galaxy Cloud's Edge does, in place of
-// their own token.
+// of Latchkey signs for each call, in place of their own token.
 package gateway
 
 import (

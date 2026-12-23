@@ -8,7 +8,7 @@ This page is the detail behind the [security model](/pages/internals/security). 
 
 ## Callers, services and Admins
 
-- Product services and Management authenticate with OIDC tokens from their platform, not mutual TLS. In Galaxy Cloud that is a projected Kubernetes service account token with audience `latchkey`, verified against the cluster's OIDC issuer. Each product pod proves its own identity, such as `service:system:serviceaccount:<namespace>:<name>`, so network policy is never the only check.
+- Product services and the directory owner authenticate with OIDC tokens from their platform, not mutual TLS. In Kubernetes that is a projected service account token with the configured audience, such as `latchkey`, verified against the cluster's OIDC issuer. Each product pod proves its own identity, such as `service:system:serviceaccount:<namespace>:<name>`, so network policy is never the only check.
 - Unauthenticated calls are rejected, except health checks and the planned SCIM endpoint, which has its own bearer token.
 - A caller acting inside a tenant, such as an Admin or a user asking about itself, must be an active subject of that tenant. That is a known subject or a user signing in for the first time, whom checks treat as known. A deactivated subject is refused even while its token is still valid. An Admin must also be known.
 - Whether a caller is the tenant's Admin is read from the database in the same transaction as each management request, and before explaining another subject's access, never from a replica's snapshot. A revoked Admin is refused from the next request on, on every replica. Instance-level callers, which are domain owners, the directory owner and operators, are identified by their authenticated service identity and are not tenant subjects. Each must be a service, and a caller from inside a tenant never holds their rights.
@@ -28,7 +28,7 @@ When it starts, Latchkey writes the owners in `LATCHKEY_DOMAINS` to the domains 
 
 A domain owner's rights are not limited to particular tenants. On an instance with several tenants, a product can check any subject in any of them and provision new ones. This is safe when every product on an instance serves all of its tenants.
 
-That holds for Galaxy Cloud, which runs one tenant per instance, for installs Galaxy runs for a customer, which hold one company each, and for a self-hosted SaaS whose products are its own services.
+That holds for an instance with one tenant, and for a SaaS whose products are its own services.
 
 <Warning>
 Do not put a product that serves only some tenants on a shared instance. Run it against its own instance instead.

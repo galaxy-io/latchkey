@@ -43,8 +43,7 @@ export type Subject = Message<"latchkey.v1.Subject"> & {
   type: SubjectType;
 
   /**
-   * The id the request path carries: the platform user id from ResolveCaller
-   * in Galaxy Cloud, the IdP's immutable id standalone.
+   * The id the request carries, such as the IdP's immutable id.
    *
    * @generated from field: string id = 2;
    */

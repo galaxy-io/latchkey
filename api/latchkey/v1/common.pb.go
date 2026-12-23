@@ -189,8 +189,7 @@ func (x *ActionList) GetActions() []Action {
 type Subject struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Type  SubjectType            `protobuf:"varint,1,opt,name=type,proto3,enum=latchkey.v1.SubjectType" json:"type,omitempty"`
-	// The id the request path carries: the platform user id from ResolveCaller
-	// in Galaxy Cloud, the IdP's immutable id standalone.
+	// The id the request carries, such as the IdP's immutable id.
 	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

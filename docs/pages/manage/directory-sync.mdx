@@ -39,7 +39,7 @@ Directory sync is how users, groups and memberships reach Latchkey from the syst
   3. Latchkey: Subjects and groups (read only, ready to bind)
 </Visibility>
 
-In Galaxy Cloud the directory owner is the Management Service. Nobody else can call `DirectoryService`.
+Nobody but the directory owner can call `DirectoryService`.
 
 <Warning>
 Send the ids the authenticator produces for each user. If they differ, a deactivation lands on a row nobody signs in as, and the real user is still created on their first check. See [Security](/pages/internals/security#caller-authentication).

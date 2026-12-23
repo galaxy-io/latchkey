@@ -384,12 +384,12 @@ export const SubjectService: GenService<{
   serviceDesc(file_latchkey_v1_service, 6);
 
 /**
- * DirectoryService is directory sync from the tenant's directory owner
- * (Management in Galaxy Cloud), the service named by
- * LATCHKEY_DIRECTORY_OWNER, which is its only caller. Subjects and groups
- * written here are read only everywhere else. With no owner configured,
- * nobody may call it. It is not held to the last-Admin guard, since the
- * directory is the source of truth. The tenant must be provisioned first.
+ * DirectoryService is directory sync from the tenant's directory owner, the
+ * service named by LATCHKEY_DIRECTORY_OWNER, which is its only caller.
+ * Subjects and groups written here are read only everywhere else. With no
+ * owner configured, nobody may call it. It is not held to the last-Admin
+ * guard, since the directory is the source of truth. The tenant must be
+ * provisioned first.
  *
  * @generated from service latchkey.v1.DirectoryService
  */

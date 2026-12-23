@@ -139,6 +139,10 @@
       "destination": "/pages/manage/directory-sync"
     },
     {
+      "source": "/pages/deploy/galaxy-cloud",
+      "destination": "/pages/deploy/overview"
+    },
+    {
       "source": "/pages/guides/deployment/overview",
       "destination": "/pages/deploy/overview"
     },
@@ -234,8 +238,7 @@
                   "pages/deploy/identity",
                   "pages/deploy/configuration",
                   "pages/deploy/observability",
-                  "pages/deploy/move-to-service",
-                  "pages/deploy/galaxy-cloud"
+                  "pages/deploy/move-to-service"
                 ]
               },
               {
