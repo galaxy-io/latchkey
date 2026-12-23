@@ -10,6 +10,7 @@ import (
 
 	"github.com/galaxy-io/modules/identity/proxy"
 
+	"github.com/galaxy-io/latchkey/datastore"
 	"github.com/galaxy-io/latchkey/engine"
 	"github.com/galaxy-io/latchkey/identity/oidc"
 	"github.com/galaxy-io/latchkey/ui"
@@ -25,7 +26,7 @@ func setEnv(t *testing.T, env map[string]string) {
 		"LATCHKEY_OIDC_SERVICE_RULE", "LATCHKEY_SERVICE_ISSUER", "LATCHKEY_DOMAINS", "LATCHKEY_OPERATORS",
 		"LATCHKEY_BOOTSTRAP_TENANT", "LATCHKEY_BOOTSTRAP_ADMIN", "LATCHKEY_MAX_STALENESS", "LATCHKEY_DIRECTORY_OWNER",
 		"GALAXY_ALCHEMY_URL", "GALAXY_FILAMENT_URL", "GALAXY_LATCHKEY_URL", "LATCHKEY_UI_OIDC_CLIENT_ID",
-		"LATCHKEY_PROXY_ISSUER", "LATCHKEY_PROXY_JWKS_URL",
+		"LATCHKEY_PROXY_ISSUER", "LATCHKEY_PROXY_JWKS_URL", "LATCHKEY_BOOTSTRAP_GROUPS",
 	} {
 		t.Setenv(v, env[v])
 	}
@@ -46,6 +47,7 @@ func TestLoad(t *testing.T) {
 		"LATCHKEY_OPERATORS":          "service:ops, service:management",
 		"LATCHKEY_BOOTSTRAP_TENANT":   "org_01HACME",
 		"LATCHKEY_BOOTSTRAP_ADMIN":    "user:derek",
+		"LATCHKEY_BOOTSTRAP_GROUPS":   "admins=admin, members = creator",
 		"LATCHKEY_MAX_STALENESS":      "90s",
 		"LATCHKEY_DIRECTORY_OWNER":    "service:management",
 		"GALAXY_FILAMENT_URL":         "https://filament.example.com/",
@@ -85,7 +87,12 @@ func TestLoad(t *testing.T) {
 	if cfg.MaxStaleness != 90*time.Second {
 		t.Errorf("MaxStaleness = %v, want 90s", cfg.MaxStaleness)
 	}
-	if cfg.Bootstrap == nil || *cfg.Bootstrap != (Bootstrap{Tenant: "org_01HACME", Admin: engine.Subject{Type: engine.User, ID: "derek"}}) {
+	wantBootstrap := Bootstrap{
+		Tenant: "org_01HACME",
+		Admin:  &engine.Subject{Type: engine.User, ID: "derek"},
+		Groups: []datastore.StartingGroup{{ExternalID: "admins", Role: "admin"}, {ExternalID: "members", Role: "creator"}},
+	}
+	if cfg.Bootstrap == nil || !reflect.DeepEqual(*cfg.Bootstrap, wantBootstrap) {
 		t.Errorf("Bootstrap = %+v", cfg.Bootstrap)
 	}
 	wantOIDC := ui.OIDC{Issuer: "https://idp.example.com", ClientID: "latchkey-ui", TenantClaim: "org_id", SubjectClaim: "oid", Audience: "latchkey"}
@@ -138,6 +145,23 @@ func TestLoadGateway(t *testing.T) {
 	}
 }
 
+// A group with the admin role stands in for LATCHKEY_BOOTSTRAP_ADMIN.
+func TestLoadBootstrapGroupsOnly(t *testing.T) {
+	setEnv(t, map[string]string{
+		"LATCHKEY_POSTGRES_DSN":     "postgresql://localhost/latchkey",
+		"LATCHKEY_BOOTSTRAP_TENANT": "acme",
+		"LATCHKEY_BOOTSTRAP_GROUPS": "admins=admin",
+		"LATCHKEY_DIRECTORY_OWNER":  "service:management",
+	})
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Bootstrap == nil || cfg.Bootstrap.Admin != nil || len(cfg.Bootstrap.Groups) != 1 {
+		t.Errorf("Bootstrap = %+v, want one group and no Admin", cfg.Bootstrap)
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	sqlite := map[string]string{"LATCHKEY_DATASTORE": "sqlite", "LATCHKEY_SQLITE_PATH": "latchkey.db"}
 	with := func(extra map[string]string) map[string]string {
@@ -169,8 +193,14 @@ func TestLoadRefuses(t *testing.T) {
 		"directory owner not typed":          {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "management"}), "LATCHKEY_DIRECTORY_OWNER"},
 		"directory owner with space":         {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": " service:management"}), "LATCHKEY_DIRECTORY_OWNER"},
 		"directory owner a user":             {with(map[string]string{"LATCHKEY_DIRECTORY_OWNER": "user:management"}), "LATCHKEY_DIRECTORY_OWNER"},
-		"bootstrap admin alone":              {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap admin alone":              {with(map[string]string{"LATCHKEY_BOOTSTRAP_ADMIN": "user:derek"}), "LATCHKEY_BOOTSTRAP_TENANT"},
+		"bootstrap groups alone":             {with(map[string]string{"LATCHKEY_BOOTSTRAP_GROUPS": "admins=admin"}), "LATCHKEY_BOOTSTRAP_TENANT"},
 		"bootstrap tenant alone":             {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme"}), "LATCHKEY_BOOTSTRAP_ADMIN"},
+		"bootstrap with no Admin":            {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "members=creator"}), "LATCHKEY_BOOTSTRAP_ADMIN: needed"},
+		"bootstrap groups nobody can fill":   {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "admins=admin"}), "LATCHKEY_BOOTSTRAP_GROUPS: needs LATCHKEY_DIRECTORY_OWNER"},
+		"bootstrap group with no role":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "a=admin,b"}), `LATCHKEY_BOOTSTRAP_GROUPS: "b" is not group=role`},
+		"bootstrap role with no group":       {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "a=admin,=viewer"}), `LATCHKEY_BOOTSTRAP_GROUPS: "=viewer" is not group=role`},
+		"bootstrap group twice":              {with(map[string]string{"LATCHKEY_BOOTSTRAP_TENANT": "acme", "LATCHKEY_BOOTSTRAP_GROUPS": "a=admin,a=creator"}), "LATCHKEY_BOOTSTRAP_GROUPS: a is listed twice"},
 		"gateway issuer alone":               {gateway("LATCHKEY_PROXY_JWKS_URL", ""), "LATCHKEY_PROXY_ISSUER: set together"},
 		"gateway keys alone":                 {gateway("LATCHKEY_PROXY_ISSUER", ""), "LATCHKEY_PROXY_ISSUER: set together"},
 		"gateway with a users' issuer":       {gateway("LATCHKEY_OIDC_ISSUER", "https://idp.example.com"), "LATCHKEY_PROXY_ISSUER: cannot be set"},
@@ -221,7 +251,7 @@ func TestLoadReportsEverything(t *testing.T) {
 		`LATCHKEY_DOMAINS: alchemy:`,
 		`LATCHKEY_OPERATORS: subject "ops"`,
 		`LATCHKEY_OPERATORS: subject "group:admins"`,
-		`LATCHKEY_BOOTSTRAP_ADMIN:`,
+		`LATCHKEY_BOOTSTRAP_TENANT:`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not report %s", err, want)

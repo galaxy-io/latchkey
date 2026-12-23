@@ -52,6 +52,28 @@ func (t *tenantTx) provision(ctx context.Context, firstAdmin *engine.Subject) er
 	return t.bind(ctx, engine.AdminRoleID, engine.MemberType(firstAdmin.Type), firstAdmin.ID)
 }
 
+// startGroups creates a new tenant's directory groups and binds each to its
+// role. They are written as the oldest change the directory can send, so
+// every real one applies.
+func (t *tenantTx) startGroups(ctx context.Context, groups []datastore.StartingGroup) error {
+	dir := newDirectoryTx(t.q, t.tenant)
+	for _, g := range groups {
+		if _, err := dir.UpsertGroup(ctx, g.ExternalID, g.ExternalID, 1); err != nil {
+			return err
+		}
+	}
+	if err := dir.flush(ctx); err != nil {
+		return err
+	}
+	t.changes = append(t.changes, dir.changes...)
+	for _, g := range groups {
+		if _, err := t.CreateBinding(ctx, datastore.BindingSpec{Role: g.Role, MemberType: engine.MemberGroup, MemberID: dir.groups[g.ExternalID].ID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tenantTx) bind(ctx context.Context, roleID string, memberType engine.MemberType, memberID string) error {
 	b, err := t.q.InsertBinding(ctx, t.tenant, engine.Binding{
 		ID: uuid.NewString(), RoleID: roleID, MemberType: memberType, MemberID: memberID,

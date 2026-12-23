@@ -114,7 +114,8 @@ enforce NetworkPolicy.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | bootstrap.admin | string | `""` | The bootstrap tenant's first Admin, such as `user:derek` (`LATCHKEY_BOOTSTRAP_ADMIN`). |
-| bootstrap.tenant | string | `""` | Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it with `bootstrap.admin`. |
+| bootstrap.groups | object | `{}` | Directory groups the bootstrap tenant starts with, by external id, each with a built-in role, such as `members: creator` (`LATCHKEY_BOOTSTRAP_GROUPS`). Needs `directoryOwner`. |
+| bootstrap.tenant | string | `""` | Tenant to provision at startup (`LATCHKEY_BOOTSTRAP_TENANT`). Set it with `bootstrap.admin`, `bootstrap.groups` or both. |
 | commonLabels | object | `{}` | Labels added to all Latchkey resources. |
 | database.dsn | string | `""` | `latchkey_app` connection string, stored in the chart-created Secret. Required unless `existingSecret` is set. |
 | database.migrate | bool | `true` | Run `server -migrate` as a pre-install and pre-upgrade hook Job, or a post-install and post-upgrade one with the vendored PostgreSQL. Create Latchkey's roles and schema once before the first install, with `install.sql` or your own tooling. |

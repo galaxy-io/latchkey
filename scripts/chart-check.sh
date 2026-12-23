@@ -113,6 +113,8 @@ cm=$(doc "$out" ConfigMap)
 [[ $(yq '.data | has("LATCHKEY_DIRECTORY_OWNER")' <<<"$cm") == false ]] || fail "an unset directoryOwner must render nothing"
 cm=$(doc "$(render "${base[@]}" --set directoryOwner=service:management)" ConfigMap)
 [[ $(yq '.data.LATCHKEY_DIRECTORY_OWNER' <<<"$cm") == service:management ]] || fail "LATCHKEY_DIRECTORY_OWNER is wrong"
+cm=$(doc "$(render "${base[@]}" --set directoryOwner=service:management --set bootstrap.tenant=acme --set bootstrap.groups.admins=admin --set bootstrap.groups.members=creator)" ConfigMap)
+[[ $(yq '.data.LATCHKEY_BOOTSTRAP_GROUPS' <<<"$cm") == admins=admin,members=creator ]] || fail "LATCHKEY_BOOTSTRAP_GROUPS is wrong"
 gateway=(--set identity.proxy.issuer=https://app.example.com --set identity.proxy.jwksUrl=https://app.example.com/keys)
 cm=$(doc "$(render "${base[@]}" "${gateway[@]}")" ConfigMap)
 [[ $(yq '.data.LATCHKEY_PROXY_ISSUER' <<<"$cm") == https://app.example.com ]] || fail "LATCHKEY_PROXY_ISSUER is wrong"

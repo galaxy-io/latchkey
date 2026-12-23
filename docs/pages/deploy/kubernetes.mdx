@@ -78,6 +78,7 @@ Each release publishes a Helm chart that runs Latchkey as a service. It runs the
 | `operators` | Instance operators |
 | `directoryOwner` | The only caller directory sync accepts |
 | `bootstrap.tenant` and `bootstrap.admin` | A tenant to provision at startup, with its first Admin |
+| `bootstrap.groups` | Directory groups that tenant starts with, each with a built-in role |
 | `ui.oidcClientId` | The admin UI's client at your identity provider |
 
 Each maps to an [environment variable](/pages/deploy/configuration). The chart's README lists every value.
