@@ -32,8 +32,6 @@ Latchkey stores no passwords and signs nobody in. Two things connect it to your 
 | Just in time | Users | A user is saved the first time a check names them |
 | By hand | Users and services | An Admin adds a subject by its id |
 
-In Galaxy Cloud the directory owner is the Management Service, which takes SCIM from the IdP itself.
-
 ## Two issuers
 
 | Issuer | Signs tokens for | Variable |
@@ -45,7 +43,7 @@ The two must differ. See the [security model](/pages/internals/security#caller-a
 
 ## Behind a gateway
 
-A gateway that already signs people in can vouch for them instead, as Galaxy Cloud's edge does. Set `LATCHKEY_PROXY_ISSUER` and `LATCHKEY_PROXY_JWKS_URL` in place of `LATCHKEY_OIDC_ISSUER`. The gateway then signs a JWT for each call and sends it in `X-Forwarded-Assertion`.
+A gateway that already signs people in can vouch for them instead. Set `LATCHKEY_PROXY_ISSUER` and `LATCHKEY_PROXY_JWKS_URL` in place of `LATCHKEY_OIDC_ISSUER`. The gateway then signs a JWT for each call and sends it in `X-Forwarded-Assertion`.
 
 | Claim | Holds |
 | --- | --- |

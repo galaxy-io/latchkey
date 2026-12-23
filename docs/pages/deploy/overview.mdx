@@ -23,8 +23,8 @@ Latchkey runs two ways from the same Go module. The products, the annotations, t
 
 | | Service mode | Embedded mode |
 | --- | --- | --- |
-| Use for | Several products share one policy, or a team runs it as its own service, as Galaxy Cloud does | One Go product owns the policy, as standalone Filament does |
-| Deploy | A separate binary, with 2 replicas in Galaxy Cloud and 1 elsewhere by default | Nothing extra, each product replica holds a snapshot |
+| Use for | Several products share one policy, or a team runs it as its own service | One Go product owns the policy, as standalone Filament does |
+| Deploy | A separate binary, with 1 replica by default | Nothing extra, each product replica holds a snapshot |
 | Check | A network call plus a short decision cache | A function call, and the snapshot is the cache |
 | If Latchkey fails | Callers deny | It fails only with the product |
 | Upgrades | Independent of products | Ship with product releases |
