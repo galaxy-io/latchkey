@@ -36,8 +36,7 @@ enum SubjectType {
 // Subject is a user or a service.
 message Subject {
   SubjectType type = 1;
-  // The id the request path carries: the platform user id from ResolveCaller
-  // in Galaxy Cloud, the IdP's immutable id standalone.
+  // The id the request carries, such as the IdP's immutable id.
   string id = 2;
 }
 

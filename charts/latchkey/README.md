@@ -105,7 +105,7 @@ still sees neither.
 
 `server.networkPolicy` admits traffic to the server only from the peers in
 `server.networkPolicy.from`, such as the products that check access, the
-Management Service and the ingress controller. It is off by default, and the
+directory owner and the ingress controller. It is off by default, and the
 chart refuses to render it with no peers. The cluster's network plugin must
 enforce NetworkPolicy.
 
@@ -135,7 +135,7 @@ enforce NetworkPolicy.
 | identity.oidc.tenantClaim | string | `""` | Claim that names the caller's tenant, such as `org_id` (`LATCHKEY_OIDC_TENANT_CLAIM`). |
 | identity.proxy.issuer | string | `""` | A gateway in front of Latchkey that signs people in and vouches for them in a signed assertion (`LATCHKEY_PROXY_ISSUER`). Takes the place of `identity.oidc.issuer`. |
 | identity.proxy.jwksUrl | string | `""` | Where the gateway publishes its signing keys (`LATCHKEY_PROXY_JWKS_URL`). Required with `identity.proxy.issuer`. |
-| identity.serviceIssuer | string | `""` | Issuer of product and Management tokens, the cluster's OIDC issuer in Kubernetes (`LATCHKEY_SERVICE_ISSUER`). Set it, `identity.oidc.issuer` or both, and they must differ. The server reads its keys without credentials, so it must be publicly reachable, as EKS's issuer is. |
+| identity.serviceIssuer | string | `""` | Issuer of product and other service tokens, the cluster's OIDC issuer in Kubernetes (`LATCHKEY_SERVICE_ISSUER`). Set it, `identity.oidc.issuer` or both, and they must differ. The server reads its keys without credentials, so it must be publicly reachable, as EKS's issuer is. |
 | maxStaleness | string | `""` | How long a replica may go without confirming a tenant's policy before checks in that tenant answer `UNAVAILABLE`, as a Go duration (`LATCHKEY_MAX_STALENESS`). Empty uses `5m`. |
 | nameOverride | string | `""` | Provide a name in place of `latchkey`. |
 | namespaceOverride | string | `""` | Override the namespace used in rendered manifests. |
@@ -175,7 +175,7 @@ enforce NetworkPolicy.
 | server.ingress.pathType | string | `"Prefix"` | PathType for the path. |
 | server.ingress.tls | list | `[]` | Ingress TLS configuration, passed through verbatim. |
 | server.networkPolicy.enabled | bool | `false` | Admit traffic to the server only from `server.networkPolicy.from`. The cluster's network plugin must enforce NetworkPolicy. |
-| server.networkPolicy.from | list | `[]` | NetworkPolicyPeer entries allowed to reach the server port, such as the products, Management and the ingress controller. Required when enabled. |
+| server.networkPolicy.from | list | `[]` | NetworkPolicyPeer entries allowed to reach the server port, such as the products, the directory owner and the ingress controller. Required when enabled. |
 | server.nodeSelector | object | `{}` | Node selector for the server and migration pods. |
 | server.replicas | int | `1` | Number of server replicas. Above 1 the chart adds a PodDisruptionBudget. |
 | server.resources | object | `{}` | Server resource requests and limits. |

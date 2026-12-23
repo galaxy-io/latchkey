@@ -90,7 +90,7 @@ The annotations drive both what the product registers and what the interceptor e
 
 ## Deploying Latchkey
 
-In service mode Latchkey is a Go binary over a single Postgres 15 or later database, with two replicas per tenant in Galaxy Cloud. In embedded mode it runs inside the product. Its tables always live in their own schema behind their own roles. See [Deploying Latchkey](https://latchkey.getgalaxy.io/pages/deploy/overview) and the [Helm chart README](charts/latchkey/README.md).
+In service mode Latchkey is a Go binary over a single Postgres 15 or later database. In embedded mode it runs inside the product. Its tables always live in their own schema behind their own roles. See [Deploying Latchkey](https://latchkey.getgalaxy.io/pages/deploy/overview) and the [Helm chart README](charts/latchkey/README.md).
 
 ## How it works
 
